@@ -37,6 +37,12 @@ export const pullRequests = definePlugin("pull-requests", {
       initial: true,
     },
   },
+  events: {
+    opened: words("eventOpened"),
+    reviewAsked: words("eventReviewAsked"),
+    checksFailed: words("eventChecksFailed"),
+    merged: words("eventMerged"),
+  },
   rpcs: RpcGroup.make(
     Rpc.make("ListPullRequests", {
       success: Schema.Struct({

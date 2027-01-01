@@ -1,7 +1,7 @@
 import { literal } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
 import { Contracts } from "@daive/sdk/server"
-import { pluginServices } from "@daive/sdk/testing"
+import { pluginServices, recordAutomation } from "@daive/sdk/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { RpcTest } from "effect/rpc"
@@ -45,6 +45,41 @@ const connected = Effect.fnUntraced(function* (pulls: Array<PullRequest>) {
   return ask
 })
 const plugin = answers().pipe(Layer.provideMerge(pluginServices("pull-requests")))
+
+describe("pull requests, for scripts and agents", () => {
+  it.effect("say what happened since they were last read", () => {
+    const { layer, events } = recordAutomation()
+    const pulls = [pull("a", { mine: true })]
+    return Effect.gen(function* () {
+      const ask = yield* connected(pulls)
+      const failed = { name: "test", state: "failed", url: null } as const
+      pulls[0] = pull("a", { mine: true, checks: [failed] })
+      pulls.push(pull("new", { createdAt: Date.now(), reviewAsked: true }))
+      // One that is old, and was not listed before.
+      pulls.push(pull("old", { createdAt: -1e9 }))
+      yield* ask.RefreshPullRequests()
+      pulls[0] = pull("a", { state: "merged" })
+      yield* ask.RefreshPullRequests()
+      assert.deepStrictEqual(
+        events.map(({ event, title }) => [event, title]),
+        [
+          ["checksFailed", "api#a a"],
+          ["opened", "api#new new"],
+          ["reviewAsked", "api#new new"],
+          ["merged", "api#a a"],
+        ],
+      )
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        answers().pipe(
+          Layer.provideMerge(layer),
+          Layer.provideMerge(pluginServices("pull-requests")),
+        ),
+      ),
+    )
+  })
+})
 
 describe("the pull requests", () => {
   it.effect("are merged from the lowest of a stack, never one that is blocked", () =>
