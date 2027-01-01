@@ -1,4 +1,4 @@
-import { type ClaudeSettingsDocument, isSecretEnvName } from "../../shared/claudeSettings.ts"
+import { type ClaudeSettingsDocument, isSecretEnv } from "../../shared/claudeSettings.ts"
 
 /**
  * Claude Code's user `settings.json` as Settings, Claude Code reads and writes it. Not a
@@ -52,13 +52,13 @@ export const parseClaudeSettings = (text: string | null): ParsedClaudeSettings =
 export const formatClaudeSettings = (document: ClaudeSettingsDocument): string =>
   `${JSON.stringify(document, null, 2)}\n`
 
-/** The secret values of `env` (a string under a name that looks secret), in the file's order. */
+/** The secret values of `env` (what `isSecretEnv` says), in the file's order. */
 export const secretsOf = (document: ClaudeSettingsDocument): ReadonlyMap<string, string> => {
   const env = document.env
   const secrets = new Map<string, string>()
   if (!isObject(env)) return secrets
   for (const [name, value] of Object.entries(env)) {
-    if (isSecretEnvName(name) && typeof value === "string") secrets.set(name, value)
+    if (typeof value === "string" && isSecretEnv(name, value)) secrets.set(name, value)
   }
   return secrets
 }

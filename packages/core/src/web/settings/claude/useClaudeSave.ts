@@ -1,11 +1,8 @@
-import { Failure } from "@daive/sdk/plugin"
+import { useRun } from "@daive/sdk/web"
 import type { InlineStatusState } from "@daive/ui"
-import type { Text } from "@daive/ui/i18n"
-import { TextView } from "@daive/ui/i18n/react"
-import { useAtomSet } from "@effect/atom-react"
-import { Exit, Redacted } from "effect"
+import { Redacted } from "effect"
 import { Atom } from "effect/reactivity"
-import { createElement, useEffect, useState } from "react"
+import { useState } from "react"
 import type {
   ClaudeSettingsChange,
   ClaudeSettingsDocument,
@@ -19,63 +16,70 @@ export const claudeSettingsAtom = coreClient
 
 const saveClaudeSettingsAtom = coreClient.mutation("SaveClaudeSettings")
 
-/** The file as the tab reads it: a missing file is an empty document, saved on no revision. */
+/** The file as the sections read it; a missing one is an empty document. */
 export interface Saved {
   readonly document: ClaudeSettingsDocument
+  /** The variables of `env` whose values stay on the server. */
   readonly hidden: ReadonlyArray<string>
-  readonly revision: string | null
 }
 
-/**
- * Sends a change made on `saved`, and says why it failed (`null` once saved); the secrets go as
- * `Redacted`, never kept in the page.
- */
-export const useClaudeSave = (saved: Saved) => {
-  const save = useAtomSet(saveClaudeSettingsAtom, { mode: "promiseExit" })
+/** Saves a change and says whether it was; a toast says why it was not. */
+export const useClaudeSave = () => {
+  const { run } = useRun(saveClaudeSettingsAtom)
   return async (
     change: ClaudeSettingsChange,
+    /** The document the change was made on: what changed there since is never overwritten. */
+    on: ClaudeSettingsDocument,
     secrets: Readonly<Record<string, string | null>> = {},
-  ): Promise<Text | null> => {
-    const exit = await save({
-      payload: {
-        revision: saved.revision,
-        change,
-        secrets: Object.fromEntries(
-          Object.entries(secrets).map(([name, value]) => [
-            name,
-            value === null ? null : Redacted.make(value),
-          ]),
-        ),
-      },
-    })
-    return Exit.isSuccess(exit) ? null : Failure.reasonOf(exit.cause)
+  ): Promise<boolean> => {
+    const given = Object.entries(secrets).map(
+      ([name, value]) => [name, value === null ? null : Redacted.make(value)] as const,
+    )
+    return (await run({ payload: { on, change, secrets: Object.fromEntries(given) } })) !== null
   }
 }
 
-/** A patch sent at once, its row saying what became of it. */
+/** A patch saved at once, its row saying what became of it. */
 export const useImmediatePatch = (saved: Saved) => {
-  const save = useClaudeSave(saved)
+  const save = useClaudeSave()
   const [state, setState] = useState<InlineStatusState>("idle")
-  const send = async (patch: ClaudeSettingsDocument): Promise<boolean> => {
+  const send = async (patch: ClaudeSettingsDocument, on = saved.document): Promise<boolean> => {
     setState("saving")
-    const failure = await save({ _tag: "Patch", patch })
-    setState(failure === null ? "saved" : { error: createElement(TextView, { text: failure }) })
-    return failure === null
+    const done = await save({ _tag: "Patch", patch }, on)
+    setState(done ? "saved" : "idle")
+    return done
   }
   return { state, send }
 }
 
+interface Kept<A> {
+  readonly value: A
+  readonly on: ClaudeSettingsDocument
+  /** Once saved: the document shown then, until the one that holds the change is read. */
+  readonly over?: ClaudeSettingsDocument
+}
+
 /**
- * A draft that follows what is saved while I have not changed it (another tab, Claude Code's own
- * `/model`, an editor), and stays mine once I have.
+ * What I type over `saved`, a part of `document`. It follows the file until I change it, then stays
+ * mine and remembers the document it was made on.
  */
-export const useDraft = <A>(saved: A, same: (a: A, b: A) => boolean) => {
-  const [draft, setDraft] = useState(saved)
-  const [base, setBase] = useState(saved)
-  useEffect(() => {
-    if (same(saved, base)) return
-    if (same(draft, base)) setDraft(saved)
-    setBase(saved)
-  }, [saved, base, draft, same])
-  return [draft, setDraft] as const
+export const useDraft = <A>(
+  saved: A,
+  document: ClaudeSettingsDocument,
+  same: (a: A, b: A) => boolean,
+) => {
+  const [kept, setKept] = useState<Kept<A> | null>(null)
+  const mine = kept?.over !== undefined && kept.over !== document ? null : kept
+  const dirty = mine !== null && mine.over === undefined && !same(mine.value, saved)
+  const on = dirty ? mine.on : document
+  return {
+    draft: mine === null ? saved : mine.value,
+    dirty,
+    on,
+    change: (value: A) => setKept({ value, on }),
+    discard: () => setKept(null),
+    /** To call once `value` is saved: what the file then holds takes its place. */
+    settle: (value: A) =>
+      setKept((now) => (now?.value === value ? { ...now, over: document } : now)),
+  }
 }

@@ -17,8 +17,6 @@ export const ClaudeSettingsState = Schema.Union([
     document: ClaudeSettingsDocument,
     /** The names in `env` whose values stay on the server, in the file's order. */
     hidden: Schema.Array(Schema.String),
-    /** What a save must name: the file changed since when it no longer matches. */
-    revision: Schema.String,
   }),
   /**
    * A file that is not a JSON object. Its text is never sent (it may hold a secret): the person
@@ -56,6 +54,12 @@ const SECRET_WORDS: ReadonlySet<string> = new Set([
   "SECRET",
   "PASSWORD",
   "PASSWD",
+  "PASSPHRASE",
+  "PASS",
+  "PWD",
+  "PAT",
+  // `ANTHROPIC_CUSTOM_HEADERS`: an `Authorization` is often one of them.
+  "HEADERS",
   "CREDENTIAL",
   "CREDENTIALS",
   "AUTH",
@@ -92,5 +96,13 @@ export const isSecretEnvName = (name: string): boolean => {
     .filter((word) => word !== "")
   const last = words.at(-1)
   if (last === undefined || SETTING_ENDS.has(last)) return false
-  return words.some((word) => SECRET_WORDS.has(word))
+  return (
+    words.some((word) => SECRET_WORDS.has(word)) ||
+    // `PGPASSWORD`
+    /(PASSWORD|PASSWD|PWD|TOKEN|SECRET|APIKEY)$/.test(last)
+  )
 }
+
+/** Whether a variable of `env` is secret: by its name, or an address that holds a password. */
+export const isSecretEnv = (name: string, value: string): boolean =>
+  isSecretEnvName(name) || /:\/\/[^/\s@]*:[^/\s@]+@/.test(value)

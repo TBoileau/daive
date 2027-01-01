@@ -49,7 +49,8 @@ export const groupLabel = (group: string): string =>
   group.startsWith("mcp__") ? group.slice("mcp__".length) : group
 
 /** A rule is a tool's name, maybe with what of it between parentheses. */
-export const isRule = (text: string): boolean => /^[A-Za-z_][\w.-]*(\(.*\))?$/s.test(text.trim())
+export const isRule = (text: string): boolean =>
+  /^(mcp__[\w.*-]+|[A-Za-z_][\w.-]*(\(.*\))?)$/s.test(text.trim())
 
 export interface RuleGroup {
   readonly group: string

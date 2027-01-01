@@ -12,6 +12,7 @@ import {
 import { useT } from "@daive/ui/i18n/react"
 import { RotateCcw } from "lucide-react"
 import { useId, useState } from "react"
+import type { ClaudeSettingsDocument } from "../../../shared/claudeSettings.ts"
 import {
   isObject,
   isSet,
@@ -46,6 +47,7 @@ const sameText = (a: string, b: string) => a === b
 /** A text or a number, saved when I leave the field or press Enter; empty removes the key. */
 const TextControl = ({
   saved,
+  document,
   label,
   placeholder,
   numeric,
@@ -54,15 +56,16 @@ const TextControl = ({
   onSave,
 }: {
   readonly saved: string
+  readonly document: ClaudeSettingsDocument
   readonly label: string
   readonly placeholder: string
   readonly numeric?: boolean
   readonly min?: number | undefined
   readonly max?: number | undefined
-  readonly onSave: (value: string) => Promise<boolean>
+  readonly onSave: (value: string, on: ClaudeSettingsDocument) => Promise<boolean>
 }) => {
   const t = useT(ClaudeMessages)
-  const [draft, setDraft] = useDraft(saved, sameText)
+  const { draft, dirty, on, change, discard, settle } = useDraft(saved, document, sameText)
   const problem = (() => {
     if (!numeric || draft.trim() === "") return null
     if (!/^\d+$/.test(draft.trim())) return t("numberNotInteger")
@@ -71,9 +74,10 @@ const TextControl = ({
     if (max !== undefined && n > max) return t("numberTooBig", { max })
     return null
   })()
-  const commit = () => {
-    if (draft.trim() === saved || problem !== null) return
-    void onSave(draft.trim())
+  const commit = async () => {
+    if (!dirty || problem !== null) return
+    if (draft.trim() === saved) return discard()
+    if (await onSave(draft.trim(), on)) settle(draft)
   }
   return (
     <div className="flex flex-col items-end gap-1">
@@ -85,11 +89,11 @@ const TextControl = ({
           placeholder={placeholder}
           value={draft}
           invalid={problem !== null}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={commit}
+          onChange={(event) => change(event.target.value)}
+          onBlur={() => void commit()}
           onKeyDown={(event) => {
-            if (event.key === "Enter") commit()
-            if (event.key === "Escape") setDraft(saved)
+            if (event.key === "Enter") void commit()
+            if (event.key === "Escape") discard()
           }}
         />
       </div>
@@ -106,7 +110,7 @@ const Control = ({
 }: {
   readonly saved: Saved
   readonly setting: SettingSpec
-  readonly send: (value: Json | null) => Promise<boolean>
+  readonly send: (value: Json | null, on?: ClaudeSettingsDocument) => Promise<boolean>
 }) => {
   const t = useT(ClaudeMessages)
   const labels = useClaudeLabels()
@@ -181,14 +185,15 @@ const Control = ({
     case "number":
       return (
         <TextControl
+          document={saved.document}
           label={title}
           saved={typeof value === "string" || typeof value === "number" ? String(value) : ""}
           placeholder={control.placeholder}
           numeric={control.kind === "number"}
           min={control.kind === "number" ? control.min : undefined}
           max={control.kind === "number" ? control.max : undefined}
-          onSave={(next) =>
-            send(next === "" ? null : control.kind === "number" ? Number(next) : next)
+          onSave={(next, on) =>
+            send(next === "" ? null : control.kind === "number" ? Number(next) : next, on)
           }
         />
       )
@@ -196,14 +201,16 @@ const Control = ({
       const line = isObject(value) && typeof value.command === "string" ? value.command : ""
       return (
         <TextControl
+          document={saved.document}
           label={title}
           saved={line}
           placeholder={control.placeholder}
-          onSave={(next) =>
+          onSave={(next, on) =>
             send(
               next === ""
                 ? null
                 : { ...(isObject(value) ? value : {}), type: "command", command: next },
+              on,
             )
           }
         />
@@ -240,7 +247,8 @@ export const SettingRow = ({
   const { state, send } = useImmediatePatch(saved)
   const title = labels.title(setting)
   const set = isSet(saved.document, setting)
-  const write = (value: Json | null) => send(patchAt(saved.document, setting.path, value))
+  const write = (value: Json | null, on = saved.document) =>
+    send(patchAt(on, setting.path, value), on)
   const below = setting.control.kind === "list"
   return (
     <PreferenceRow

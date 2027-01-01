@@ -1,17 +1,9 @@
 import { Badge, Button, FormActionBar, IconButton, Input, SecretField } from "@daive/ui"
-import type { Text } from "@daive/ui/i18n"
-import { TextView, useT } from "@daive/ui/i18n/react"
+import { useT } from "@daive/ui/i18n/react"
 import { Lock, Plus, X } from "lucide-react"
 import { useMemo, useState } from "react"
-import { isSecretEnvName } from "../../../shared/claudeSettings.ts"
-import {
-  type EnvRow,
-  envChange,
-  envDirty,
-  envProblemOf,
-  envRowsOf,
-  visibleRowsOf,
-} from "./claudeSettings.ts"
+import { isSecretEnv } from "../../../shared/claudeSettings.ts"
+import { type EnvRow, envChange, envDirty, envProblemOf, envRowsOf } from "./claudeSettings.ts"
 import { ClaudeMessages } from "./messages.ts"
 import { type Saved, useClaudeSave, useDraft } from "./useClaudeSave.ts"
 
@@ -20,9 +12,11 @@ const sameRows = (a: ReadonlyArray<EnvRow>, b: ReadonlyArray<EnvRow>) => !envDir
 /** A hidden variable: set, never shown; replaced or removed at once. */
 const HiddenVariable = ({ saved, name }: { readonly saved: Saved; readonly name: string }) => {
   const t = useT(ClaudeMessages)
-  const save = useClaudeSave(saved)
-  const fail = (failure: Text | null) => {
-    if (failure !== null) throw failure
+  const save = useClaudeSave()
+  /** The field stays open when it is not saved. */
+  const keep = async (value: string | null) => {
+    const change = { _tag: "Patch", patch: {} } as const
+    if (!(await save(change, saved.document, { [name]: value }))) throw new Error(name)
   }
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -42,15 +36,9 @@ const HiddenVariable = ({ saved, name }: { readonly saved: Saved; readonly name:
         placeholder={t("secretPlaceholder")}
         clearTitle={t("secretClearTitle", { name })}
         clearBody={t("secretClearBody")}
-        onSave={async (value) => fail(await save({ _tag: "Patch", patch: {} }, { [name]: value }))}
-        onClear={async () => fail(await save({ _tag: "Patch", patch: {} }, { [name]: null }))}
-        describeError={(cause) =>
-          typeof cause === "object" && cause !== null && ("key" in cause || "literal" in cause) ? (
-            <TextView text={cause as Text} />
-          ) : (
-            t("saveFailed")
-          )
-        }
+        onSave={keep}
+        onClear={() => keep(null)}
+        describeError={() => t("saveFailed")}
       />
     </li>
   )
@@ -59,12 +47,17 @@ const HiddenVariable = ({ saved, name }: { readonly saved: Saved; readonly name:
 /** The variables of `env`: the hidden ones first, then the visible ones edited as rows. */
 export const EnvSection = ({ saved }: { readonly saved: Saved }) => {
   const t = useT(ClaudeMessages)
-  const save = useClaudeSave(saved)
+  const save = useClaudeSave()
   const savedRows = useMemo(() => envRowsOf(saved.document), [saved.document])
-  const [rows, setRows] = useDraft(savedRows, sameRows)
+  const {
+    draft: rows,
+    dirty,
+    on,
+    change,
+    discard,
+    settle,
+  } = useDraft(savedRows, saved.document, sameRows)
   const [pending, setPending] = useState(false)
-  const [failure, setFailure] = useState<Text | null>(null)
-  const dirty = envDirty(rows, savedRows)
   const problem = dirty ? envProblemOf(rows, saved.hidden) : null
   const problemText =
     problem === null
@@ -76,14 +69,11 @@ export const EnvSection = ({ saved }: { readonly saved: Saved }) => {
     if (problem !== null) return
     const { patch, secrets } = envChange(rows)
     setPending(true)
-    const failed = await save({ _tag: "Patch", patch }, secrets)
+    if (await save({ _tag: "Patch", patch }, on, secrets)) settle(rows)
     setPending(false)
-    setFailure(failed)
-    // Saved: the rows become what the file now shows, a secret gone to its hidden row.
-    if (failed === null) setRows(visibleRowsOf(rows))
   }
-  const edit = (at: number, change: Partial<EnvRow>) =>
-    setRows(rows.map((row, index) => (index === at ? { ...row, ...change } : row)))
+  const edit = (at: number, part: Partial<EnvRow>) =>
+    change(rows.map((row, index) => (index === at ? { ...row, ...part } : row)))
   const empty = rows.length === 0 && saved.hidden.length === 0
   return (
     <form
@@ -123,8 +113,10 @@ export const EnvSection = ({ saved }: { readonly saved: Saved }) => {
                     className="font-mono"
                     placeholder={t("envValue")}
                     value={row.value}
-                    type={isSecretEnvName(row.name) ? "password" : "text"}
-                    leading={isSecretEnvName(row.name) ? <Lock className="size-3.5" /> : undefined}
+                    type={isSecretEnv(row.name, row.value) ? "password" : "text"}
+                    leading={
+                      isSecretEnv(row.name, row.value) ? <Lock className="size-3.5" /> : undefined
+                    }
                     onChange={(event) => edit(at, { value: event.target.value })}
                   />
                 </div>
@@ -132,10 +124,10 @@ export const EnvSection = ({ saved }: { readonly saved: Saved }) => {
                   icon={X}
                   size="sm"
                   label={t("envRemove", { name: row.name })}
-                  onClick={() => setRows(rows.filter((_, index) => index !== at))}
+                  onClick={() => change(rows.filter((_, index) => index !== at))}
                 />
               </div>
-              {isSecretEnvName(row.name) ? (
+              {isSecretEnv(row.name, row.value) ? (
                 <p className="pl-1 text-small text-tertiary">{t("envSecretNote")}</p>
               ) : null}
             </li>
@@ -149,7 +141,7 @@ export const EnvSection = ({ saved }: { readonly saved: Saved }) => {
             variant="ghost"
             size="sm"
             icon={Plus}
-            onClick={() => setRows([...rows, { name: "", value: "" }])}
+            onClick={() => change([...rows, { name: "", value: "" }])}
           >
             {t("envAdd")}
           </Button>
@@ -160,12 +152,8 @@ export const EnvSection = ({ saved }: { readonly saved: Saved }) => {
         dirty={dirty}
         pending={pending}
         onSave={() => void submit()}
-        onDiscard={() => {
-          setRows(savedRows)
-          setFailure(null)
-        }}
+        onDiscard={discard}
         disabledReason={problemText}
-        error={failure === null ? undefined : <TextView text={failure} />}
       />
     </form>
   )

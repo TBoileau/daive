@@ -10,7 +10,6 @@ import {
   envRowsOf,
   permissionsOf,
   permissionsPatch,
-  visibleRowsOf,
 } from "./claudeSettings.ts"
 
 describe("a select", () => {
@@ -87,16 +86,6 @@ describe("env", () => {
       name: "TOKEN",
     })
     assert.isNull(envProblemOf([{ name: "A_1", value: "" }], []))
-  })
-
-  it("keeps, once saved, the rows the file shows", () => {
-    assert.deepStrictEqual(
-      visibleRowsOf([
-        { name: " A ", value: "1" },
-        { name: "MY_TOKEN", value: "x" },
-      ]),
-      [{ name: "A", value: "1" }],
-    )
   })
 
   it("says whether the rows changed", () => {

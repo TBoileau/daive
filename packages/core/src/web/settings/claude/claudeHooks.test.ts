@@ -66,6 +66,7 @@ describe("a draft", () => {
     assert.strictEqual(draftProblemOf({ ...emptyDraft(), body: "x", matcher: "(" }), "matcher")
     assert.strictEqual(draftProblemOf({ ...emptyDraft(), type: "mcp_tool", server: "s" }), "server")
     assert.strictEqual(draftProblemOf({ ...emptyDraft(), body: "x", timeout: "10" }), null)
+    assert.strictEqual(draftProblemOf({ ...emptyDraft(), body: "x", matcher: "*" }), null)
   })
 })
 
@@ -83,6 +84,19 @@ describe("a change of the hooks", () => {
     assert.deepStrictEqual((other.hooks as Record<string, unknown>).PreToolUse, [
       { matcher: "Bash", hooks: [{ type: "command", command: "check" }] },
     ])
+  })
+
+  it("takes the filter `*` as none", () => {
+    const patch = hooksPatch(
+      {},
+      {
+        _tag: "add",
+        draft: { ...emptyDraft("PreToolUse"), matcher: "*", body: "check" },
+      },
+    )
+    assert.deepStrictEqual(patch, {
+      hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "check" }] }] },
+    })
   })
 
   it("changes a hook in place, or moves it when its event or matcher changed", () => {

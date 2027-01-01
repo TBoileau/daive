@@ -28,7 +28,7 @@ import {
   Wrench,
   X,
 } from "lucide-react"
-import { useId, useRef, useState } from "react"
+import { useId, useState } from "react"
 import {
   alsoIn,
   groupLabel,
@@ -212,9 +212,6 @@ export const RulesManager = ({ saved }: { readonly saved: Saved }) => {
   // Folded or not, per group; a group not named follows the list's size.
   const [toggled, setToggled] = useState<Readonly<Record<string, boolean>>>({})
   const apply = (next: RuleLists) => send(permissionsPatch(saved.document, next))
-  // A toast's undo comes after other saves: it acts on the file as it is then.
-  const latest = useRef({ lists, apply })
-  latest.current = { lists, apply }
 
   const rules = lists[list]
   const groups = groupsOf(rules, query)
@@ -238,16 +235,15 @@ export const RulesManager = ({ saved }: { readonly saved: Saved }) => {
     }
   }
   const remove = async (rule: string) => {
-    if (!(await apply(withoutRule(lists, list, rule)))) return
-    const from = list
+    const patch = permissionsPatch(saved.document, withoutRule(lists, list, rule))
+    if (!(await send(patch))) return
+    // The toast outlives this page: what it puts back, it puts on what was just saved.
+    const after = { ...saved.document, ...patch }
     toast({
       title: t("ruleRemoved", { rule }),
       action: {
         label: t("undo"),
-        onClick: () => {
-          const next = withRule(latest.current.lists, from, rule)
-          if (next !== null) void latest.current.apply(next)
-        },
+        onClick: () => void send(permissionsPatch(after, lists), after),
       },
     })
   }

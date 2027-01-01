@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { revisionOf } from "./ClaudeSettings.ts"
 import {
   failedLineOf,
   formatClaudeSettings,
@@ -104,11 +103,5 @@ describe("patchClaudeSettings and formatClaudeSettings", () => {
 
   it("writes two spaces and a final new line", () => {
     assert.strictEqual(formatClaudeSettings({ a: 1 }), '{\n  "a": 1\n}\n')
-  })
-
-  it("names a revision by the text, none for no file", () => {
-    assert.isNull(revisionOf(null))
-    assert.strictEqual(revisionOf("{}"), revisionOf("{}"))
-    assert.notStrictEqual(revisionOf("{}"), revisionOf("{ }"))
   })
 })

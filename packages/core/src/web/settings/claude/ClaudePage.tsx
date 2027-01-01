@@ -74,13 +74,15 @@ const countOf = (section: SectionId, { document, hidden }: Saved): number | unde
   }
 }
 
+const MISSING: Saved = { document: {}, hidden: [] }
+
 /** What the sections change; `null` for a file that cannot be read, which nothing here changes. */
 const savedOf = ({ state }: ClaudeSettingsView): Saved | null => {
   switch (state._tag) {
     case "Broken":
       return null
     case "Missing":
-      return { document: {}, hidden: [], revision: null }
+      return MISSING
     case "Present":
       return state
   }

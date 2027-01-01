@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { isSecretEnvName } from "./claudeSettings.ts"
+import { isSecretEnv, isSecretEnvName } from "./claudeSettings.ts"
 
 describe("isSecretEnvName", () => {
   it("knows the names of keys, tokens and passwords", () => {
@@ -12,6 +12,11 @@ describe("isSecretEnvName", () => {
       "SECRET_KEY_BASE",
       "apiKey",
       "npm-token",
+      "PGPASSWORD",
+      "MYSQL_PWD",
+      "DB_PASS",
+      "GITHUB_PAT",
+      "ANTHROPIC_CUSTOM_HEADERS",
     ]) {
       assert.isTrue(isSecretEnvName(name), name)
     }
@@ -26,8 +31,14 @@ describe("isSecretEnvName", () => {
       "DEBUG",
       "MONKEY_BUSINESS",
       "KEYBOARD_LAYOUT",
+      "PATH",
     ]) {
       assert.isFalse(isSecretEnvName(name), name)
     }
+  })
+
+  it("is not all: an address may hold a password", () => {
+    assert.isTrue(isSecretEnv("DATABASE_URL", "postgres://me:hunter2@localhost/db"))
+    assert.isFalse(isSecretEnv("ANTHROPIC_BASE_URL", "https://localhost:8080/v1"))
   })
 })

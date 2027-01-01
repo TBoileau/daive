@@ -2,7 +2,11 @@ import { Text } from "@daive/sdk/i18n"
 import { definePlugin, Failure, SettingsSpec, SettingValue, WaitingItem } from "@daive/sdk/plugin"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { ClaudeSettingsChange, ClaudeSettingsView } from "./claudeSettings.ts"
+import {
+  ClaudeSettingsChange,
+  ClaudeSettingsDocument,
+  ClaudeSettingsView,
+} from "./claudeSettings.ts"
 import { CoreMessages } from "./messages.ts"
 import { Quotas } from "./quotas.ts"
 
@@ -58,8 +62,8 @@ export const ReadClaudeSettings = Rpc.make("ReadClaudeSettings", { success: Clau
 
 export const SaveClaudeSettings = Rpc.make("SaveClaudeSettings", {
   payload: {
-    /** The one the change was made on; `null` when there was no file. */
-    revision: Schema.NullOr(Schema.String),
+    /** The document the change was made on, as it was read: `{}` when there was no file. */
+    on: ClaudeSettingsDocument,
     change: ClaudeSettingsChange,
     /** The variables of `env` to set, or to remove with `null`, whose values stay on the server. */
     secrets: Schema.Record(Schema.String, Schema.NullOr(Schema.RedactedFromValue(Schema.String))),

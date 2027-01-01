@@ -53,18 +53,14 @@ export const HookDialog = ({
   readonly onOpenChange: (open: boolean) => void
   readonly initial: HookDraft
   readonly editing: boolean
-  readonly onSave: (draft: HookDraft) => Promise<string | null>
+  readonly onSave: (draft: HookDraft) => Promise<boolean>
 }) => {
   const t = useT(ClaudeMessages)
   const labels = useClaudeLabels()
   const [draft, setDraft] = useState(initial)
-  const [failure, setFailure] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   useEffect(() => {
-    if (open) {
-      setDraft(initial)
-      setFailure(null)
-    }
+    if (open) setDraft(initial)
   }, [open, initial])
   const set = (change: Partial<HookDraft>) => setDraft({ ...draft, ...change })
   const problem = draftProblemOf(draft)
@@ -72,10 +68,9 @@ export const HookDialog = ({
   const submit = async () => {
     if (problem !== null) return
     setPending(true)
-    const failed = await onSave(draft)
+    const done = await onSave(draft)
     setPending(false)
-    if (failed === null) onOpenChange(false)
-    else setFailure(failed)
+    if (done) onOpenChange(false)
   }
   const events: ReadonlyArray<string> = (HOOK_EVENTS as ReadonlyArray<string>).includes(draft.event)
     ? HOOK_EVENTS
@@ -89,10 +84,9 @@ export const HookDialog = ({
       dirty={dirty}
       title={editing ? t("hookEditTitle") : t("hookAddTitle")}
       footerStatus={
-        failure ??
-        (problem === null || !dirty ? undefined : (
+        problem === null || !dirty ? undefined : (
           <span className="text-danger">{t(`hookProblem_${problem}`)}</span>
-        ))
+        )
       }
       footer={
         <>

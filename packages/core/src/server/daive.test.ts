@@ -154,7 +154,7 @@ describe("startDaive", () => {
       assert.notInclude(JSON.stringify(state), "s3cret")
       await ask(url, core, (client) =>
         client.SaveClaudeSettings({
-          revision: state._tag === "Present" ? state.revision : null,
+          on: state._tag === "Present" ? state.document : {},
           change: { _tag: "Patch", patch: { model: "opus" } },
           secrets: { B_TOKEN: Redacted.make("new") },
         }),

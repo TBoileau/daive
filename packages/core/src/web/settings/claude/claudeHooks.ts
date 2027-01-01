@@ -214,9 +214,10 @@ export const draftProblemOf = (draft: HookDraft): DraftProblem | null => {
     if (draft.server.trim() === "" || draft.tool.trim() === "") return "server"
   } else if (draft.body.trim() === "") return "body"
   if (draft.timeout.trim() !== "" && !/^[1-9]\d*$/.test(draft.timeout.trim())) return "timeout"
-  if (draft.matcher.trim() !== "") {
+  const matcher = matcherOf(draft.matcher.trim())
+  if (matcher !== null) {
     try {
-      new RegExp(draft.matcher.trim())
+      new RegExp(matcher)
     } catch {
       return "matcher"
     }
@@ -298,7 +299,7 @@ const removeAt = (
 
 const add = (hooks: Record<string, Json>, draft: HookDraft, hook: Record<string, Json>) => {
   const event = draft.event
-  const matcher = draft.matcher.trim()
+  const matcher = matcherOf(draft.matcher.trim()) ?? ""
   const groups = groupsAt(hooks, event)
   const same = groups.findIndex((group) => (matcherOf(group.matcher) ?? "") === matcher)
   if (same === -1) {
@@ -328,7 +329,7 @@ export const hooksPatch = (
     const sameGroup =
       group !== undefined &&
       change.draft.event === change.at.event &&
-      (matcherOf(group.matcher) ?? "") === change.draft.matcher.trim()
+      matcherOf(group.matcher) === matcherOf(change.draft.matcher.trim())
     const hook = hookOfDraft(change.draft, before)
     if (sameGroup && before !== undefined) {
       const list = [...arrayOf(group.hooks)]

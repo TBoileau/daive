@@ -1,4 +1,4 @@
-import { type ClaudeSettingsDocument, isSecretEnvName } from "../../../shared/claudeSettings.ts"
+import { type ClaudeSettingsDocument, isSecretEnv } from "../../../shared/claudeSettings.ts"
 
 /**
  * Settings, Claude Code: what the rows read from Claude Code's user `settings.json` and the
@@ -124,17 +124,11 @@ export const envChange = (
   const secrets: Record<string, string> = {}
   for (const row of rows) {
     const name = row.name.trim()
-    if (isSecretEnvName(name)) secrets[name] = row.value
+    if (isSecretEnv(name, row.value)) secrets[name] = row.value
     else env[name] = row.value
   }
   return { patch: { env: Object.keys(env).length === 0 ? null : env }, secrets }
 }
-
-/** The rows the file shows once `rows` are saved: names trimmed, the secret ones hidden. */
-export const visibleRowsOf = (rows: ReadonlyArray<EnvRow>): ReadonlyArray<EnvRow> =>
-  rows
-    .map((row) => ({ name: row.name.trim(), value: row.value }))
-    .filter((row) => !isSecretEnvName(row.name))
 
 /** Whether the rows differ from the saved variables. */
 export const envDirty = (rows: ReadonlyArray<EnvRow>, saved: ReadonlyArray<EnvRow>): boolean =>

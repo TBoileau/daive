@@ -33,6 +33,7 @@ describe("a rule", () => {
   it("is a tool's name, maybe followed by parentheses", () => {
     assert.isTrue(isRule("Bash(npm run test:*)"))
     assert.isTrue(isRule("mcp__linear__get_issue"))
+    assert.isTrue(isRule("mcp__github__*"))
     assert.isFalse(isRule("rm -rf"))
     assert.isFalse(isRule("(Bash)"))
   })

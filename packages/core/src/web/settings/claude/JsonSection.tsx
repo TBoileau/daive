@@ -1,6 +1,5 @@
 import { CodeField, FormActionBar } from "@daive/ui"
-import type { Text } from "@daive/ui/i18n"
-import { TextView, useT } from "@daive/ui/i18n/react"
+import { useT } from "@daive/ui/i18n/react"
 import { useMemo, useState } from "react"
 import { documentText, editedDocumentOf } from "./claudeSettings.ts"
 import { ClaudeMessages } from "./messages.ts"
@@ -11,13 +10,18 @@ const sameText = (a: string, b: string) => a === b
 /** The whole file but its hidden values, as JSON, saved with its bar. */
 export const JsonSection = ({ saved }: { readonly saved: Saved }) => {
   const t = useT(ClaudeMessages)
-  const save = useClaudeSave(saved)
+  const save = useClaudeSave()
   const savedText = useMemo(() => documentText(saved.document), [saved.document])
-  const [text, setText] = useDraft(savedText, sameText)
+  const {
+    draft: text,
+    dirty,
+    on,
+    change,
+    discard,
+    settle,
+  } = useDraft(savedText, saved.document, sameText)
   const [pending, setPending] = useState(false)
-  const [failure, setFailure] = useState<Text | null>(null)
   const edited = useMemo(() => editedDocumentOf(text), [text])
-  const dirty = text !== savedText
   const problem =
     edited._tag === "NotObject"
       ? t("jsonNotObject")
@@ -29,11 +33,8 @@ export const JsonSection = ({ saved }: { readonly saved: Saved }) => {
   const submit = async () => {
     if (edited._tag !== "Document") return
     setPending(true)
-    const failed = await save({ _tag: "Replace", document: edited.document })
+    if (await save({ _tag: "Replace", document: edited.document }, on)) settle(text)
     setPending(false)
-    setFailure(failed)
-    // Saved: the text becomes the document as the file now shows it.
-    if (failed === null) setText(documentText(edited.document))
   }
   return (
     <form
@@ -48,7 +49,7 @@ export const JsonSection = ({ saved }: { readonly saved: Saved }) => {
         language="json"
         filename="settings.json"
         value={text}
-        onChange={setText}
+        onChange={change}
         minLines={24}
         problemLine={edited._tag === "NotJson" ? (edited.line ?? undefined) : undefined}
       />
@@ -57,12 +58,8 @@ export const JsonSection = ({ saved }: { readonly saved: Saved }) => {
         dirty={dirty}
         pending={pending}
         onSave={() => void submit()}
-        onDiscard={() => {
-          setText(savedText)
-          setFailure(null)
-        }}
+        onDiscard={discard}
         disabledReason={problem}
-        error={failure === null ? undefined : <TextView text={failure} />}
       />
     </form>
   )

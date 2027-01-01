@@ -9,14 +9,14 @@ import {
   IconButton,
   InlineStatus,
 } from "@daive/ui"
-import { TextView, useT } from "@daive/ui/i18n/react"
+import { useT } from "@daive/ui/i18n/react"
 import { Pencil, Plus, Trash, Webhook } from "lucide-react"
 import { useMemo, useState } from "react"
+import type { ClaudeSettingsDocument } from "../../../shared/claudeSettings.ts"
 import { SETTINGS } from "./claudeCatalog.ts"
 import {
   draftOf,
   emptyDraft,
-  type HookAt,
   type HookChange,
   type HookEntry,
   hookSummary,
@@ -103,7 +103,13 @@ const HookRow = ({
   )
 }
 
-type Editing = { readonly at: HookAt | null; readonly entry: HookEntry | null }
+/** The places of the hooks are those of the document they were shown in. */
+interface Editing {
+  /** `null` to add one. */
+  readonly entry: HookEntry | null
+  readonly on: ClaudeSettingsDocument
+}
+type Removing = Editing & { readonly entry: HookEntry }
 
 /**
  * Hooks: the switch that turns them all off, then each event that has some, its hooks under it;
@@ -112,16 +118,17 @@ type Editing = { readonly at: HookAt | null; readonly entry: HookEntry | null }
 export const HooksSection = ({ saved }: { readonly saved: Saved }) => {
   const t = useT(ClaudeMessages)
   const labels = useClaudeLabels()
-  const save = useClaudeSave(saved)
+  const save = useClaudeSave()
   const events = hooksOf(saved.document)
   const [editing, setEditing] = useState<Editing | null>(null)
-  const [removing, setRemoving] = useState<HookEntry | null>(null)
+  const [removing, setRemoving] = useState<Removing | null>(null)
   const [state, setState] = useState<"idle" | "saved">("idle")
   const initial = useMemo(() => (editing?.entry ? draftOf(editing.entry) : emptyDraft()), [editing])
-  const change = async (hookChange: HookChange) => {
-    const failure = await save({ _tag: "Patch", patch: hooksPatch(saved.document, hookChange) })
-    if (failure === null) setState("saved")
-    return failure
+  const on = saved.document
+  const change = async (hookChange: HookChange, on: ClaudeSettingsDocument) => {
+    const done = await save({ _tag: "Patch", patch: hooksPatch(on, hookChange) }, on)
+    if (done) setState("saved")
+    return done
   }
   const disabled = saved.document.disableAllHooks === true
   return (
@@ -136,7 +143,7 @@ export const HooksSection = ({ saved }: { readonly saved: Saved }) => {
           title={t("hooksEmptyTitle")}
           description={t("hooksEmptyBody")}
           primary={
-            <Button icon={Plus} onClick={() => setEditing({ at: null, entry: null })}>
+            <Button icon={Plus} onClick={() => setEditing({ entry: null, on })}>
               {t("hookAdd")}
             </Button>
           }
@@ -144,11 +151,7 @@ export const HooksSection = ({ saved }: { readonly saved: Saved }) => {
       ) : (
         <>
           <div className="flex items-center gap-3">
-            <Button
-              icon={Plus}
-              variant="secondary"
-              onClick={() => setEditing({ at: null, entry: null })}
-            >
+            <Button icon={Plus} variant="secondary" onClick={() => setEditing({ entry: null, on })}>
               {t("hookAdd")}
             </Button>
             <InlineStatus state={state} />
@@ -171,8 +174,8 @@ export const HooksSection = ({ saved }: { readonly saved: Saved }) => {
                   <HookRow
                     key={`${entry.at.group}.${entry.at.index}`}
                     entry={entry}
-                    onEdit={() => setEditing({ at: entry.at, entry })}
-                    onRemove={() => setRemoving(entry)}
+                    onEdit={() => setEditing({ entry, on })}
+                    onRemove={() => setRemoving({ entry, on })}
                   />
                 ))}
               </ul>
@@ -185,14 +188,15 @@ export const HooksSection = ({ saved }: { readonly saved: Saved }) => {
         onOpenChange={(open) => {
           if (!open) setEditing(null)
         }}
-        editing={editing?.at != null}
+        editing={editing?.entry != null}
         initial={initial}
         onSave={async (draft) => {
-          const at = editing?.at ?? null
-          const failure = await change(
-            at === null ? { _tag: "add", draft } : { _tag: "update", at, draft },
+          if (editing === null) return false
+          const { entry, on } = editing
+          return change(
+            entry === null ? { _tag: "add", draft } : { _tag: "update", at: entry.at, draft },
+            on,
           )
-          return failure === null ? null : labels.text(failure)
         }}
       />
       <ConfirmDialog
@@ -204,22 +208,14 @@ export const HooksSection = ({ saved }: { readonly saved: Saved }) => {
         title={t("hookRemoveTitle")}
         body={
           removing === null ? undefined : (
-            <code className="font-mono text-mono-sm">{hookSummary(removing.hook)}</code>
+            <code className="font-mono text-mono-sm">{hookSummary(removing.entry.hook)}</code>
           )
         }
         confirmLabel={t("hookRemoveConfirm")}
         onConfirm={async () => {
-          if (removing === null) return
-          const failure = await change({ _tag: "remove", at: removing.at })
-          if (failure !== null) throw failure
+          if (removing !== null)
+            await change({ _tag: "remove", at: removing.entry.at }, removing.on)
         }}
-        describeError={(cause) =>
-          typeof cause === "object" && cause !== null && ("key" in cause || "literal" in cause) ? (
-            <TextView text={cause as never} />
-          ) : (
-            t("saveFailed")
-          )
-        }
       />
     </div>
   )
