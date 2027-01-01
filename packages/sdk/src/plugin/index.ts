@@ -30,4 +30,5 @@ export {
   type ValuesOf,
 } from "./settings.ts"
 export { SourceStatus } from "./source.ts"
+export { FileProblems, WasVersion } from "./version.ts"
 export { WaitingItem } from "./waiting.ts"
