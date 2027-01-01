@@ -9,7 +9,7 @@ import {
   writes,
 } from "@daive/sdk/plugin"
 import { SchemaFields } from "@daive/sdk/schema"
-import { Conditions, ItemRef, RunPlace, StoreField } from "@daive/sdk/work"
+import { Conditions, ItemRef, RunPlace, StoreField, type WorkState } from "@daive/sdk/work"
 import { conditionIsWhole } from "@daive/ui/model"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
@@ -208,6 +208,10 @@ export type RunSummary = typeof RunSummary.Type
 /** `always`: this time and the next ones. `auto`: this time, and Claude Code judges the rest. */
 export const Answer = Schema.Literals(["yes", "always", "auto", "no"])
 export type Answer = typeof Answer.Type
+
+/** Where a run is, as anything that works is shown. */
+export const stateOf = ({ status, waits }: Pick<RunSummary, "status" | "waits">): WorkState =>
+  status !== "running" ? status : waits ? "asksPermission" : "working"
 
 export const runHref = (id: string) => `/automations/runs/${id}`
 

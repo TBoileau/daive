@@ -219,13 +219,15 @@ describe("Dave", () => {
       assert.deepStrictEqual(await notesOf(url), ["Hello"])
 
       await allow(url, "notes.list", "deny")
-      await say(
-        url,
-        id,
-        'use daive.work.ListItems {"store":"notes.notes","conditions":[],"most":9}',
-      )
-      await settled(url, id)
-      assert.include(texts(await thread(url, id)).at(-1), "could not be done")
+      for (const asked of [
+        'ListItems {"store":"notes.notes","conditions":[],"most":9}',
+        'SearchReferences {"prefix":"note","typed":""}',
+        'ReadReference {"prefix":"view","id":"notes.all"}',
+      ]) {
+        await say(url, id, `use daive.work.${asked}`)
+        await settled(url, id)
+        assert.include(texts(await thread(url, id)).at(-1), "could not be done", asked)
+      }
 
       const launch = async (task: string) => {
         const target = { type: "runnable", kind: "task", id: task, inputs: {} }

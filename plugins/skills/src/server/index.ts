@@ -1,6 +1,9 @@
-import { Changes, defineServerPlugin } from "@daive/sdk/server"
+import { literal } from "@daive/sdk/i18n"
+import { Changes, defineServerPlugin, serveReferences } from "@daive/sdk/server"
 import { Effect } from "effect"
+import { SkillsMessages } from "../shared/messages.ts"
 import { skills } from "../shared/plugin.ts"
+import { skillHref } from "../shared/skill.ts"
 import { makeSkills } from "./makeSkills.ts"
 
 /** What answers the page of the skills, and follows them on the disk. */
@@ -9,6 +12,28 @@ export const answers = () =>
     Effect.gen(function* () {
       const { publish } = yield* Changes
       const all = yield* makeSkills()
+      yield* serveReferences({
+        ...{ prefix: "skill", name: SkillsMessages.text("skill"), icon: "sparkles" },
+        all: Effect.map(all.all, ({ found }) =>
+          found.map(({ skill: { id, name, description, place } }) => ({
+            // Its place is needed by those of another name alone: `@skill/review`.
+            id: found.filter(({ skill }) => skill.name === name).length === 1 ? name : id,
+            ...{ title: name, href: skillHref(id), state: null, icon: null, tint: null },
+            detail: literal([place.name, description].filter(Boolean).join(": ")),
+          })),
+        ),
+        read: Effect.fnUntraced(function* (id) {
+          const { found } = yield* all.all
+          const named = found.filter(({ skill }) => skill.name === id)
+          const [one] = named
+          const { skill, folder, instructions } = yield* all.read(
+            one !== undefined && named.length === 1 ? one.skill.id : id,
+          )
+          return [`Skill ${skill.command}, in ${folder}. ${skill.description ?? ""}`, instructions]
+            .map((part) => part.trim())
+            .join("\n\n")
+        }),
+      })
 
       // Asked rather than watched: these folders come and go, with workspaces and plugins.
       let seen: string | null = null

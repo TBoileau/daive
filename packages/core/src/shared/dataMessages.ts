@@ -30,6 +30,8 @@ export const DataMessages = defineMessages("data", {
       "Keep here what would be written in several agents or scripts: a team, a channel.",
     newVariable: "New variable",
     value: "Value",
+    variable: "Variable",
+    schema: "Schema",
     help: "What it is for",
     type: "Type",
     create: "Create",

@@ -1,23 +1,21 @@
-import { Failure } from "@daive/sdk/plugin"
 import { type Contracts, defineServerPlugin, ruleKindContract } from "@daive/sdk/server"
-import type { ItemRef, WorkEntry } from "@daive/sdk/work"
+import { type ItemRef, searchReferences, type WorkEntry } from "@daive/sdk/work"
 import { Effect, type Schema } from "effect"
-import { runHref } from "../../shared/automations.ts"
-import { AutomationsMessages } from "../../shared/automationsMessages.ts"
+import { runHref, stateOf } from "../../shared/automations.ts"
 import { MODELS } from "../../shared/models.ts"
 import { sessionHref } from "../../shared/sessions.ts"
 import { READING } from "../../shared/toolRules.ts"
 import { TOOL_GROUPS, TOOLS, ToolMessages } from "../../shared/tools.ts"
 import { work } from "../../shared/work.ts"
 import { type AutomationHub, offerOf } from "../automations/AutomationHub.ts"
-import { Caller } from "../automations/Caller.ts"
-import type { Permissions } from "../automations/makePermissions.ts"
 import type { Runs } from "../automations/makeRuns.ts"
 import { runnablesIn } from "../automations/runnablesIn.ts"
 import type { Data } from "../data/makeData.ts"
 import type { Sessions } from "../sessions/makeSessions.ts"
 import type { Launcher } from "./makeLauncher.ts"
+import type { References } from "./makeReferences.ts"
 import type { Stores } from "./makeStores.ts"
+import type { MayRead } from "./mayRead.ts"
 import type { Workspaces } from "./Workspaces.ts"
 
 /** What an agent does not have unless it is given: it reads the project without asking. */
@@ -27,6 +25,9 @@ const GIVEN_TOOLS = TOOL_GROUPS.flatMap((group) =>
     .map((name) => ({ name, title: ToolMessages.text(name), group: ToolMessages.text(group) })),
 )
 
+/** How many references a list shows: I type more to find another. */
+const REFERENCES_SHOWN = 50
+
 /** How much of what ran a page shows. */
 const WORK_SHOWN = 50
 
@@ -34,24 +35,27 @@ const WORK_SHOWN = 50
 export const workPlugin = (parts: {
   readonly contracts: Contracts["Service"]
   readonly hub: AutomationHub["Service"]
-  readonly permissions: Permissions
+  readonly mayRead: MayRead
   readonly workspaces: Workspaces
   readonly stores: Stores
+  readonly references: References
   readonly data: Data
   readonly launcher: Launcher
   readonly runs: Runs
   readonly sessions: Sessions
 }) => {
-  const { contracts, hub, permissions, workspaces, stores, data, launcher, runs, sessions } = parts
-  /** What a store holds is not read by Claude where its plugin may never be read. */
-  const mayRead = Effect.fnUntraced(function* (store: string, how: "list" | "read") {
-    if ((yield* Caller) === null) return
-    const [plugin] = store.split(".")
-    const offered = yield* Effect.orElseSucceed(hub.action(`${plugin}.${how}`), () => null)
-    if (offered !== null && (yield* permissions.of(offered)) === "deny") {
-      return yield* new Failure({ reason: AutomationsMessages.text("neverAllowed") })
-    }
-  })
+  const {
+    contracts,
+    hub,
+    mayRead,
+    workspaces,
+    stores,
+    references,
+    data,
+    launcher,
+    runs,
+    sessions,
+  } = parts
   return defineServerPlugin(work, () =>
     work.rpcs.toLayer({
       ListStores: () => stores.all,
@@ -87,6 +91,21 @@ export const workPlugin = (parts: {
           models: MODELS,
         })),
       ListSchemas: () => data.named,
+      ListReferenceKinds: () =>
+        Effect.map(references.kinds, (all) =>
+          all.map(({ prefix, name, icon }) => ({ prefix, name, icon })),
+        ),
+      SearchReferences: Effect.fnUntraced(function* ({ prefix, typed }) {
+        const kind = yield* references.kind(prefix)
+        if (kind.plugin !== undefined) yield* mayRead(kind.plugin, "list")
+        const all = (yield* kind.all).map((one) => ({ prefix, ...one }))
+        return searchReferences(all, typed, REFERENCES_SHOWN)
+      }),
+      ReadReference: Effect.fnUntraced(function* ({ prefix, id }) {
+        const kind = yield* references.kind(prefix)
+        if (kind.plugin !== undefined) yield* mayRead(kind.plugin, "read")
+        return yield* kind.read(id, yield* data.named)
+      }),
       PlanLaunch: ({ item, workspace }) => launcher.plan(item, workspace),
       Launch: (asked) => launcher.launch(asked),
       ListWork: ({ item, runnable }) =>
@@ -100,9 +119,9 @@ export const workPlugin = (parts: {
                 (runnable === null || (run.kind === runnable.kind && run.runnable === runnable.id)),
             )
             .map(
-              ({ id, name, status, waits, startedAt, item: on, branch }): WorkEntry => ({
+              ({ id, name, startedAt, item: on, branch, ...run }): WorkEntry => ({
                 ...{ href: runHref(id), title: name, at: startedAt, item: on, branch },
-                state: status !== "running" ? status : waits ? "asksPermission" : "working",
+                state: stateOf(run),
               }),
             )
           const talked =

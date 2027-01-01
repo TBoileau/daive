@@ -8,7 +8,11 @@ import type { OwnStores } from "./makeOwnStores.ts"
 const inLine = (text: string) => text.replace(/\s+/g, " ").trim()
 
 /** All there is to know of an item, for Claude. */
-const whole = (store: string, name: string, { id, title, values, problems, leftovers }: Item) =>
+export const whole = (
+  store: string,
+  name: string,
+  { id, title, values, problems, leftovers }: Item,
+) =>
   [
     `# ${inLine(title)}`,
     `Item ${id} of ${inLine(name)}. For the actions on stores: store ${store}, id ${id}.`,

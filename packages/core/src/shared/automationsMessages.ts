@@ -116,6 +116,8 @@ export const AutomationsMessages = defineMessages("automations", {
     hooks: "Hooks",
     hook: "A hook",
     run: "A run",
+    oneHook: "Hook",
+    oneRun: "Run",
     session: "A session",
     hooksHint: "An event, conditions, and the agent or the script it starts.",
     hooksUnreadable: "The hooks could not be read",

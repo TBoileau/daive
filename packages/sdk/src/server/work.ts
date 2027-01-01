@@ -1,4 +1,5 @@
 import { Effect, type Schema, type Scope } from "effect"
+import { literal } from "../i18n/index.ts"
 import { Failure, type FileProblems, type SettingsSpec, type ValuesOf } from "../plugin/index.ts"
 import type { SchemaFields } from "../schema/index.ts"
 import {
@@ -17,6 +18,7 @@ import {
 } from "../work/index.ts"
 import type { Happened } from "./automation.ts"
 import { Contracts, defineContract } from "./Contracts.ts"
+import { foundIn, serveReferences, tellRunnable } from "./references.ts"
 
 /** An item with what is needed to work on it. */
 export interface WorkItem extends StoreItem {
@@ -57,7 +59,7 @@ export const serveStore = <Item>(
         ? Effect.fail(Failure.of(`Nothing here is called "${id}".`))
         : Effect.succeed(found)
     })
-  return Contracts.use((contracts) =>
+  const served = Contracts.use((contracts) =>
     contracts.provide(storeContract, {
       id: store.id,
       info: Effect.map(given.items, (items) => infoOf(store, items)),
@@ -72,6 +74,42 @@ export const serveStore = <Item>(
       tell: (id) => Effect.flatMap(find(id), given.tell),
     }),
   )
+  const { id, one: name, prefix, icon } = store
+  const [plugin = ""] = id.split(".")
+  if (prefix === null) return served
+  const cited = Effect.map(given.items, (items) => citedBy(items.map((item) => store.item(item))))
+  /** By its own id too: what was written when two were said the same is still right. */
+  const idOf = (id: string) =>
+    Effect.map(cited, (all) => all.find((one) => one.id === id)?.item.id ?? id)
+  return Effect.andThen(
+    served,
+    serveReferences({
+      ...{ prefix, name, icon, plugin },
+      all: Effect.map(cited, (all) =>
+        all.map(({ id, item: { title, href } }) => ({
+          ...{ id, title, href, detail: null, state: null, icon: null, tint: null },
+        })),
+      ),
+      read: (id) => idOf(id).pipe(Effect.flatMap(find), Effect.flatMap(given.tell)),
+      item: (id) =>
+        idOf(id).pipe(
+          Effect.flatMap(find),
+          Effect.map((item) => ({ store: store.id, id: store.item(item).id })),
+        ),
+    }),
+  )
+}
+
+/** Each by what people say it by, unless two are said the same: `acme/api#12` of two services. */
+const citedBy = <Item extends Pick<StoreItem, "id" | "key">>(items: ReadonlyArray<Item>) => {
+  const counts = new Map<string, number>()
+  for (const { key } of items) {
+    if (key !== undefined) counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return items.map((item) => ({
+    id: item.key !== undefined && counts.get(item.key) === 1 ? item.key : item.id,
+    item,
+  }))
 }
 
 /** A kind of rule: what its form asks is declared, what it does with it is free. */
@@ -151,4 +189,20 @@ export const runnableContract = defineContract<RunnableKind>()("work.runnable")
 
 /** Lets people launch what a plugin has, for as long as it runs. */
 export const serveRunnables = (kind: RunnableKind) =>
-  Contracts.use((contracts) => contracts.provide(runnableContract, kind))
+  Effect.andThen(
+    Contracts.use((contracts) => contracts.provide(runnableContract, kind)),
+    serveReferences({
+      ...{ prefix: kind.id, name: kind.name, icon: kind.icon },
+      all: Effect.map(kind.list, ({ runnables }) =>
+        runnables.map(({ id, name, description, icon, tint, href }) => ({
+          ...{ id, title: name, icon, tint, href, state: null },
+          detail: description === "" ? null : literal(description),
+        })),
+      ),
+      read: (id, schemas) =>
+        kind.list.pipe(
+          Effect.flatMap(({ runnables }) => foundIn(runnables, id)),
+          Effect.map((one) => tellRunnable(kind, one, schemas)),
+        ),
+    }),
+  )

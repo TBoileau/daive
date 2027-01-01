@@ -293,15 +293,16 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       }
     })
 
+  const historyOf = Effect.fnUntraced(function* (session: KeptSession) {
+    if (!session.begun) return []
+    const names = (yield* offeredTo(session)).map(({ id }) => id)
+    return yield* claude.history(session.id, session.folder, names)
+  })
   /** What was said in it, read once and then followed. */
   const threadOf = Effect.fnUntraced(function* (session: KeptSession) {
     const known = threads.get(session.id)
     if (known !== undefined) return known
-    const names = (yield* offeredTo(session)).map(({ id }) => id)
-    const entries: ReadonlyArray<ThreadEntry> = session.begun
-      ? yield* claude.history(session.id, session.folder, names)
-      : []
-    const read = yield* Thread.of(entries)
+    const read = yield* Thread.of(yield* historyOf(session))
     // Another page may have read it meanwhile.
     const thread = threads.get(session.id) ?? read
     threads.set(session.id, thread)
@@ -537,6 +538,11 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       return session.id
     }),
     send,
+    /** All that was said in one, whether its process runs or not. */
+    said: Effect.fnUntraced(function* (id: string) {
+      const session = yield* find(id)
+      return threads.get(id)?.entries ?? (yield* historyOf(session))
+    }),
     watch: (id: string): Stream.Stream<SessionNews, Failure> =>
       Stream.unwrap(
         Effect.gen(function* () {
