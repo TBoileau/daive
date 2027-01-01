@@ -53,6 +53,8 @@ export interface PluginRequest {
 /** What a plugin answers, once it runs. */
 export interface StartedPlugin {
   readonly app: PluginApp
+  /** The same over a WebSocket, for a page that follows something: see `pluginClient`. */
+  readonly socket: PluginApp
   /** Not those a person alone makes, nor those that follow something: they are for a page. */
   readonly requests: ReadonlyArray<PluginRequest>
 }
@@ -144,13 +146,16 @@ export const defineServerPlugin = <
     )
     const handlers = yield* Layer.build(layer(options))
     // `Rpcs` is open here: that it asks for no middleware cannot be seen, and none is offered.
-    const app = RpcServer.toHttpEffect(plugin.rpcs) as Effect.Effect<
+    type Made = Effect.Effect<
       PluginApp,
       never,
       Rpc.ToHandler<Rpcs> | RpcSerialization.RpcSerialization | Scope.Scope
     >
+    const app = RpcServer.toHttpEffect(plugin.rpcs) as Made
+    const socket = RpcServer.toHttpEffectWebsocket(plugin.rpcs) as Made
     return {
       app: yield* Effect.provide(app, handlers),
+      socket: yield* Effect.provide(socket, handlers),
       requests: requestsOf(plugin.rpcs, handlers),
     }
   }),
