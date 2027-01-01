@@ -7,6 +7,7 @@ import {
   type IssueDraft,
   type IssuePatch,
   type IssueState,
+  NOTES_TARGET,
   STATE_TYPES,
   type StateType,
 } from "../shared/issue.ts"
@@ -14,8 +15,6 @@ import { IssuesMessages } from "../shared/messages.ts"
 import type { IssueSource } from "./contract.ts"
 
 const SOURCE = "notes"
-/** The one place a note may be created in, and the one a new issue goes to unless told otherwise. */
-export const NOTES_TARGET = `${SOURCE}:notes`
 
 const NAMES = {
   backlog: "Backlog",

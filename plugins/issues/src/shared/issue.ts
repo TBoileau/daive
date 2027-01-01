@@ -1,6 +1,9 @@
 import { Text } from "@daive/sdk/i18n"
 import { Schema } from "effect"
 
+/** The one place a note may be created in, and where a new issue goes unless told otherwise. */
+export const NOTES_TARGET = "notes:notes"
+
 /** What every state comes down to, whatever a source calls its own; in the order work goes. */
 export const STATE_TYPES = ["backlog", "todo", "started", "done", "canceled"] as const
 export const StateType = Schema.Literals(STATE_TYPES)
@@ -44,6 +47,10 @@ export const Issue = Schema.Struct({
   /** Assigned to the person Daive runs for. */
   mine: Schema.Boolean,
   labels: Schema.Array(Schema.String),
+  /** What it is part of, in a source that has projects. */
+  project: Schema.optionalKey(Schema.String),
+  /** Where the code it is about is cloned from, in a source that knows: `https://host/acme/api`. */
+  repository: Schema.optionalKey(Schema.String),
   /** Its page in its source, when there is one. */
   url: Schema.NullOr(Schema.String),
   createdAt: Schema.Number,

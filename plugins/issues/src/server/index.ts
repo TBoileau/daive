@@ -7,6 +7,7 @@ import {
   type Feed,
   makeMirror,
   Settings,
+  serveStore,
   statusOf,
 } from "@daive/sdk/server"
 import { Effect, Schema } from "effect"
@@ -17,14 +18,16 @@ import {
   type IssuePatch,
   type IssueTarget,
   issueHref,
+  NOTES_TARGET,
   type StateType,
   titleOf,
 } from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
 import { issues } from "../shared/plugin.ts"
-import { makeTell, offerActions } from "./automation.ts"
+import { issuesStore } from "../shared/store.ts"
+import { makeTell, offerActions, whole } from "./automation.ts"
 import { type IssueSource, IssueSources } from "./contract.ts"
-import { makeNotes, NOTES_TARGET } from "./notes.ts"
+import { makeNotes } from "./notes.ts"
 
 const reasonOf = ({ priority, state }: Issue) =>
   IssuesMessages.text(
@@ -93,6 +96,16 @@ export const answers = (options: (typeof issues.options)["Type"]) =>
       )
       const chosen = Effect.map(choice.get, ({ target }) => options.createIn ?? target)
 
+      yield* serveStore(issuesStore, {
+        items: all,
+        tell: (issue) =>
+          mirror.find(issue.id).pipe(
+            Effect.flatMap(({ source }) => source.comments(issue)),
+            Effect.orElseSucceed(() => null),
+            Effect.map((comments) => whole(issue, comments)),
+          ),
+        checkout: ({ repository = null }) => ({ remote: repository, branch: null }),
+      })
       yield* offerActions({
         all,
         find: (id) => Effect.map(mirror.find(id), ({ item }) => item),

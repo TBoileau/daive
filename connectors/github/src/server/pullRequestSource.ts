@@ -22,7 +22,7 @@ import {
 import { nameOf, ownId, placeOf, type Repository, repositoryOf, SOURCE } from "./repositories.ts"
 
 const FIELDS = `id number title body url state isDraft viewerDidAuthor author { login avatarUrl }
-  repository { name owner { login } } headRefName isCrossRepository baseRefName headRefOid reviewDecision mergeable
+  repository { name url owner { login } } headRefName isCrossRepository baseRefName headRefOid reviewDecision mergeable
   additions deletions createdAt updatedAt
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
   latestOpinionatedReviews(first: 20) { nodes { state } }

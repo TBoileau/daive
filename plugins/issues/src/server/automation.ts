@@ -1,5 +1,5 @@
 import type { Failure } from "@daive/sdk/plugin"
-import { Actions, Events, isNews, type Renewal } from "@daive/sdk/server"
+import { Actions, Events, isNews, quoted, type Renewal } from "@daive/sdk/server"
 import { Effect, Schema } from "effect"
 import {
   type Issue,
@@ -12,9 +12,22 @@ import {
 } from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
 import { issues } from "../shared/plugin.ts"
+import { issuesStore } from "../shared/store.ts"
 
 /** An issue as scripts and agents get it: what people see of it, without what only pages use. */
-const told = ({ id, source, key, title, body, state, priority, assignee, labels, url }: Issue) => ({
+const told = ({
+  id,
+  source,
+  key,
+  title,
+  body,
+  state,
+  priority,
+  assignee,
+  labels,
+  project,
+  url,
+}: Issue) => ({
   id,
   source,
   key,
@@ -24,6 +37,7 @@ const told = ({ id, source, key, title, body, state, priority, assignee, labels,
   priority,
   assignee: assignee?.name ?? null,
   labels: [...labels],
+  project: project ?? null,
   url,
 })
 
@@ -46,10 +60,34 @@ export const makeTell = Effect.map(Events, (events) => {
     Effect.forEach(
       eventsOf(renewal),
       ([event, issue]) =>
-        emit(event, { title: titleOf(issue), href: issueHref(issue.id), data: told(issue) }),
+        emit(event, {
+          title: titleOf(issue),
+          href: issueHref(issue.id),
+          data: told(issue),
+          item: { store: issuesStore.id, id: issue.id },
+        }),
       { discard: true },
     )
 })
+
+/** All there is to know of an issue, for Claude. */
+export const whole = (issue: Issue, comments: ReadonlyArray<IssueComment> | null) =>
+  [
+    `# ${titleOf(issue)}`,
+    [
+      `State: ${issue.state.name}`,
+      ...(issue.labels.length === 0 ? [] : [`Labels: ${issue.labels.join(", ")}`]),
+      ...(issue.project === undefined ? [] : [`Project: ${issue.project}`]),
+      `Id, for the actions on issues: ${issue.id}`,
+      ...(issue.url === null ? [] : [issue.url]),
+    ].join("\n"),
+    quoted(issue.body),
+    ...(comments === null
+      ? ["Its comments could not be read."]
+      : comments.map(({ author, body }) => `## Comment of ${author}\n\n${quoted(body)}`)),
+  ]
+    .filter((part) => part !== ">")
+    .join("\n\n")
 
 /** What the pages do too. */
 interface Deeds {

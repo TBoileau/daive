@@ -1,6 +1,8 @@
+import { fieldsOf, itemsIn } from "@daive/sdk/work"
 import { assert, describe, it } from "vitest"
 import type { Issue } from "../shared/issue.ts"
-import { type Filters, filtered } from "./filters.ts"
+import { issuesStore } from "../shared/store.ts"
+import { searched, statesIn } from "./filters.ts"
 
 const issue = (key: string, over: Partial<Issue>): Issue => ({
   id: `acme:${key}`,
@@ -23,24 +25,41 @@ const issue = (key: string, over: Partial<Issue>): Issue => ({
 
 const all = [
   issue("A-1", { title: "Sign in fails", labels: ["bug"], mine: true }),
-  issue("A-2", { source: "notes" }),
+  issue("A-2", { source: "notes", target: "notes:notes", project: "Spring" }),
   issue("A-3", { mine: true, state: { id: "done", name: "Done", type: "done" } }),
 ]
-const keys = (over: Partial<Filters>) =>
-  filtered(all, { show: "open", view: "list", source: "", search: "", ...over }).map(
-    ({ key }) => key,
-  )
+const keys = (issues: ReadonlyArray<Issue>) => issues.map(({ key }) => key)
+const conditionsOf = (view: string) =>
+  issuesStore.views.find(({ id }) => id === view)?.conditions ?? assert.fail(view)
+const seen = (view: string) => keys(itemsIn(issuesStore, all, conditionsOf(view), 0))
 
-describe("what the list shows", () => {
-  it("is what is open, mine, or everything", () => {
-    assert.deepStrictEqual(keys({}), ["A-1", "A-2"])
-    assert.deepStrictEqual(keys({ show: "mine" }), ["A-1"])
-    assert.deepStrictEqual(keys({ show: "all" }), ["A-1", "A-2", "A-3"])
+describe("the store of issues", () => {
+  it("comes with what is open, mine, and everything", () => {
+    assert.deepStrictEqual(seen("issues.open"), ["A-1", "A-2"])
+    assert.deepStrictEqual(seen("issues.mine"), ["A-1"])
+    assert.deepStrictEqual(seen("issues.all"), ["A-1", "A-2", "A-3"])
   })
 
-  it("is what matches every word, in one source or all", () => {
-    assert.deepStrictEqual(keys({ search: "BUG sign" }), ["A-1"])
-    assert.deepStrictEqual(keys({ search: "bug nope" }), [])
-    assert.deepStrictEqual(keys({ source: "notes" }), ["A-2"])
+  it("is filtered by what its issues hold", () => {
+    const options = (name: string) =>
+      fieldsOf(issuesStore, all)
+        .find((field) => field.name === name)
+        ?.options?.map(({ value }) => value)
+    assert.deepStrictEqual(options("place"), ["api"])
+    assert.deepStrictEqual(options("project"), ["Spring"])
+    const inProject = [{ field: "project", operator: "is", values: ["Spring"] }] as const
+    assert.deepStrictEqual(keys(itemsIn(issuesStore, all, inProject, 0)), ["A-2"])
+  })
+})
+
+describe("the page of the issues", () => {
+  it("finds those that have every word", () => {
+    assert.deepStrictEqual(keys(searched(all, "BUG sign")), ["A-1"])
+    assert.deepStrictEqual(keys(searched(all, "bug nope")), [])
+  })
+
+  it("has a column for each state the view lets through", () => {
+    assert.deepStrictEqual(statesIn(conditionsOf("issues.open")), ["backlog", "todo", "started"])
+    assert.lengthOf(statesIn([]), 5)
   })
 })

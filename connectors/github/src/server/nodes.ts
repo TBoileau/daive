@@ -8,6 +8,8 @@ export const Nodes = <S extends Schema.Top>(node: S) => Schema.Struct({ nodes: S
 export const RepositoryNode = Schema.Struct({
   name: Schema.String,
   owner: Schema.Struct({ login: Schema.String }),
+  /** What it is cloned from. */
+  url: Schema.String,
 })
 
 /** Where an issue or a pull request is, and what people call it: `api#12`. */
@@ -15,8 +17,11 @@ export const placeAndKeyOf = (node: {
   readonly number: number
   readonly repository: typeof RepositoryNode.Type
 }) => {
-  const { name, owner } = node.repository
-  return { place: placeOf({ owner: owner.login, name }), key: `${name}#${node.number}` }
+  const { name, owner, url } = node.repository
+  return {
+    ...{ place: placeOf({ owner: owner.login, name }), key: `${name}#${node.number}` },
+    repository: url,
+  }
 }
 
 /** `null` for an account that was deleted. */

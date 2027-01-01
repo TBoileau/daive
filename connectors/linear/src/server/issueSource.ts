@@ -107,6 +107,7 @@ const issueOf = (node: Node, me: string): Issue => ({
       : { name: node.assignee.displayName, avatar: node.assignee.avatarUrl },
   mine: node.assignee?.id === me,
   labels: node.labels.nodes.map(({ name }) => name),
+  ...(node.project === null ? {} : { project: node.project.name }),
   url: node.url,
   createdAt: Date.parse(node.createdAt),
   updatedAt: Date.parse(node.updatedAt),
