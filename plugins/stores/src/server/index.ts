@@ -1,7 +1,8 @@
-import { defineServerPlugin } from "@daive/sdk/server"
+import { defineServerPlugin, serveReferences } from "@daive/sdk/server"
 import { Effect } from "effect"
 import { stores } from "../shared/plugin.ts"
 import { offerActions } from "./actions.ts"
+import { itemReferences } from "./itemReferences.ts"
 import { makeOwnStores } from "./makeOwnStores.ts"
 import { serveOwnStores } from "./serveOwnStores.ts"
 
@@ -12,6 +13,7 @@ export const answers = () =>
       const own = yield* makeOwnStores()
       const follow = yield* serveOwnStores(own)
       yield* offerActions(own)
+      yield* serveReferences(itemReferences(own))
       return {
         ListStores: () => own.list,
         SaveStore: ({ id, was, store }) => Effect.tap(own.save(id, was, store), () => follow),

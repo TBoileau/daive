@@ -29,7 +29,8 @@ export const storeOf = (id: string, { name, one, icon, fields }: OwnStore) =>
     id: storeIdOf(id),
     name: literal(name),
     one: literal(one.trim() || name),
-    prefix: id,
+    // `@store/contacts/…`: see `serveOwnStores`.
+    prefix: null,
     icon,
     place: "isolated",
     href: storeHref(id),
