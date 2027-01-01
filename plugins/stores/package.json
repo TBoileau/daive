@@ -1,0 +1,29 @@
+{
+  "name": "@daive/plugin-stores",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Stores of my own, shaped by a schema.",
+  "license": "FSL-1.1-MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@daive/sdk": "workspace:*",
+    "@daive/ui": "workspace:*",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "vitest": "catalog:"
+  }
+}
