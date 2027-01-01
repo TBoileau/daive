@@ -4,8 +4,6 @@ import {
   EmptyState,
   List,
   ListSkeleton,
-  Page,
-  PageHeader,
   Row,
   Section,
   SegmentedControl,
@@ -14,6 +12,7 @@ import { useT, useText } from "@daive/ui/i18n/react"
 import { ShieldCheck } from "lucide-react"
 import type { OfferedAction } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
+import { SettingsFrame } from "../settings/SettingsFrame.tsx"
 import { actionsAtom, client } from "./client.ts"
 
 /** What agents and scripts may do without asking me. */
@@ -21,14 +20,10 @@ export const PermissionsPage = () => {
   const t = useT(AutomationsMessages)
   const { state, retry } = useLoadable(actionsAtom)
   return (
-    <Page
-      header={
-        <PageHeader
-          title={t("permissions")}
-          documentTitle={t("permissions")}
-          description={t("permissionsHint")}
-        />
-      }
+    <SettingsFrame
+      title={t("permissions")}
+      description={t("permissionsHint")}
+      current="/settings/permissions"
     >
       <AsyncContent
         state={state}
@@ -50,7 +45,7 @@ export const PermissionsPage = () => {
           </div>
         )}
       </AsyncContent>
-    </Page>
+    </SettingsFrame>
   )
 }
 

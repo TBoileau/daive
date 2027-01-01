@@ -28,7 +28,8 @@ export const makeFileDocuments = Effect.fn("makeFileDocuments")(function* (
       ...(access === "private" ? { mode: 0o700 } : {}),
     })
     const ignore = path.join(stateFolder, ".gitignore")
-    if (!(yield* fs.exists(ignore))) yield* write(ignore, "*\n")
+    // Not through `write`: the plugins share this one, and two may come to it at once.
+    if (!(yield* fs.exists(ignore))) yield* fs.writeFileString(ignore, "*\n")
   })
 
   const open: Documents["Service"]["open"] = Effect.fn("Documents.open")(

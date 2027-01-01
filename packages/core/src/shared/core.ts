@@ -2,25 +2,36 @@ import { Text } from "@daive/sdk/i18n"
 import { definePlugin, Failure, SettingsSpec, SettingValue, WaitingItem } from "@daive/sdk/plugin"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { ClaudeSettingsChange, ClaudeSettingsView } from "./claudeSettings.ts"
 import { CoreMessages } from "./messages.ts"
 import { Quotas } from "./quotas.ts"
 
-/** A plugin of `daive.config.ts`, and whether it runs. */
+/** A plugin of `daive.config.ts`: it runs when it is on and has no problem. */
 export const PluginStatus = Schema.Struct({
   id: Schema.String,
   name: Text,
   description: Text,
-  /** Why it does not run; `null` when it does. */
+  /** Whether I want it in this project, on this computer. */
+  on: Schema.Boolean,
+  /** Why it does not run though it is on. */
   problem: Schema.NullOr(Text),
 })
 export type PluginStatus = typeof PluginStatus.Type
 
 export const ListPlugins = Rpc.make("ListPlugins", {
   success: Schema.Struct({
+    /** The name of the project they are for. */
+    project: Schema.String,
     plugins: Schema.Array(PluginStatus),
     /** Why `daive.config.ts` could not be read; `null` when it was, or when there is none. */
     configProblem: Schema.NullOr(Text),
   }),
+})
+
+/** Starts or stops a plugin at once; the page then loads again, for its pages come and go. */
+export const TurnPlugin = Rpc.make("TurnPlugin", {
+  payload: { plugin: Schema.String, on: Schema.Boolean },
+  error: Failure,
 })
 
 /** What may be chosen for a plugin, what is, and what `daive.config.ts` fixes. */
@@ -39,6 +50,20 @@ export const ReadSettings = Rpc.make("ReadSettings", {
 
 export const SaveSettings = Rpc.make("SaveSettings", {
   payload: { plugin: Schema.String, values: Schema.Record(Schema.String, SettingValue) },
+  error: Failure,
+})
+
+/** Claude Code's own settings of this computer, without the secrets of their `env`. */
+export const ReadClaudeSettings = Rpc.make("ReadClaudeSettings", { success: ClaudeSettingsView })
+
+export const SaveClaudeSettings = Rpc.make("SaveClaudeSettings", {
+  payload: {
+    /** The one the change was made on; `null` when there was no file. */
+    revision: Schema.NullOr(Schema.String),
+    change: ClaudeSettingsChange,
+    /** The variables of `env` to set, or to remove with `null`, whose values stay on the server. */
+    secrets: Schema.Record(Schema.String, Schema.NullOr(Schema.RedactedFromValue(Schema.String))),
+  },
   error: Failure,
 })
 
@@ -78,6 +103,9 @@ export const core = definePlugin("core", {
   },
   rpcs: RpcGroup.make(
     ListPlugins,
+    TurnPlugin,
+    ReadClaudeSettings,
+    SaveClaudeSettings,
     ReadSettings,
     SaveSettings,
     ListWaiting,

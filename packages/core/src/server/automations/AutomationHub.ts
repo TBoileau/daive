@@ -54,19 +54,30 @@ export class AutomationHub extends Context.Service<
                 },
               }),
             ),
-            Layer.sync(Events, () => {
-              for (const [event, title] of Object.entries(plugin.events)) {
-                types.set(`${plugin.id}.${event}`, title)
-              }
-              return Events.of({
-                of: () => ({
-                  emit: (event, happened) =>
-                    Effect.asVoid(
-                      PubSub.publish(happening, { type: `${plugin.id}.${event}`, ...happened }),
-                    ),
+            Layer.effect(
+              Events,
+              Effect.acquireRelease(
+                Effect.sync(() => {
+                  for (const [event, title] of Object.entries(plugin.events)) {
+                    types.set(`${plugin.id}.${event}`, title)
+                  }
+                  return Events.of({
+                    of: () => ({
+                      emit: (event, happened) =>
+                        Effect.asVoid(
+                          PubSub.publish(happening, { type: `${plugin.id}.${event}`, ...happened }),
+                        ),
+                    }),
+                  })
                 }),
-              })
-            }),
+                () =>
+                  Effect.sync(() => {
+                    for (const event of Object.keys(plugin.events)) {
+                      types.delete(`${plugin.id}.${event}`)
+                    }
+                  }),
+              ),
+            ),
           ),
         actions: Effect.sync(() => [...offered.values()]),
         action: (id) =>

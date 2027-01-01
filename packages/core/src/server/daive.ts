@@ -1,4 +1,4 @@
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { DaiveConfig } from "@daive/sdk/config"
 import { RPC_PATH } from "@daive/sdk/plugin"
@@ -14,21 +14,22 @@ import { makeReadAutomations } from "./automations/readAutomations.ts"
 import { ChangeHub } from "./ChangeHub.ts"
 import { AgentSdk } from "./claude/AgentSdk.ts"
 import { ClaudeCode } from "./claude/ClaudeCode.ts"
+import { ClaudeSettings } from "./claude/ClaudeSettings.ts"
 import { corePlugin } from "./corePlugin.ts"
 import { isLocal } from "./LocalOnly.ts"
 import { CONFIG_FILE, loadConfig } from "./loadConfig.ts"
-import { type Folders, ownFolderOf, startPlugins, startServerPlugin } from "./Plugins.ts"
+import { type Folders, hostPlugins, ownFolderOf, startServerPlugin } from "./Plugins.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
 import { WaitingList } from "./WaitingList.ts"
 import { serveWeb } from "./web.ts"
 import { type NodeHandler, webHandler } from "./webHandler.ts"
 
 /** Hands each request to the plugin its address names: `/api/rpc/issues`. */
-const route = (apps: ReadonlyMap<string, PluginApp>): PluginApp =>
+const route = (appOf: (plugin: string) => PluginApp | null | undefined): PluginApp =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest
-    const app = apps.get(request.url.slice(`${RPC_PATH}/`.length).replace(/\/?([?#].*)?$/, ""))
-    return yield* request.url.startsWith(`${RPC_PATH}/`) && app !== undefined
+    const app = appOf(request.url.slice(`${RPC_PATH}/`.length).replace(/\/?([?#].*)?$/, ""))
+    return yield* request.url.startsWith(`${RPC_PATH}/`) && app != null
       ? app
       : Effect.succeed(HttpServerResponse.text("Not found", { status: 404 }))
   })
@@ -41,6 +42,8 @@ const guarded =
   }
 
 export interface DaiveOptions extends Folders {
+  /** Where Claude Code keeps my settings: Settings writes there. */
+  readonly claudeFolder: string
   readonly port?: number
   /** Another Claude Code than the one of this computer: a simulated one, for a demo or a test. */
   readonly claude?: Layer.Layer<ClaudeCode>
@@ -73,12 +76,14 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
       fixed: {},
     },
   )
-  const plugins = yield* startPlugins(config.plugins ?? [], options)
+  const plugins = yield* hostPlugins(config.plugins ?? [], options)
   const parts = {
     hub: yield* ChangeHub,
     settings: yield* SettingsStore,
     waiting: yield* WaitingList,
     claude: yield* ClaudeCode,
+    claudeSettings: yield* ClaudeSettings,
+    project: basename(projectFolder),
     plugins,
     configProblem: problem,
   }
@@ -90,18 +95,26 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     fixed: {},
   })
 
-  const apps = new Map<string, PluginApp>()
-  for (const { app, entry } of plugins) if (app !== null) apps.set(entry.plugin.id, app)
-  if (coreApp !== null) apps.set(core.id, coreApp)
-  if (automationsApp !== null) apps.set(automations.id, automationsApp)
+  const appOf = (id: string) => {
+    if (id === core.id) return coreApp
+    if (id === automations.id) return automationsApp
+    return plugins.all().find(({ entry, app }) => app !== null && entry.plugin.id === id)?.app
+  }
   return yield* serveWeb({
     port: options.port ?? 8100,
-    handler: guarded(webHandler(route(apps))),
-    modules: plugins.flatMap(({ entry, problem }) =>
-      problem !== null || entry.web === undefined
-        ? []
-        : [{ id: entry.plugin.id, file: fileURLToPath(entry.web) }],
-    ),
+    handler: guarded(webHandler(route(appOf))),
+    modules: () =>
+      plugins.all().flatMap(({ entry, on, problem }) =>
+        entry.web === undefined
+          ? []
+          : [
+              {
+                id: entry.plugin.id,
+                file: fileURLToPath(entry.web),
+                runs: on && problem === null,
+              },
+            ],
+      ),
   })
 })
 
@@ -119,6 +132,8 @@ const Shared = Layer.mergeAll(
  * with the scope.
  */
 export const startDaive = Effect.fn("startDaive")(function* (options: DaiveOptions) {
-  const shared = yield* Layer.build(Layer.merge(Shared, options.claude ?? AgentSdk))
+  const shared = yield* Layer.build(
+    Layer.mergeAll(Shared, options.claude ?? AgentSdk, ClaudeSettings.layer(options.claudeFolder)),
+  )
   return yield* Effect.provide(serve(options), shared)
 })

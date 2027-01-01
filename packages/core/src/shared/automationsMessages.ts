@@ -66,7 +66,7 @@ export const AutomationsMessages = defineMessages("automations", {
     eventsUnreadable: "The events could not be read",
     noEvent: "Nothing happened yet",
     noEventHint: "The next issue created, the next review asked will show up here.",
-    permissions: "Permissions",
+    permissions: "Permissions of agents",
     permissionsHint: "What agents and scripts do without asking me, on this computer.",
     permissionsUnreadable: "The permissions could not be read",
     noAction: "No action",

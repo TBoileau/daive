@@ -4,7 +4,8 @@ import { Clock, Effect, Exit } from "effect"
 import { core } from "../shared/core.ts"
 import type { ChangeHub } from "./ChangeHub.ts"
 import type { ClaudeCode } from "./claude/ClaudeCode.ts"
-import type { StartedPlugin } from "./Plugins.ts"
+import type { ClaudeSettings } from "./claude/ClaudeSettings.ts"
+import type { PluginHost } from "./Plugins.ts"
 import type { SettingsStore } from "./settings/SettingsStore.ts"
 import type { WaitingList } from "./WaitingList.ts"
 
@@ -14,13 +15,17 @@ export interface CoreParts {
   readonly settings: SettingsStore["Service"]
   readonly waiting: WaitingList["Service"]
   readonly claude: ClaudeCode["Service"]
-  readonly plugins: ReadonlyArray<StartedPlugin>
+  readonly claudeSettings: ClaudeSettings["Service"]
+  /** The name of the project, its folder's. */
+  readonly project: string
+  readonly plugins: PluginHost
   readonly configProblem: Text | null
 }
 
 /** What the core answers to its own pages. */
-export const corePlugin = ({ hub, settings, waiting, claude, plugins, configProblem }: CoreParts) =>
-  defineServerPlugin(core, () =>
+export const corePlugin = (parts: CoreParts) => {
+  const { hub, settings, waiting, claude, claudeSettings, plugins } = parts
+  return defineServerPlugin(core, () =>
     core.rpcs.toLayer(
       Effect.gen(function* () {
         // Each read starts a process: one serves every page that asks again. A failed one is tried again when asked.
@@ -33,14 +38,20 @@ export const corePlugin = ({ hub, settings, waiting, claude, plugins, configProb
         return {
           ListPlugins: () =>
             Effect.succeed({
-              configProblem,
-              plugins: plugins.map(({ entry: { plugin }, problem }) => ({
+              project: parts.project,
+              configProblem: parts.configProblem,
+              plugins: plugins.all().map(({ entry: { plugin }, on, problem }) => ({
                 id: plugin.id,
                 name: plugin.name,
                 description: plugin.description,
+                on,
                 problem,
               })),
             }),
+          TurnPlugin: ({ plugin, on }) => plugins.turn(plugin, on),
+          ReadClaudeSettings: () => claudeSettings.read,
+          SaveClaudeSettings: (save) =>
+            claudeSettings.save(save).pipe(Effect.andThen(hub.publish("core"))),
           ReadSettings: ({ plugin }) => settings.read(plugin),
           SaveSettings: ({ plugin, values }) => settings.save(plugin, values),
           ListWaiting: () => waiting.all,
@@ -50,3 +61,4 @@ export const corePlugin = ({ hub, settings, waiting, claude, plugins, configProb
       }),
     ),
   )
+}

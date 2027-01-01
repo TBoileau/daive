@@ -17,6 +17,7 @@ import { QuotaButton } from "../quotas/QuotaButton.tsx"
 import { coreValuesAtom } from "../settings/settings.ts"
 import { applyTheme } from "../settings/theme.ts"
 import { type AssembledApp, useApp } from "./app.ts"
+import { FootMenu } from "./FootMenu.tsx"
 import { entryAt, type Route, routeAt } from "./routes.ts"
 import { useAppLinks } from "./useAppLinks.ts"
 
@@ -97,7 +98,12 @@ const Navigation = ({
           {rail ? null : "Daive"}
         </span>
       }
-      footer={<QuotaButton rail={rail} />}
+      footer={
+        <div className="flex w-full min-w-0 flex-col gap-1">
+          <QuotaButton rail={rail} />
+          <FootMenu rail={rail} path={path} />
+        </div>
+      }
       groups={app.groups.map(({ category, entries }) => ({
         key: category ?? "top",
         title: category === null ? undefined : t(CATEGORY_TITLES[category]),
