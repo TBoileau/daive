@@ -45,6 +45,7 @@ export const memoryFiles = (given: Readonly<Record<string, string>> = {}) => {
                   name: file.slice(prefix.length, -extension.length),
                   file,
                   content,
+                  version: content,
                 }))
                 .toSorted((a, b) => a.name.localeCompare(b.name)),
             ),
@@ -53,7 +54,7 @@ export const memoryFiles = (given: Readonly<Record<string, string>> = {}) => {
                 const content = files.get(fileOf(name))
                 return content === undefined
                   ? Effect.fail(nothing(name))
-                  : Effect.succeed({ name, file: fileOf(name), content })
+                  : Effect.succeed({ name, file: fileOf(name), content, version: content })
               }),
             write: (name, content, was) =>
               Effect.suspend(() => {

@@ -1,5 +1,5 @@
 import type { NavCategory } from "@daive/sdk/contracts/ui"
-import { usePath } from "@daive/sdk/web"
+import { usePath, useSearch } from "@daive/sdk/web"
 import {
   AppShell,
   BrandMark,
@@ -10,10 +10,12 @@ import {
 } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
 import { useAtomMount, useAtomValue } from "@effect/atom-react"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { CoreMessages } from "../../shared/messages.ts"
 import { changesAtom } from "../client.ts"
-import { QuotaButton } from "../quotas/QuotaButton.tsx"
+import { LimitsButton } from "../quotas/Limits.tsx"
+import { DavePanel } from "../sessions/DavePanel.tsx"
+import { DaveButton, SessionsButton } from "../sessions/RailButtons.tsx"
 import { coreValuesAtom } from "../settings/settings.ts"
 import { applyTheme } from "../settings/theme.ts"
 import { type AssembledApp, useApp } from "./app.ts"
@@ -34,7 +36,9 @@ const CATEGORY_TITLES = {
 /** The frame of every page: the navigation, and the page declared at the address shown. */
 export const Shell = () => {
   const app = useApp()
+  const t = useT(CoreMessages)
   const path = usePath()
+  const [withDave, setWithDave] = useState(false)
   const chosen = useAtomValue(coreValuesAtom)
   // Home is the page I chose for it; what waits for me when that one is gone.
   const route =
@@ -53,6 +57,20 @@ export const Shell = () => {
         location={path}
         layout={route?.page.layout}
         sidebar={({ rail }) => <Navigation app={app} path={path} rail={rail} />}
+        aside={{
+          label: t("aside"),
+          top: <DaveButton open={withDave} onToggle={() => setWithDave((open) => !open)} />,
+          foot: (
+            <>
+              <SessionsButton />
+              <LimitsButton />
+            </>
+          ),
+        }}
+        panel={withDave ? <DavePanel onClose={() => setWithDave(false)} /> : null}
+        panelLabel={t("dave")}
+        panelOpen={withDave}
+        onPanelOpenChange={setWithDave}
         footer={
           app.footer.length === 0
             ? undefined
@@ -87,10 +105,17 @@ const Navigation = ({
 }) => {
   const t = useT(CoreMessages)
   const text = useText()
-  const badges = useAtomValue(app.badges)
+  const view = useSearch().get("view")
+  const groups = useAtomValue(app.navigation)
   return (
     <Sidebar
-      current={entryAt(app.navigation, path)?.href ?? ""}
+      current={
+        entryAt(
+          groups.flatMap(({ entries }) => entries),
+          path,
+          view,
+        )?.href ?? ""
+      }
       rail={rail}
       header={
         <span className="flex h-8 items-center gap-2 text-heading">
@@ -98,28 +123,22 @@ const Navigation = ({
           {rail ? null : "Daive"}
         </span>
       }
-      footer={
-        <div className="flex w-full min-w-0 flex-col gap-1">
-          <QuotaButton rail={rail} />
-          <FootMenu rail={rail} path={path} />
-        </div>
-      }
-      groups={app.groups.map(({ category, entries }) => ({
-        key: category ?? "top",
-        title: category === null ? undefined : t(CATEGORY_TITLES[category]),
-        items: entries.map(({ href, label, icon }) => {
-          const badge = badges.get(href)
-          return {
-            key: href,
-            label: text(label),
-            icon,
-            href,
-            badge: badge && {
-              ...badge,
-              unreadable: badge.unreadable && text(badge.unreadable),
-            },
-          }
-        }),
+      footer={<FootMenu rail={rail} path={path} />}
+      groups={groups.map(({ key, title, entries }) => ({
+        key,
+        title:
+          title === null
+            ? undefined
+            : typeof title === "string"
+              ? t(CATEGORY_TITLES[title])
+              : text(title),
+        items: entries.map(({ href, label, icon, badge }) => ({
+          key: href,
+          label: text(label),
+          icon,
+          href,
+          badge: badge && { ...badge, unreadable: badge.unreadable && text(badge.unreadable) },
+        })),
       }))}
     />
   )

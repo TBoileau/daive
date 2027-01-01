@@ -57,9 +57,15 @@ export const useStoreViews = <Item>(
       ),
     [store, items, views],
   )
-  const keep = async (id: string | null, name: string, kept: ReadonlyArray<Condition>) => {
+  const keep = async (view: View | null, name: string, kept: ReadonlyArray<Condition>) => {
     const done = await save.run({
-      payload: { id, store: store.id, name, conditions: saidOf(kept) },
+      payload: {
+        id: view?.id ?? null,
+        was: view?.version ?? null,
+        store: store.id,
+        name,
+        conditions: saidOf(kept),
+      },
       reactivityKeys: REACTIVITY,
     })
     return done?.value ?? null
@@ -85,7 +91,7 @@ export const useStoreViews = <Item>(
         const view = viewOf(id)
         if (view === undefined) return
         const here = stayed()
-        const kept = await keep(id, text(view.name), conditions)
+        const kept = await keep(view, text(view.name), conditions)
         if (kept !== null && here()) change({ filters: "" })
       },
       onSaveAs: async (name) => {
@@ -96,7 +102,7 @@ export const useStoreViews = <Item>(
       },
       onRename: async (id, name) => {
         const view = viewOf(id)
-        return view !== undefined && (await keep(id, name, view.conditions)) !== null
+        return view !== undefined && (await keep(view, name, view.conditions)) !== null
       },
       onRemove: async (id) => {
         const here = stayed()

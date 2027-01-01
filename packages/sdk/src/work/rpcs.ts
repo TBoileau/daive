@@ -1,10 +1,10 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Text } from "../i18n/index.ts"
-import { Failure, reads, writes } from "../plugin/index.ts"
+import { Failure, reads, WasVersion, writes } from "../plugin/index.ts"
 import { SchemaFields } from "../schema/index.ts"
 import { RunPlace } from "./place.ts"
-import { Runnable, RunnableKindInfo } from "./runnable.ts"
+import { Runnable, RunnableKindInfo, RunnableRef, WorkState } from "./runnable.ts"
 import { ItemRef, StoreInfo, View } from "./store.ts"
 import { RuleKindInfo, Workspace, WorkspaceRule } from "./workspace.ts"
 
@@ -38,6 +38,18 @@ export const LaunchPlan = Schema.Struct({
 })
 export type LaunchPlan = typeof LaunchPlan.Type
 
+/** Something that was started: a run, or a session with Claude. */
+export const WorkEntry = Schema.Struct({
+  href: Schema.String,
+  title: Schema.String,
+  state: WorkState,
+  at: Schema.Number,
+  /** On what. */
+  item: Schema.NullOr(Schema.Struct({ ...ItemRef.fields, title: Schema.String })),
+  branch: Schema.NullOr(Schema.String),
+})
+export type WorkEntry = typeof WorkEntry.Type
+
 /** What the pages of every plugin ask the core: it answers them with its own. */
 export const workRpcs = RpcGroup.make(
   Rpc.make("ListStores", { success: Schema.Array(StoreInfo) }).pipe(
@@ -50,6 +62,7 @@ export const workRpcs = RpcGroup.make(
     payload: {
       /** `null` for a new one. */
       id: Schema.NullOr(Schema.String),
+      was: WasVersion,
       store: Schema.String,
       name: Schema.NonEmptyString,
       conditions: View.fields.conditions,
@@ -95,7 +108,16 @@ export const workRpcs = RpcGroup.make(
     success: Schema.String,
     error: Failure,
   }).pipe(writes("Starts an agent, a script or a session. Gives the address of its page.")),
+  Rpc.make("ListWork", {
+    payload: { item: Schema.NullOr(ItemRef), runnable: Schema.NullOr(RunnableRef) },
+    success: Schema.Array(WorkEntry),
+  }).pipe(reads("What ran on an item, or what an agent or a script did, the last first.")),
 )
 
 /** The part of the core that answers `workRpcs`. */
 export const WORK = "work"
+/** What the runs say they changed under: on their own, for they change at each step. */
+export const RUNS = "automations.runs"
+
+/** Those whose runs and sessions `ListWork` gives: it is asked again when they change. */
+export const WORKERS = [RUNS, "sessions"]

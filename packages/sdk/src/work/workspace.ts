@@ -45,6 +45,10 @@ export const Workspace = Schema.Struct({
   available: Schema.Boolean,
   /** In their order: the first workspace with one that matches is the one. */
   rules: Schema.Array(WorkspaceRule),
+  /** I let Claude Code follow what its folder sets up, whose hooks run commands. */
+  trusted: Schema.Boolean,
+  /** A mark of its name and its rules, to give back with a change of them. */
+  version: Schema.String,
 })
 export type Workspace = typeof Workspace.Type
 

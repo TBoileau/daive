@@ -68,6 +68,8 @@ export interface ProjectFile {
   /** From the project: `daive/agents/review.md`. */
   readonly file: string
   readonly content: string
+  /** A mark of its content: it goes to the page, and comes back with what replaces it. */
+  readonly version: string
 }
 
 /** The files of one kind in the project, which others write too: an editor, a pull. */
@@ -76,7 +78,7 @@ export interface FileFolder {
   readonly all: Effect.Effect<ReadonlyArray<ProjectFile>>
   readonly read: (name: string) => Effect.Effect<ProjectFile, Failure>
   /**
-   * `was` is what the file held when it was read, `null` for a new one: what someone else wrote
+   * `was` is the version that was read, `null` for a new one: what someone else wrote
    * since then is never lost.
    */
   readonly write: (

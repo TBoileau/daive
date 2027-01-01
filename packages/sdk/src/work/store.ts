@@ -33,6 +33,8 @@ export const View = Schema.Struct({
   conditions: Conditions,
   /** It comes with its store: it can be copied, not changed. */
   builtIn: Schema.Boolean,
+  /** To say which one a change is made on; `null` when it comes with its store. */
+  version: Schema.NullOr(Schema.String),
 })
 export type View = typeof View.Type
 
@@ -119,7 +121,7 @@ export const infoOf = <Item>(store: Store<Item>, items: ReadonlyArray<Item>): St
 }
 
 export const viewsOf = <Item>({ id: store, views }: Store<Item>): ReadonlyArray<View> =>
-  views.map((view) => ({ ...view, store, builtIn: true }))
+  views.map((view) => ({ ...view, store, builtIn: true, version: null }))
 
 export const itemOf = <Item>(store: Store<Item>, item: Item): StoreItem => ({
   ...store.item(item),

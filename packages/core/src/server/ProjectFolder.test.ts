@@ -23,13 +23,17 @@ describe("the files of a project", () => {
         assert.isEmpty(yield* notes.all)
         yield* notes.write("b", "one", null)
         yield* notes.write("a", "two", null)
-        assert.deepStrictEqual(yield* notes.all, [
-          { name: "a", file: "daive/notes/a.md", content: "two" },
-          { name: "b", file: "daive/notes/b.md", content: "one" },
-        ])
+        const all = yield* notes.all
+        assert.deepStrictEqual(
+          all.map(({ version: _, ...file }) => file),
+          [
+            { name: "a", file: "daive/notes/a.md", content: "two" },
+            { name: "b", file: "daive/notes/b.md", content: "one" },
+          ],
+        )
         assert.include((yield* Effect.flip(notes.write("a", "x", null))).message, "already")
         assert.include((yield* Effect.flip(notes.write("a", "x", "old"))).message, "changed")
-        yield* notes.write("a", "three", "two")
+        yield* notes.write("a", "three", all[0]?.version ?? null)
         assert.strictEqual((yield* notes.read("a")).content, "three")
         yield* notes.remove("a")
         assert.include((yield* Effect.flip(notes.read("a"))).message, "no daive/notes/a.md")

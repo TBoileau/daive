@@ -1,48 +1,97 @@
 import { Text } from "@daive/sdk/i18n"
-import { definePlugin, Failure } from "@daive/sdk/plugin"
+import {
+  definePlugin,
+  Failure,
+  FileProblems,
+  personal,
+  reads,
+  WasVersion,
+  writes,
+} from "@daive/sdk/plugin"
+import { SchemaFields } from "@daive/sdk/schema"
+import { Conditions, ItemRef, RunPlace, StoreField } from "@daive/sdk/work"
+import { conditionIsWhole } from "@daive/ui/model"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { AutomationsMessages } from "./automationsMessages.ts"
+import { MODEL_OPTIONS } from "./models.ts"
 import { Permission } from "./permission.ts"
 import { ToolRules } from "./toolRules.ts"
 
-export const AutomationKind = Schema.Literals(["agent", "script"])
-export type AutomationKind = typeof AutomationKind.Type
-
-/** A file of the project that Daive runs: an agent, or a script. */
-export const Automation = Schema.Struct({
-  /** `agent:triage` */
-  id: Schema.String,
-  kind: AutomationKind,
+/** The conditions, what starts, and where: a file of the project, `daive/hooks/<id>.json`. */
+export const Hook = Schema.Struct({
   name: Schema.String,
-  /** From the project: `daive/agents/triage.md`. */
-  file: Schema.String,
-  description: Schema.String,
-  /** The event it starts on: `issues.created`. */
-  on: Schema.NullOr(Schema.String),
-  /** What it may do through the plugins: `issues.comment`. */
-  actions: Schema.Array(Schema.String),
-  /** What an agent may use of Claude Code, beyond reading the project: `Bash`. */
-  tools: Schema.Array(Schema.String),
-  model: Schema.NullOr(Schema.String),
-  /** What its file holds: an agent's instructions, a script's code. */
-  source: Schema.String,
-  /** A mark of its file, and of those it imports: another one, and it is not what I turned on. */
-  digest: Schema.String,
-  /** Why it may not start by itself: it runs code whose changes Daive would not see. */
-  neverAlone: Schema.NullOr(Text),
+  /** `issues.created` */
+  event: Schema.String,
+  /** On the item it happens to, or on what the event says. */
+  conditions: Conditions.check(
+    Schema.makeFilter((all) => all.every(conditionIsWhole), {
+      // Left out, it would start on what was to be kept from it.
+      expected: "a value in each condition",
+    }),
+  ),
+  start: Schema.Struct({
+    kind: Schema.String,
+    id: Schema.String,
+    /** Each may take from the event: `{{title}}`, `{{data.author}}`. */
+    inputs: Schema.Record(Schema.String, Schema.Json),
+  }),
+  /** `null`: the one the rules find for the item. */
+  workspace: Schema.NullOr(Schema.String),
+  /** `null`: where such an item is worked on, as its store says. */
+  place: Schema.NullOr(RunPlace),
 })
-export type Automation = typeof Automation.Type
+export type Hook = typeof Hook.Type
 
 /**
- * Whether it starts on its event on this computer. `changed`: its file is not the one I turned on,
- * so it waits for me to look at it.
+ * Whether it listens on this computer. `changed`: its file, or what it starts, is not what I
+ * turned on, so it waits for me to look at it.
  */
-export const Trigger = Schema.Literals(["none", "off", "on", "changed"])
-export type Trigger = typeof Trigger.Type
+export const Listening = Schema.Literals(["off", "on", "changed"])
+export type Listening = typeof Listening.Type
 
-export const ListedAutomation = Schema.Struct({ ...Automation.fields, trigger: Trigger })
-export type ListedAutomation = typeof ListedAutomation.Type
+export const ListedHook = Schema.Struct({
+  ...Hook.fields,
+  id: Schema.String,
+  file: Schema.String,
+  version: Schema.String,
+  /** A mark of its file and of what it starts. */
+  digest: Schema.String,
+  listening: Listening,
+  /** Why it cannot be turned on. */
+  problem: Schema.NullOr(Text),
+})
+export type ListedHook = typeof ListedHook.Type
+
+/** Whether it runs in a workspace that nothing says: no rule takes an event without an item. */
+export const needsWorkspace = (
+  { place, workspace }: Pick<Hook, "place" | "workspace">,
+  store: string | null,
+) => store === null && workspace === null && place !== null && place !== "none"
+
+/** An event of my own, which scripts, agents and I say: `daive/events/<name>.json`. */
+export const CustomEvent = Schema.Struct({
+  title: Schema.NonEmptyString,
+  help: Schema.String,
+  data: SchemaFields,
+})
+export type CustomEvent = typeof CustomEvent.Type
+
+export const EVENT_NAME = /^[a-z][A-Za-z0-9_-]*$/
+
+/** What those of my own are under: `custom.deployed`. */
+export const CUSTOM = "custom"
+/** The action that says one happens. */
+export const EMIT = "emit"
+
+/** A kind of event, and what a hook may put conditions on. */
+export const EventType = Schema.Struct({
+  type: Schema.String,
+  title: Text,
+  store: Schema.NullOr(Schema.String),
+  fields: Schema.Array(StoreField),
+})
+export type EventType = typeof EventType.Type
 
 /** Something a plugin lets scripts and agents do, and whether I am asked. */
 export const OfferedAction = Schema.Struct({
@@ -95,6 +144,7 @@ export const Happening = Schema.Struct({
   title: Schema.String,
   href: Schema.String,
   data: Schema.Json,
+  item: Schema.optionalKey(ItemRef),
 })
 export type Happening = typeof Happening.Type
 
@@ -102,16 +152,42 @@ export type Happening = typeof Happening.Type
 const { data: _, ...shown } = Happening.fields
 const ShownHappening = Schema.Struct(shown)
 
-export const Run = Schema.Struct({
+/** Who started a run: me, a hook, or a session of Claude that used a tool. */
+export const Starter = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("me") }),
+  Schema.Struct({ type: Schema.Literal("hook"), id: Schema.String, name: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("run"), id: Schema.String, name: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("session"), id: Schema.String, name: Schema.String }),
+])
+export type Starter = typeof Starter.Type
+
+const run = {
   id: Schema.String,
-  automation: Schema.String,
-  kind: AutomationKind,
+  /** `agent`, and which one. */
+  kind: Schema.String,
+  runnable: Schema.String,
   name: Schema.String,
-  /** What started it; `null` when I did. */
-  event: Schema.NullOr(Happening),
+  by: Starter,
+  /** What it works on. */
+  item: Schema.NullOr(
+    Schema.Struct({ ...ItemRef.fields, title: Schema.String, href: Schema.String }),
+  ),
+  workspace: Schema.NullOr(Schema.String),
+  branch: Schema.NullOr(Schema.String),
   startedAt: Schema.Number,
   endedAt: Schema.NullOr(Schema.Number),
   status: Schema.Literals(["running", "done", "failed", "stopped"]),
+}
+
+export const Run = Schema.Struct({
+  ...run,
+  /** What started it, when something did. */
+  event: Schema.NullOr(Happening),
+  /** Where it works. */
+  folder: Schema.String,
+  inputs: Schema.Record(Schema.String, Schema.Json),
+  /** What it gave at its end. */
+  outputs: Schema.NullOr(Schema.Json),
   problem: Schema.NullOr(Text),
   /** Claude Code judges what it does, and asks me only when it cannot decide. */
   auto: Schema.optionalKey(Schema.Boolean),
@@ -123,14 +199,7 @@ export type Run = typeof Run.Type
 
 /** A run in a list: without what it did, which may be long. */
 export const RunSummary = Schema.Struct({
-  id: Schema.String,
-  automation: Schema.String,
-  kind: AutomationKind,
-  name: Schema.String,
-  /** The title of what started it; `null` when I did. */
-  event: Schema.NullOr(Schema.String),
-  startedAt: Schema.Number,
-  status: Run.fields.status,
+  ...run,
   /** Something waits for my yes. */
   waits: Schema.Boolean,
 })
@@ -148,10 +217,15 @@ export const waitingIn = ({ entries }: Run): ReadonlyArray<ActionEntry> =>
     (entry): entry is ActionEntry => entry.kind === "action" && entry.outcome === "waiting",
   )
 
+export const hookHref = (id: string) => `/automations/hooks/${encodeURIComponent(id)}`
+
+/** No id starts with a `+`: they are made from a name. */
+export const NEW_HOOK = "/automations/hooks/+new"
+
 const byId = { id: Schema.String }
 const words = AutomationsMessages.text
 
-/** Scripts, agents, and what they do: part of the core, built as any plugin. */
+/** Runs, hooks, events and permissions: part of the core, built as any plugin. */
 export const automations = definePlugin("automations", {
   name: words("automations"),
   description: words("description"),
@@ -184,12 +258,7 @@ export const automations = definePlugin("automations", {
       label: words("model"),
       help: words("modelHint"),
       initial: "default",
-      options: [
-        { value: "default", label: words("modelDefault") },
-        { value: "opus", label: { literal: "Opus" } },
-        { value: "sonnet", label: { literal: "Sonnet" } },
-        { value: "haiku", label: { literal: "Haiku" } },
-      ],
+      options: [{ value: "default", label: words("modelDefault") }, ...MODEL_OPTIONS],
     },
     turns: {
       kind: "number",
@@ -230,43 +299,81 @@ export const automations = definePlugin("automations", {
     },
   },
   rpcs: RpcGroup.make(
-    Rpc.make("ListAutomations", {
+    Rpc.make("ListHooks", {
       success: Schema.Struct({
-        automations: Schema.Array(ListedAutomation),
+        hooks: Schema.Array(ListedHook),
         /** The files that cannot be read, and why. */
-        problems: Schema.Array(Schema.Struct({ file: Schema.String, problem: Text })),
+        problems: FileProblems,
       }),
-    }),
-    Rpc.make("StartAutomation", { payload: byId, success: Schema.String, error: Failure }),
-    Rpc.make("TurnOn", {
-      /** The digest I saw: a file that changed since then is not turned on. */
+    }).pipe(reads("The hooks: an event, conditions, and what it starts.")),
+    Rpc.make("SaveHook", {
+      payload: {
+        /** `null` for a new one. */
+        id: Schema.NullOr(Schema.String),
+        was: WasVersion,
+        hook: Hook,
+      },
+      success: Schema.String,
+      error: Failure,
+    }).pipe(
+      writes("Creates a hook, or replaces one. It does not listen until the person says so."),
+    ),
+    Rpc.make("RemoveHook", { payload: byId, error: Failure }).pipe(writes()),
+    Rpc.make("TurnHookOn", {
+      /** The digest I saw: what changed since then is not turned on. */
       payload: { ...byId, digest: Schema.String },
       error: Failure,
-    }),
-    Rpc.make("TurnOff", { payload: byId, error: Failure }),
-    Rpc.make("ListRuns", { success: Schema.Array(RunSummary) }),
-    Rpc.make("ReadRun", { payload: byId, success: Run, error: Failure }),
-    Rpc.make("StopRun", { payload: byId }),
+    }).pipe(personal("Lets a hook start by itself. Only the person can.")),
+    Rpc.make("TurnHookOff", { payload: byId, error: Failure }).pipe(writes()),
+    Rpc.make("ListRuns", { success: Schema.Array(RunSummary) }).pipe(reads("The last runs.")),
+    Rpc.make("ReadRun", { payload: byId, success: Run, error: Failure }).pipe(
+      reads("A run: what it did, what it gave, why it failed."),
+    ),
+    Rpc.make("StopRun", { payload: byId }).pipe(writes()),
     Rpc.make("AnswerRun", {
       payload: { entry: Schema.String, answer: Answer },
       error: Failure,
-    }),
-    Rpc.make("ListActions", { success: Schema.Array(OfferedAction) }),
+    }).pipe(personal()),
+    Rpc.make("ListActions", { success: Schema.Array(OfferedAction) }).pipe(
+      reads("What agents and scripts may do through the plugins, and whether it asks."),
+    ),
     Rpc.make("SetPermission", {
       payload: { actions: Schema.Array(Schema.String), permission: Permission },
       error: Failure,
-    }),
-    Rpc.make("ListToolRules", { success: ToolRules }),
+    }).pipe(personal()),
+    Rpc.make("ListToolRules", { success: ToolRules }).pipe(reads()),
     /** Puts rules in a list, out of the others; `null` forgets them. */
     Rpc.make("PlaceToolRules", {
       payload: { rules: Schema.Array(Schema.String), list: Schema.NullOr(Permission) },
       error: Failure,
-    }),
+    }).pipe(personal()),
     Rpc.make("ListEvents", {
       success: Schema.Struct({
         events: Schema.Array(ShownHappening),
-        types: Schema.Array(Schema.Struct({ type: Schema.String, title: Text })),
+        types: Schema.Array(EventType),
+        custom: Schema.Array(
+          Schema.Struct({
+            name: Schema.String,
+            file: Schema.String,
+            version: Schema.String,
+            ...CustomEvent.fields,
+          }),
+        ),
+        problems: FileProblems,
       }),
-    }),
+    }).pipe(reads("What happened lately, every kind of event, and the custom ones.")),
+    Rpc.make("SaveEvent", {
+      payload: {
+        name: Schema.String.check(Schema.isPattern(EVENT_NAME)),
+        event: CustomEvent,
+        was: WasVersion,
+      },
+      error: Failure,
+    }).pipe(writes("Creates an event of the project, or replaces one.")),
+    Rpc.make("RemoveEvent", { payload: { name: Schema.String }, error: Failure }).pipe(writes()),
+    Rpc.make("EmitEvent", {
+      payload: { name: Schema.String, data: Schema.Json },
+      error: Failure,
+    }).pipe(writes("Says that a custom event happens: the hooks that listen to it start.", EMIT)),
   ),
 })

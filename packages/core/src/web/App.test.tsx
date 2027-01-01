@@ -3,8 +3,11 @@ import { copyIssues } from "@daive/ui/i18n"
 import { renderToStaticMarkup } from "react-dom/server"
 import { assert, describe, it, vi } from "vitest"
 import { AutomationsMessages } from "../shared/automationsMessages.ts"
+import { DataMessages } from "../shared/dataMessages.ts"
 import { CoreMessages } from "../shared/messages.ts"
+import { SessionsMessages } from "../shared/sessionsMessages.ts"
 import { ToolMessages } from "../shared/tools.ts"
+import { WorkMessages } from "../shared/workMessages.ts"
 import notes from "../testing/notes/web.tsx"
 import { App } from "./App.tsx"
 import { ClaudeMessages } from "./settings/claude/messages.ts"
@@ -34,6 +37,8 @@ describe("the app", () => {
       ["/settings", "General"],
       ["/settings/claude/hooks", "Claude Code"],
       ["/settings/permissions", "Permissions"],
+      ["/settings/sessions", "Sessions"],
+      ["/settings/workspaces", "Workspaces"],
       ["/settings/automations", "Agents and scripts"],
       ["/settings/limits", "Limits of my plan"],
     ] as const) {
@@ -48,6 +53,30 @@ describe("the app", () => {
     assert.match(at("/"), /Work.*Automations/s)
   })
 
+  it("has the pages of the work, of what it shares, and of what runs", () => {
+    for (const [path, title] of [
+      ["/workspaces", "Workspaces"],
+      ["/schemas", "Schemas"],
+      ["/variables", "Variables"],
+      ["/sessions", "Sessions"],
+      ["/sessions/multiplex", "Multiplex"],
+      ["/automations/hooks", "Hooks"],
+      ["/automations/hooks/+new", "New hook"],
+      ["/automations/events", "Events"],
+      ["/automations/runs", "Runs"],
+    ] as const) {
+      const html = at(path)
+      assert.match(html, new RegExp(`<h1[^>]*>${title}</h1>`), path)
+      assert.match(html, /aria-current="page"/, path)
+    }
+  })
+
+  it("keeps Dave, the sessions and the limits on the right of every page", () => {
+    for (const label of ["Dave", "Sessions", "Limits of my plan"]) {
+      assert.match(at("/"), new RegExp(`<button[^>]*aria-label="${label}`))
+    }
+  })
+
   it("says so when there is no page at the address", () => {
     const html = at("/nope")
     assert.match(html, /<h1[^>]*>Page not found<\/h1>/)
@@ -55,9 +84,11 @@ describe("the app", () => {
   })
 
   it("keeps to the writing rules", () => {
-    assert.deepStrictEqual(copyIssues(CoreMessages), [])
-    assert.deepStrictEqual(copyIssues(AutomationsMessages), [])
-    assert.deepStrictEqual(copyIssues(ClaudeMessages), [])
-    assert.deepStrictEqual(copyIssues(ToolMessages), [])
+    for (const words of [
+      ...[CoreMessages, AutomationsMessages, ClaudeMessages, ToolMessages],
+      ...[WorkMessages, DataMessages, SessionsMessages],
+    ]) {
+      assert.deepStrictEqual(copyIssues(words), [])
+    }
   })
 })

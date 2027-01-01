@@ -75,14 +75,20 @@ const servicesOf = (plugin: AnyPlugin, { projectFolder, stateFolder, owner, fixe
     ),
   )
 
-/** Starts the server side of one plugin, for as long as the scope is open. */
-export const startServerPlugin = Effect.fn("startServerPlugin")(function* (
+/**
+ * Opens what `plugin` runs with, for as long as the scope is open. The parts of the core are made
+ * with it before they answer: they need one another.
+ */
+export const openPlugin = Effect.fn("openPlugin")(function* (
   plugin: AnyPlugin,
-  server: ServerPlugin | null,
   place: PluginPlace,
 ) {
   const services = yield* Layer.build(servicesOf(plugin, place))
-  return server === null ? null : yield* Effect.provide(server.start(place.options), services)
+  return {
+    /** Makes a part of it, with its own documents, settings and files. */
+    with: <A, E, R>(made: Effect.Effect<A, E, R>) => Effect.provide(made, services),
+    start: (server: ServerPlugin) => Effect.provide(server.start(place.options), services),
+  }
 })
 
 /** Where Daive runs, and where it keeps what it knows of the person. */
@@ -107,14 +113,14 @@ const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, folder
   const load = entry.server
   const server =
     load === undefined ? null : yield* Effect.tryPromise({ try: load, catch: Failure.from })
-  const started = yield* startServerPlugin(entry.plugin, server?.default ?? null, {
+  const opened = yield* openPlugin(entry.plugin, {
     projectFolder: folders.projectFolder,
     stateFolder: join(folders.projectFolder, STATE_FOLDER),
     owner: ownerOf(folders),
     options: entry.options,
     fixed: entry.fixed,
   })
-  return started
+  return server === null ? null : yield* opened.start(server.default)
 })
 
 /** The plugins of the config, which I turn on and off while Daive runs. */

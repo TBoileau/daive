@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { watch } from "node:fs"
 import { Failure } from "@daive/sdk/plugin"
 import { type FileFolder, ProjectFiles } from "@daive/sdk/server"
@@ -17,6 +18,8 @@ import { writeWhole } from "./writeWhole.ts"
 
 /** Where the project keeps what is made with Daive: in git, for everyone who works on it. */
 export const SHARED_FOLDER = "daive"
+
+const versionOf = (content: string) => createHash("sha256").update(content).digest("hex")
 
 /** One word for a file: it never leaves its folder. */
 const NAME = /^[A-Za-z0-9][\w.-]*$/
@@ -108,20 +111,20 @@ export class ProjectFolder extends Context.Service<
               )
               // One may go between the list and its reading.
               return read.flatMap(({ content, ...one }) =>
-                content === null ? [] : [{ ...one, content }],
+                content === null ? [] : [{ ...one, content, version: versionOf(content) }],
               )
             }),
             read: Effect.fnUntraced(function* (name) {
               yield* named(name)
               const content = yield* contentOf(name)
               if (content === null) return yield* Failure.of(`There is no ${fileOf(name)}.`)
-              return { name, file: fileOf(name), content }
+              return { name, file: fileOf(name), content, version: versionOf(content) }
             }),
             write: Effect.fnUntraced(
               function* (name, content, was) {
                 yield* named(name)
                 const now = yield* contentOf(name)
-                if (now !== was) {
+                if ((now === null ? null : versionOf(now)) !== was) {
                   return yield* Failure.of(
                     was === null
                       ? `There is already ${fileOf(name)}.`

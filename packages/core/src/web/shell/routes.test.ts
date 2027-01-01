@@ -37,4 +37,11 @@ describe("the addresses of the app", () => {
     assert.strictEqual(entryAt(entries, "/issues/mine")?.href, "/issues/mine")
     assert.strictEqual(entryAt(entries, "/other"), undefined)
   })
+
+  it("light a view on that view alone", () => {
+    const entries = [{ href: "/issues" }, { href: "/issues?view=a%20b" }]
+    assert.strictEqual(entryAt(entries, "/issues", "a b")?.href, "/issues?view=a%20b")
+    assert.strictEqual(entryAt(entries, "/issues", "other")?.href, "/issues")
+    assert.strictEqual(entryAt(entries, "/issues/7", "a b")?.href, "/issues")
+  })
 })

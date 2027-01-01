@@ -1,3 +1,4 @@
+import { useDraft } from "@daive/sdk/web"
 import { Badge, Button, FormActionBar, IconButton, Input, SecretField } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { Lock, Plus, X } from "lucide-react"
@@ -5,7 +6,7 @@ import { useMemo, useState } from "react"
 import { isSecretEnv } from "../../../shared/claudeSettings.ts"
 import { type EnvRow, envChange, envDirty, envProblemOf, envRowsOf } from "./claudeSettings.ts"
 import { ClaudeMessages } from "./messages.ts"
-import { type Saved, useClaudeSave, useDraft } from "./useClaudeSave.ts"
+import { type Saved, useClaudeSave } from "./useClaudeSave.ts"
 
 const sameRows = (a: ReadonlyArray<EnvRow>, b: ReadonlyArray<EnvRow>) => !envDirty(a, b)
 
@@ -50,7 +51,7 @@ export const EnvSection = ({ saved }: { readonly saved: Saved }) => {
   const save = useClaudeSave()
   const savedRows = useMemo(() => envRowsOf(saved.document), [saved.document])
   const {
-    draft: rows,
+    value: rows,
     dirty,
     on,
     change,

@@ -40,6 +40,8 @@ export interface LaunchRequest {
   readonly inputs: Inputs
   /** On what; `null` on nothing. */
   readonly item: (ItemRef & { readonly title: string }) | null
+  /** Where it runs, when one knows; the rules say it otherwise. */
+  readonly workspace?: string
   /** Ask where it runs, even when a rule says it. */
   readonly ask?: boolean
 }
@@ -68,7 +70,9 @@ export const Launcher = ({ request, onClose }: LauncherProps) => {
   } | null>(null)
   const begin = useEffectEvent(async (asked: LaunchRequest) => {
     const isLast = () => current.current === asked
-    const done = await plan.run({ payload: { item: refOf(asked.item), workspace: null } })
+    const done = await plan.run({
+      payload: { item: refOf(asked.item), workspace: asked.workspace ?? null },
+    })
     if (!isLast()) return
     if (done === null) return onClose()
     const { workspace, place } = done.value
