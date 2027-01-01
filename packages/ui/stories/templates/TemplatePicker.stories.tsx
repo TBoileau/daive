@@ -38,7 +38,10 @@ const meta = preview.meta({
 export const Default = meta.story({})
 Default.test("finds one by what it shows, looks at it and adds it", async ({ userEvent }) => {
   const dialog = within(await screen.findByRole("dialog"))
-  await expect(dialog.getByRole("heading", { name: "List of issues", level: 3 })).toBeVisible()
+  // The dialog fades in.
+  await waitFor(() =>
+    expect(dialog.getByRole("heading", { name: "List of issues", level: 3 })).toBeVisible(),
+  )
   await userEvent.type(dialog.getByRole("searchbox"), "pull checks")
   await waitFor(() => expect(dialog.queryByRole("button", { name: /Quota/ })).toBeNull())
   await userEvent.click(dialog.getByRole("button", { name: /Live checks/ }))
