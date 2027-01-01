@@ -25,6 +25,8 @@ export const makeFileDocuments = Effect.fn("makeFileDocuments")(function* (
 
   const open: Documents["Service"]["open"] = Effect.fn("Documents.open")(
     function* (name, schema, initial) {
+      // A name may hold one that was asked from outside.
+      if (/[/\\]/.test(name)) return yield* Failure.of(`"${name}" is not the name of a document.`)
       const file = path.join(folder, `${name}.json`)
       const Kept = Schema.fromJsonString(Schema.toCodecJson(schema), { space: 2 })
       const unusable = (verb: string) => (error: { readonly message: string }) =>
