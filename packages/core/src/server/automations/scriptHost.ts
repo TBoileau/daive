@@ -34,6 +34,8 @@ const run = async ({ file, event }: Extract<FromDaive, { kind: "start" }>) => {
   }
   await script({
     event,
+    inputs: {},
+    item: null,
     act,
     log: (...words) => void say({ kind: "log", text: format(...words) }),
   })

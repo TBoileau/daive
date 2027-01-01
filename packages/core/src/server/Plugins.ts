@@ -98,13 +98,14 @@ const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, folder
   const load = entry.server
   const server =
     load === undefined ? null : yield* Effect.tryPromise({ try: load, catch: Failure.from })
-  return yield* startServerPlugin(entry.plugin, server?.default ?? null, {
+  const started = yield* startServerPlugin(entry.plugin, server?.default ?? null, {
     projectFolder: folders.projectFolder,
     stateFolder: join(folders.projectFolder, STATE_FOLDER),
     owner: ownerOf(folders),
     options: entry.options,
     fixed: entry.fixed,
   })
+  return started?.app ?? null
 })
 
 /** The plugins of the config, which I turn on and off while Daive runs. */

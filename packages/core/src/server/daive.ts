@@ -101,8 +101,8 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
   })
 
   const appOf = (id: string) => {
-    if (id === core.id) return coreApp
-    if (id === automations.id) return automationsApp
+    if (id === core.id) return coreApp?.app
+    if (id === automations.id) return automationsApp?.app
     return plugins.all().find(({ entry, app }) => app !== null && entry.plugin.id === id)?.app
   }
   return yield* serveWeb({

@@ -2,9 +2,8 @@ import type { Text } from "@daive/ui/i18n"
 import { Schema } from "effect"
 import { type Rpc, RpcGroup } from "effect/rpc"
 import type { ServerPlugin } from "../server/defineServerPlugin.ts"
+import type { EventKinds } from "./events.ts"
 import type { FixableOf, SettingsSpec } from "./settings.ts"
-
-type EventNames = Readonly<Record<string, Text>>
 
 /** A connector feeds the others from a service outside; a plugin brings a notion and its pages. */
 export type PluginKind = "plugin" | "connector"
@@ -18,7 +17,7 @@ export interface Plugin<
   Options extends Schema.Top = Schema.Top,
   Rpcs extends Rpc.Any = Rpc.Any,
   Settings extends SettingsSpec = SettingsSpec,
-  Events extends EventNames = EventNames,
+  Events extends EventKinds = EventKinds,
 > {
   /** In its addresses, its files and its requests: `issues`. */
   readonly id: Id
@@ -49,7 +48,7 @@ export const definePlugin = <
   Options extends Schema.Top = Schema.Struct<Record<never, never>>,
   Rpcs extends Rpc.Any = never,
   const Settings extends SettingsSpec = Record<never, never>,
-  const Events extends EventNames = Record<never, never>,
+  const Events extends EventKinds = Record<never, never>,
 >(
   id: Id,
   given: {

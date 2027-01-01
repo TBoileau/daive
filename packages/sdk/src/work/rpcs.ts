@@ -1,0 +1,101 @@
+import { Schema } from "effect"
+import { Rpc, RpcGroup } from "effect/rpc"
+import { Text } from "../i18n/index.ts"
+import { Failure, reads, writes } from "../plugin/index.ts"
+import { SchemaFields } from "../schema/index.ts"
+import { RunPlace } from "./place.ts"
+import { Runnable, RunnableKindInfo } from "./runnable.ts"
+import { ItemRef, StoreInfo, View } from "./store.ts"
+import { RuleKindInfo, Workspace, WorkspaceRule } from "./workspace.ts"
+
+/** What starts: something of a plugin, or a conversation with Claude. */
+export const LaunchTarget = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("runnable"),
+    kind: Schema.String,
+    id: Schema.String,
+    inputs: Schema.Record(Schema.String, Schema.Json),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("session"),
+    /** What it is asked first; it waits for me without one. */
+    prompt: Schema.NullOr(Schema.String),
+  }),
+])
+export type LaunchTarget = typeof LaunchTarget.Type
+
+/** Where something would run, before it is asked to. */
+export const LaunchPlan = Schema.Struct({
+  /** `null`: no rule finds one. */
+  workspace: Schema.NullOr(Schema.String),
+  /** The rule that found it. */
+  because: Schema.NullOr(Text),
+  place: RunPlace,
+  /** The branch of the item, when it has one in this workspace. */
+  branch: Schema.NullOr(Schema.String),
+  /** The rule to offer to keep; `null` when one already finds it, or when nothing tells. */
+  suggested: Schema.NullOr(WorkspaceRule),
+})
+export type LaunchPlan = typeof LaunchPlan.Type
+
+/** What the pages of every plugin ask the core: it answers them with its own. */
+export const workRpcs = RpcGroup.make(
+  Rpc.make("ListStores", { success: Schema.Array(StoreInfo) }).pipe(
+    reads("The stores, such as issues and pull requests, and the fields they are filtered by."),
+  ),
+  Rpc.make("ListViews", { success: Schema.Array(View) }).pipe(
+    reads("The views of every store: a store with conditions."),
+  ),
+  Rpc.make("SaveView", {
+    payload: {
+      /** `null` for a new one. */
+      id: Schema.NullOr(Schema.String),
+      store: Schema.String,
+      name: Schema.NonEmptyString,
+      conditions: View.fields.conditions,
+    },
+    success: Schema.String,
+    error: Failure,
+  }).pipe(writes("Creates a view of a store, or replaces one. Gives its id.")),
+  Rpc.make("RemoveView", { payload: { id: Schema.String }, error: Failure }).pipe(writes()),
+  Rpc.make("ListWorkspaces", {
+    success: Schema.Struct({
+      workspaces: Schema.Array(Workspace),
+      ruleKinds: Schema.Array(RuleKindInfo),
+    }),
+  }).pipe(reads("The folders work is done in, and the rules that say what belongs to each.")),
+  Rpc.make("ListRunnables", {
+    success: Schema.Struct({
+      kinds: Schema.Array(RunnableKindInfo),
+      runnables: Schema.Array(Schema.Struct({ ...Runnable.fields, kind: Schema.String })),
+    }),
+  }).pipe(reads("The agents, scripts and whatever else can be launched, with their inputs.")),
+  Rpc.make("ListSchemas", { success: Schema.Record(Schema.String, SchemaFields) }).pipe(
+    reads("The schemas of the project, by name."),
+  ),
+  Rpc.make("PlanLaunch", {
+    payload: {
+      item: Schema.NullOr(ItemRef),
+      /** The one I picked; the rules are asked without one. */
+      workspace: Schema.NullOr(Schema.String),
+    },
+    success: LaunchPlan,
+    error: Failure,
+  }).pipe(reads("The workspace something on this item would run in, and where in it.")),
+  Rpc.make("Launch", {
+    payload: {
+      target: LaunchTarget,
+      item: Schema.NullOr(ItemRef),
+      workspace: Schema.NullOr(Schema.String),
+      place: RunPlace,
+      /** Kept in the workspace first. */
+      rule: Schema.NullOr(WorkspaceRule),
+    },
+    /** The page of what started. */
+    success: Schema.String,
+    error: Failure,
+  }).pipe(writes("Starts an agent, a script or a session. Gives the address of its page.")),
+)
+
+/** Who answers `workRpcs`. */
+export const CORE = "core"

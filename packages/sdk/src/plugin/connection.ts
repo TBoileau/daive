@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Text } from "../i18n/index.ts"
+import { personal, reads } from "./access.ts"
 import { Failure } from "./Failure.ts"
 
 /** Who a connector acts as, as the service names them. */
@@ -26,21 +27,24 @@ export type ConnectionStatus = typeof ConnectionStatus.Type
 
 /** What the page of a connector asks it, whatever the service. */
 export const connectionRpcs = RpcGroup.make(
-  Rpc.make("ReadConnection", { success: ConnectionStatus }),
+  Rpc.make("ReadConnection", { success: ConnectionStatus }).pipe(reads()),
   /** Gives the page of the service to sign in on; `null` when a code is to be typed there. */
   Rpc.make("StartSignIn", {
     /** The port Daive is open on, where the service sends me back. */
     payload: { port: Schema.Number },
     success: Schema.NullOr(Schema.String),
     error: Failure,
-  }),
+  }).pipe(personal()),
   /** With what the service put in the address it sent me back to. */
   Rpc.make("FinishSignIn", {
     payload: { code: Schema.String, state: Schema.String },
     error: Failure,
-  }),
-  Rpc.make("ConnectWithToken", { payload: { token: Schema.NonEmptyString }, error: Failure }),
-  Rpc.make("Disconnect", { error: Failure }),
+  }).pipe(personal()),
+  Rpc.make("ConnectWithToken", {
+    payload: { token: Schema.NonEmptyString },
+    error: Failure,
+  }).pipe(personal()),
+  Rpc.make("Disconnect", { error: Failure }).pipe(personal()),
 )
 
 /** Where a service sends me back once I signed in there, under the address of its connector. */
