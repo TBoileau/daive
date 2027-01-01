@@ -1,14 +1,12 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
-import { useLoadable, useRun } from "@daive/sdk/web"
+import { Comments, useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
   Avatar,
   Banner,
   Button,
-  Card,
   Chip,
   DataList,
-  EmptyState,
   Field,
   Form,
   GroupLabel,
@@ -17,7 +15,6 @@ import {
   Page,
   PageHeader,
   RelativeTime,
-  Section,
   Select,
   Switch,
   Textarea,
@@ -25,9 +22,9 @@ import {
 import { Markdown } from "@daive/ui/content"
 import { useT, useText } from "@daive/ui/i18n/react"
 import { Atom } from "effect/reactivity"
-import { ExternalLink, MessageSquare, Pencil } from "lucide-react"
+import { ExternalLink, Pencil } from "lucide-react"
 import { useState } from "react"
-import type { Issue, IssueComment, IssuePatch, IssueTarget, Priority } from "../shared/issue.ts"
+import type { Issue, IssuePatch, IssueTarget, Priority } from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
 import { client } from "./client.ts"
 import { IssueStateBadge, stateIcon, usePriorityOptions } from "./look.tsx"
@@ -40,6 +37,7 @@ export const IssuePage = ({ params }: PageProps) => {
   const id = params.id ?? ""
   const { state, retry } = useLoadable(issueAtom(id))
   const update = useRun(client.mutation("UpdateIssue"))
+  const comment = useRun(client.mutation("CommentIssue"))
   const [editing, setEditing] = useState(false)
   const patch = (change: IssuePatch) => update.run({ payload: { id, patch: change } })
   return (
@@ -97,7 +95,13 @@ export const IssuePage = ({ params }: PageProps) => {
             ) : (
               <Markdown source={issue.body} variant="docs" />
             )}
-            {live === null ? null : <Comments id={id} comments={live.comments} />}
+            {live === null ? null : (
+              <Comments
+                comments={live.comments}
+                pending={comment.pending}
+                onSend={async (body) => (await comment.run({ payload: { id, body } })) !== null}
+              />
+            )}
           </div>
         </Page>
       )}
@@ -258,53 +262,3 @@ const Person = ({ name, avatar }: NonNullable<Issue["assignee"]>) => (
     {name}
   </span>
 )
-
-const Comments = ({
-  id,
-  comments,
-}: {
-  readonly id: string
-  readonly comments: ReadonlyArray<IssueComment>
-}) => {
-  const t = useT(IssuesMessages)
-  const comment = useRun(client.mutation("CommentIssue"))
-  const [body, setBody] = useState("")
-  const send = async () => {
-    if (body.trim() === "") return
-    if ((await comment.run({ payload: { id, body } })) !== null) setBody("")
-  }
-  return (
-    <Section title={t("comments")} count={comments.length}>
-      <div className="flex flex-col gap-3">
-        {comments.length === 0 ? (
-          <EmptyState size="inline" icon={MessageSquare} description={t("noComment")} />
-        ) : (
-          comments.map(({ id: key, author, body: said, at }) => (
-            <Card key={key}>
-              <div className="mb-2 flex items-center gap-2 text-small text-secondary">
-                <Avatar size="sm" name={author} labelled={false} />
-                <span className="font-medium text-primary">{author}</span>
-                <RelativeTime at={at} />
-              </div>
-              <Markdown source={said} />
-            </Card>
-          ))
-        )}
-        <Form onSubmit={send} aria-label={t("commentPlaceholder")}>
-          <Textarea
-            aria-label={t("commentPlaceholder")}
-            placeholder={t("commentPlaceholder")}
-            autosize={{ minRows: 3, maxRows: 12 }}
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-          />
-          <div className="flex justify-end">
-            <Button type="submit" pending={comment.pending} disabled={body.trim() === ""}>
-              {t("send")}
-            </Button>
-          </div>
-        </Form>
-      </div>
-    </Section>
-  )
-}

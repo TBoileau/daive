@@ -1,7 +1,6 @@
-import { useLoadable, useRun } from "@daive/sdk/web"
+import { SourceProblems, SourcesFreshness, useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
-  Banner,
   Button,
   Chip,
   EmptyState,
@@ -14,15 +13,12 @@ import {
   SearchField,
   SegmentedControl,
   Select,
-  SyncStatus,
-  useNow,
 } from "@daive/ui"
-import { useFormatters, useT, useText } from "@daive/ui/i18n/react"
+import { useT, useText } from "@daive/ui/i18n/react"
 import { CircleDot, Columns3, List as ListIcon, Plus, SearchX } from "lucide-react"
 import { useState } from "react"
 import type { Issue } from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
-import type { SourceStatus } from "../shared/plugin.ts"
 import { client, issueHref, issuesAtom } from "./client.ts"
 import { filtered, useFilters } from "./filters.ts"
 import { IssuesBoard } from "./IssuesBoard.tsx"
@@ -38,6 +34,7 @@ export const IssuesPage = () => {
   const [filters, change] = useFilters()
   const [creating, setCreating] = useState(false)
   const { state, value, retry } = useLoadable(issuesAtom)
+  const refresh = useRun(client.mutation("RefreshIssues"))
   const sources = value?.sources ?? []
   const create = (
     <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
@@ -52,7 +49,11 @@ export const IssuesPage = () => {
           documentTitle={t("issues")}
           actions={
             <>
-              <Freshness sources={sources} />
+              <SourcesFreshness
+                sources={sources}
+                pending={refresh.pending}
+                onRefresh={() => void refresh.run({ payload: undefined })}
+              />
               {create}
             </>
           }
@@ -109,7 +110,7 @@ export const IssuesPage = () => {
         isEmpty={({ issues }) => issues.length === 0}
         empty={
           <>
-            <Problems sources={sources} />
+            <SourceProblems sources={sources} />
             <EmptyState
               icon={CircleDot}
               title={t("none")}
@@ -123,7 +124,7 @@ export const IssuesPage = () => {
           const shown = filtered(issues, filters)
           return (
             <div className="flex flex-col gap-4">
-              <Problems sources={sources} />
+              <SourceProblems sources={sources} />
               {shown.length === 0 ? (
                 <EmptyState
                   size="section"
@@ -169,40 +170,5 @@ const IssuesList = ({ issues }: { readonly issues: ReadonlyArray<Issue> }) => {
         />
       )}
     />
-  )
-}
-
-/** When the sources were read, the one read longest ago first, and a button to read them now. */
-const Freshness = ({ sources }: { readonly sources: ReadonlyArray<SourceStatus> }) => {
-  const t = useT(IssuesMessages)
-  const f = useFormatters()
-  const now = useNow()
-  const refresh = useRun(client.mutation("RefreshIssues"))
-  const readAt = Math.min(...sources.map((source) => source.readAt ?? Number.POSITIVE_INFINITY))
-  if (!Number.isFinite(readAt)) return null
-  return (
-    <SyncStatus
-      tone={refresh.pending ? "working" : "neutral"}
-      label={t("readAt", { when: f.relativeTime(readAt, Math.max(now, readAt)) })}
-      onRefresh={() => void refresh.run({ payload: undefined })}
-    />
-  )
-}
-
-/** The sources that do not answer, and how old what they gave is. */
-const Problems = ({ sources }: { readonly sources: ReadonlyArray<SourceStatus> }) => {
-  const t = useT(IssuesMessages)
-  const text = useText()
-  const f = useFormatters()
-  const now = useNow()
-  return sources.map(({ id, name, problem, readAt }) =>
-    problem === null ? null : (
-      <Banner key={id} tone="warning">
-        {t("sourceFails", { source: text(name), reason: text(problem) })}{" "}
-        {readAt === null
-          ? null
-          : t("sourceKept", { when: f.relativeTime(readAt, Math.max(now, readAt)) })}
-      </Banner>
-    ),
   )
 }

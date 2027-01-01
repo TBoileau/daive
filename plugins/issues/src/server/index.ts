@@ -6,6 +6,7 @@ import {
   type Feed,
   makeMirror,
   Settings,
+  statusOf,
   Waiting,
 } from "@daive/sdk/server"
 import { Effect, Schema, Stream } from "effect"
@@ -78,12 +79,7 @@ export const answers = (options: (typeof issues.options)["Type"]) =>
           const feeds = yield* mirror.feeds
           return {
             issues: feeds.flatMap(({ items }) => items).toSorted(byPriority),
-            sources: feeds.map(({ source: { id, name }, readAt, problem }) => ({
-              id,
-              name,
-              readAt,
-              problem,
-            })),
+            sources: feeds.map(statusOf),
           }
         }),
         ReadIssue: Effect.fnUntraced(function* ({ id }) {
