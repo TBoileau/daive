@@ -85,6 +85,8 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
     }))
   })
 
+  // Said before any plugin: what a run waits for comes first on the home page.
+  yield* waiting.show([])
   for (const run of yield* kept.get) {
     if (run.status === "running") yield* end(run.id, "stopped", words("daiveStopped"))
   }

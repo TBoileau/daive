@@ -2,6 +2,7 @@
 import { copyIssues } from "@daive/ui/i18n"
 import { renderToStaticMarkup } from "react-dom/server"
 import { assert, describe, it, vi } from "vitest"
+import { AutomationsMessages } from "../shared/automationsMessages.ts"
 import { CoreMessages } from "../shared/messages.ts"
 import notes from "../testing/notes/web.tsx"
 import { App } from "./App.tsx"
@@ -34,5 +35,6 @@ describe("the app", () => {
 
   it("keeps to the writing rules", () => {
     assert.deepStrictEqual(copyIssues(CoreMessages), [])
+    assert.deepStrictEqual(copyIssues(AutomationsMessages), [])
   })
 })
