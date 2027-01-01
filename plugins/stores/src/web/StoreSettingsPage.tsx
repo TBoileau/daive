@@ -8,7 +8,7 @@ import {
   useLoadable,
   useRun,
 } from "@daive/sdk/web"
-import { Banner, Page, PageHeader } from "@daive/ui"
+import { actionIconOf, Banner, KindIcon, Page, PageHeader } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { checkerOf, type Item, isToRepair, type OwnStore, storeHref } from "../shared/item.ts"
 import { StoresMessages } from "../shared/messages.ts"
@@ -34,7 +34,15 @@ export const NewStorePage = () => {
         <PageHeader
           size="detail"
           breadcrumb={[{ label: t("stores"), href: "/stores" }]}
-          title={t("newStore")}
+          leading={
+            <KindIcon
+              icon={actionIconOf(draft.value.icon)}
+              tint="violet"
+              size={36}
+              label={t("store")}
+            />
+          }
+          title={draft.value.name || t("newStore")}
           documentTitle={t("newStore")}
           description={t("noStoreHint")}
         />
@@ -81,9 +89,17 @@ const Shown = ({ store }: { readonly store: ListedStore }) => {
             { label: t("stores"), href: "/stores" },
             { label: own.name, href: storeHref(id) },
           ]}
+          leading={
+            <KindIcon
+              icon={actionIconOf(draft.value.icon)}
+              tint="violet"
+              size={36}
+              label={t("store")}
+            />
+          }
           title={t("settings")}
           documentTitle={`${own.name}, ${t("settings")}`}
-          description={file}
+          description={t("whatItIsHint")}
           actions={
             <RemoveButton
               label={t("removeStore")}
@@ -105,6 +121,7 @@ const Shown = ({ store }: { readonly store: ListedStore }) => {
       <div className="flex flex-col gap-8">
         <Leftovers store={store} items={items} />
         <StoreForm
+          file={file}
           draft={draft}
           pending={save.pending}
           notice={

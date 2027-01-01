@@ -1,9 +1,10 @@
-import { FileProblems, useLoadable } from "@daive/sdk/web"
+import { FieldChips, FileProblems, typesOf, useLoadable } from "@daive/sdk/web"
 import {
   AsyncContent,
   actionIconOf,
   Button,
   EmptyState,
+  KindIcon,
   List,
   ListSkeleton,
   Page,
@@ -64,16 +65,11 @@ export const StoresPage = () => {
                 return (
                   <Row
                     href={storeHref(id)}
-                    leading={<Icon aria-hidden className="size-4 text-tertiary" />}
+                    leading={<KindIcon icon={Icon} tint="violet" size={28} label={t("store")} />}
                     title={name}
                     badges={toRepair === 0 ? null : <ToRepairBadge count={toRepair} />}
-                    meta={[
-                      t("countItems", { count }),
-                      fields
-                        .slice(0, 6)
-                        .map((field) => field.label ?? field.name)
-                        .join(", "),
-                    ]}
+                    meta={t("countItems", { count })}
+                    details={<FieldChips fields={typesOf(fields)} />}
                   />
                 )
               }}
