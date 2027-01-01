@@ -328,6 +328,7 @@ export const PlanRequest = ({
           ))}
           <Button
             variant="ghost"
+            disabled={pending}
             disabledReason={feedback.trim() === "" ? t("planFeedbackMissing") : undefined}
             onClick={() => onRevise(feedback.trim())}
           >

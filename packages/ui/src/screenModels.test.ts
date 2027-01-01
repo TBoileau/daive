@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { answered, EMPTY_ANSWER, pick } from "./conversation/answers.ts"
 import { commandsFor, commandTyped, withCommand } from "./conversation/commands.ts"
+import { mentionTyped, withMention } from "./conversation/mentions.ts"
 import { conditionOn, isWhole } from "./filters/conditions.ts"
 import {
   freeName,
@@ -43,10 +44,37 @@ describe("the command being typed", () => {
   it("offers what starts with it first", () => {
     const all = [{ name: "code-review" }, { name: "review" }, { name: "plan" }]
     expect(commandsFor(all, "Rev").map((one) => one.name)).toEqual(["review", "code-review"])
+    const longer = [{ name: "review-all" }, { name: "review" }]
+    expect(commandsFor(longer, "review")[0]?.name).toBe("review")
   })
   it("keeps what follows it", () => {
     expect(withCommand("/rev main", "review")).toBe("/review main")
     expect(withCommand("/", "review")).toBe("/review ")
+  })
+})
+
+describe("the reference being typed", () => {
+  const pick = (value: string, caret: number, text: string, more = false) => {
+    const mention = mentionTyped(value, caret)
+    return mention && withMention(value, mention, { text, more })
+  }
+  it("starts a word, anywhere in the sentence", () => {
+    expect(mentionTyped("see @agent/re", 13)).toEqual({ start: 4, typed: "agent/re" })
+    expect(mentionTyped("(@", 2)).toEqual({ start: 1, typed: "" })
+    expect(mentionTyped("ana@example.com", 15)).toBeNull()
+    expect(mentionTyped("@agent/review now", 17)).toBeNull()
+    expect(mentionTyped('@"my notes/a', 12)).toEqual({ start: 0, typed: "my notes/a" })
+  })
+  it("is replaced whole, and the sentence goes on after it", () => {
+    expect(pick("see @ag today", 7, "agent/review")).toEqual({
+      value: "see @agent/review today",
+      caret: 18,
+    })
+    expect(pick("see @ag", 7, "agent/", true)).toEqual({ value: "see @agent/", caret: 11 })
+  })
+  it("is between quotes when it has spaces, closed once it leads no further", () => {
+    expect(pick("@my", 3, "my notes/", true)).toEqual({ value: '@"my notes/', caret: 11 })
+    expect(pick('@"my notes/', 11, "my notes/a.md")?.value).toBe('@"my notes/a.md" ')
   })
 })
 

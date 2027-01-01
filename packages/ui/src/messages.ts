@@ -389,6 +389,12 @@ export const ComponentsMessages = defineMessages("components", {
     stateStopped: "Stopped",
     // What a session asks
     commands: "Commands",
+    references: "References",
+    referencesNone: "Nothing has this name.",
+    referencesLoading: "Searching",
+    unavailable: "No longer available",
+    openPage: (p: { name: string }) => `Open the page of ${p.name}`,
+    closePane: (p: { name: string }) => `Close ${p.name}`,
     allow: "Allow",
     deny: "Refuse",
     denyInstead: "What to do instead",

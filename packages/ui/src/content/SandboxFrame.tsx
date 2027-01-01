@@ -21,7 +21,9 @@ export interface SandboxFrameProps {
 const MAX_HEIGHT = 20_000
 
 /** Code of someone else, drawn apart from the app: no access to its page, its storage, its address. */
-export const SandboxFrame = ({
+export const SandboxFrame = (props: SandboxFrameProps) => <Frame key={props.html} {...props} />
+
+const Frame = ({
   title,
   html,
   data,
@@ -31,12 +33,15 @@ export const SandboxFrame = ({
 }: SandboxFrameProps) => {
   const frame = useRef<HTMLIFrameElement | null>(null)
   const [own, setOwn] = useState(160)
+  /** A second load is another page, reached by a link: it gets nothing, and is not heard. */
+  const loads = useRef(0)
   const give = useEffectEvent(() => {
+    if (loads.current !== 1) return
     // It has no origin to name.
     frame.current?.contentWindow?.postMessage({ type: "data", data }, "*")
   })
   const hear = useEffectEvent((event: MessageEvent<unknown>) => {
-    if (event.source !== frame.current?.contentWindow) return
+    if (loads.current > 1 || event.source !== frame.current?.contentWindow) return
     const said = event.data
     if (typeof said === "object" && said !== null && "type" in said && said.type === "height") {
       const asked = "height" in said ? said.height : null
@@ -62,7 +67,10 @@ export const SandboxFrame = ({
       // Never `allow-same-origin`: with scripts, it would undo the sandbox.
       sandbox="allow-scripts"
       referrerPolicy="no-referrer"
-      onLoad={() => give()}
+      onLoad={() => {
+        loads.current += 1
+        give()
+      }}
       className={cx("block w-full border-0", height === "fill" && "h-full", className)}
       style={height === "fill" ? undefined : { height: own }}
     />

@@ -98,3 +98,14 @@ Default.test("gives one the whole wall, and back", async ({ canvas, userEvent })
 
 export const OneTile = meta.story({ args: { tiles: TILES.slice(0, 1) } })
 export const Phone = meta.story({ globals: { viewport: { value: "phone", isRotated: false } } })
+
+Default.test(
+  "does not take the focus later for a move that did nothing",
+  async ({ canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "Move Fix the redirect" }).focus()
+    await userEvent.keyboard("{ArrowLeft}")
+    await userEvent.click(canvas.getByRole("button", { name: "Expand Release notes" }))
+    await userEvent.click(canvas.getByRole("button", { name: "Shrink Release notes" }))
+    await expect(canvas.getByRole("button", { name: "Move Fix the redirect" })).not.toHaveFocus()
+  },
+)

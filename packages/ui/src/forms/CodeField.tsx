@@ -83,6 +83,8 @@ export interface CodeFieldProps
   readonly inputs?: ReadonlyArray<string> | undefined
   readonly textareaRef?: RefObject<HTMLTextAreaElement | null> | undefined
   readonly invalid?: boolean | undefined
+  /** Read and copied, not changed. */
+  readonly readOnly?: boolean | undefined
   /** The height of an empty field, in lines (default 8). */
   readonly minLines?: number | undefined
   /** A line to mark as wrong, from 1 (where a document failed to decode). */
@@ -104,6 +106,7 @@ export const CodeField = ({
   inputs = [],
   textareaRef,
   invalid = false,
+  readOnly = false,
   minLines = 8,
   problemLine,
   filename,
@@ -123,6 +126,7 @@ export const CodeField = ({
       textarea.blur()
       return
     }
+    if (readOnly) return
     if (event.key === "Tab" && !event.altKey && !event.metaKey && !event.ctrlKey) {
       event.preventDefault()
       const start = textarea.value.lastIndexOf("\n", textarea.selectionStart - 1) + 1
@@ -214,6 +218,7 @@ export const CodeField = ({
             {...attributes}
             ref={textareaRef}
             aria-invalid={wrong || undefined}
+            readOnly={readOnly}
             value={value}
             onChange={(event) => {
               onChange(event.target.value)

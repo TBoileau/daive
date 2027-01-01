@@ -63,9 +63,12 @@ const meta = preview.meta({
   },
   render: function Render(args: ViewBarProps) {
     const [conditions, setConditions] = useState(args.conditions)
+    const [view, setView] = useState(args.view)
     return (
       <ViewBar
         {...args}
+        view={view}
+        onView={setView}
         conditions={conditions}
         changed={args.changed || conditions !== args.conditions}
         onReset={() => setConditions(args.conditions)}
@@ -135,4 +138,13 @@ Conditions.test("removes them one by one", async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: `Remove ${name}` }))
   }
   await expect(canvas.getByText("Every pull request.")).toBeVisible()
+})
+
+Default.test("renames the view it began on", async ({ canvas, args, userEvent }) => {
+  await userEvent.click(canvas.getByRole("button", { name: "Options of To review" }))
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
+  await canvas.findByRole("textbox", { name: "Name of the view" })
+  await userEvent.click(canvas.getByRole("tab", { name: /All/ }))
+  await userEvent.click(canvas.getByRole("button", { name: "Save" }))
+  await expect(args.onRename).toHaveBeenCalledWith("review", "To review")
 })

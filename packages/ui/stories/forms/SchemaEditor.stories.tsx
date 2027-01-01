@@ -35,6 +35,7 @@ const meta = preview.meta({
     "aria-label": "Inputs",
     fields: FIELDS,
     onChange: fn(),
+    onUnread: fn(),
     schemas: [{ value: "person", label: "Person" }],
     byHand,
   },
@@ -74,6 +75,7 @@ Default.test("is written as JSON too", async ({ canvas, args, userEvent }) => {
   const text = canvas.getByRole("textbox", { name: "Inputs" })
   await userEvent.clear(text)
   await expect(canvas.getByRole("radio", { name: "Fields" })).toBeDisabled()
+  await expect(args.onUnread).toHaveBeenLastCalledWith(true)
   await userEvent.click(text)
   await userEvent.paste("[]")
   await expect(args.onChange).toHaveBeenLastCalledWith([])
@@ -93,3 +95,12 @@ export const WithProblems = meta.story({
   },
 })
 export const Narrow = meta.story({ globals: { viewport: { value: "phone", isRotated: false } } })
+
+/** Read only, as JSON too. */
+export const Disabled = meta.story({ args: { disabled: true } })
+
+Disabled.test("does not change", async ({ canvas, args, userEvent }) => {
+  await userEvent.click(canvas.getByRole("radio", { name: "JSON" }))
+  await userEvent.type(canvas.getByRole("textbox", { name: "Inputs" }), "x")
+  await expect(args.onChange).not.toHaveBeenCalled()
+})

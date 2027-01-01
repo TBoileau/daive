@@ -376,6 +376,7 @@ export {
 } from "./layout/Page.tsx"
 export { PageNotFound, type PageNotFoundProps } from "./layout/PageNotFound.tsx"
 export { ScrollArea, type ScrollAreaProps } from "./layout/ScrollArea.tsx"
+export { SidePane, type SidePaneProps } from "./layout/SidePane.tsx"
 export { SplitPane, type SplitPaneItem, type SplitPaneProps } from "./layout/SplitPane.tsx"
 export { type PaneRule, resizePane } from "./layout/split.ts"
 export { Wall, type WallProps, WallTile, type WallTileProps } from "./layout/Wall.tsx"

@@ -41,6 +41,9 @@ export interface ViewBarProps {
   readonly className?: string | undefined
 }
 
+/** What the name being typed is for. The view shown may change meanwhile. */
+type Naming = { readonly added: true } | { readonly renamed: string }
+
 /** The views of a store, what filters the one shown, and how to keep that as a view. */
 export const ViewBar = ({
   views,
@@ -59,20 +62,20 @@ export const ViewBar = ({
   className,
 }: ViewBarProps) => {
   const t = useT(ComponentsMessages)
-  const [naming, setNaming] = useState<"new" | "rename" | null>(null)
+  const [naming, setNaming] = useState<Naming | null>(null)
   const [name, setName] = useState("")
   const field = useRef<HTMLInputElement | null>(null)
   const shown = views.find((one) => one.id === view)
   const own = shown?.own === true
   const count = conditions.filter(isWhole).length
-  const start = (what: "new" | "rename", from: string) => {
+  const start = (what: Naming, from: string) => {
     setNaming(what)
     setName(from)
   }
   const confirm = () => {
     const given = name.trim()
     if (given === "") return
-    if (naming === "rename" && shown !== undefined) onRename(shown.id, given)
+    if (naming !== null && "renamed" in naming) onRename(naming.renamed, given)
     else onSaveAs(given)
     setNaming(null)
   }
@@ -102,7 +105,7 @@ export const ViewBar = ({
                 key: "rename",
                 label: t("rename"),
                 icon: Pencil,
-                onSelect: () => start("rename", shown.name),
+                onSelect: () => start({ renamed: shown.id }, shown.name),
               },
               {
                 key: "remove",
@@ -127,7 +130,12 @@ export const ViewBar = ({
                   {t("save")}
                 </Button>
               ) : null}
-              <Button size="sm" variant="secondary" icon={Plus} onClick={() => start("new", "")}>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={Plus}
+                onClick={() => start({ added: true }, "")}
+              >
                 {t("saveAsView")}
               </Button>
             </>

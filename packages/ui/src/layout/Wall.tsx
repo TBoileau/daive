@@ -69,12 +69,26 @@ export const Wall = <T,>({
     box.current?.querySelector<HTMLElement>(`[data-grip="${CSS.escape(key)}"]`)?.focus()
   })
 
+  // The expanded tile lies at the top of what scrolls.
+  const scrolled = useRef(0)
+  const covered = shown !== null
+  useLayoutEffect(() => {
+    const list = box.current
+    if (list === null || !covered) return
+    scrolled.current = list.scrollTop
+    list.scrollTop = 0
+    return () => {
+      list.scrollTop = scrolled.current
+    }
+  }, [covered])
+
   const move = (key: string, to: number) => {
     const next = movedTile(keys, key, to)
     if (next === null) return
     setSaid(
       t("wallMoved", { name: nameOfKey(key), position: next.indexOf(key) + 1, total: keys.length }),
     )
+    refocus.current = key
     onReorder(next)
   }
   const onKeyDown = (event: KeyboardEvent, key: string) => {
@@ -87,7 +101,6 @@ export const Wall = <T,>({
     }[event.key]
     if (to === undefined) return
     event.preventDefault()
-    refocus.current = key
     move(key, to)
   }
   return (

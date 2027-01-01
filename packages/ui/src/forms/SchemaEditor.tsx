@@ -14,7 +14,7 @@ import {
   Trash2,
   Type,
 } from "lucide-react"
-import { type ReactNode, useId, useState } from "react"
+import { type ReactNode, useEffect, useEffectEvent, useId, useState } from "react"
 import { cx, focusRing } from "../internal/cx.ts"
 import { useT } from "../internal/i18n.tsx"
 import { ComponentsMessages } from "../messages.ts"
@@ -74,6 +74,8 @@ export interface SchemaEditorProps {
   readonly schemas?: ReadonlyArray<{ readonly value: string; readonly label: string }> | undefined
   /** Lets it be written as JSON too. */
   readonly byHand?: SchemaByHand | undefined
+  /** The JSON does not read: `fields` are not what is written, and saving them would lose it. */
+  readonly onUnread?: ((unread: boolean) => void) | undefined
   /** Said while it has no field. */
   readonly empty?: ReactNode
   readonly addLabel?: string | undefined
@@ -89,6 +91,7 @@ export const SchemaEditor = ({
   onChange,
   schemas = [],
   byHand,
+  onUnread,
   empty,
   addLabel,
   disabled = false,
@@ -97,8 +100,20 @@ export const SchemaEditor = ({
 }: SchemaEditorProps) => {
   const t = useT(ComponentsMessages)
   const [written, setWritten] = useState<string | null>(null)
+  /** The fields the text was last written from, or read into. */
+  const [known, setKnown] = useState(fields)
+  if (fields !== known) {
+    setKnown(fields)
+    // Changed from outside: the text follows. The same ones again leave it as it was typed.
+    if (written !== null && byHand !== undefined && byHand.print(fields) !== byHand.print(known)) {
+      setWritten(byHand.print(fields))
+    }
+  }
   const read = written === null || byHand === undefined ? null : byHand.read(written)
   const problems = read !== null && "problems" in read ? read.problems : []
+  const unread = problems.length > 0
+  const tell = useEffectEvent((next: boolean) => onUnread?.(next))
+  useEffect(() => tell(unread), [unread])
   return (
     // biome-ignore lint/a11y/useSemanticElements: a part of a form that has its own fieldsets.
     <div
@@ -144,10 +159,13 @@ export const SchemaEditor = ({
           problems={problems}
           invalid={problems.length > 0}
           minLines={10}
+          readOnly={disabled}
           onChange={(text) => {
             setWritten(text)
             const next = byHand.read(text)
-            if ("fields" in next) onChange(next.fields)
+            if (!("fields" in next)) return
+            setKnown(next.fields)
+            onChange(next.fields)
           }}
         />
       )}
