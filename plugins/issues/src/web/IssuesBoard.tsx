@@ -2,14 +2,7 @@ import { SourceMark, useRun } from "@daive/sdk/web"
 import { Board } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { useState } from "react"
-import {
-  type Issue,
-  isOpen,
-  issueHref,
-  STATE_TYPES,
-  type StateType,
-  titleOf,
-} from "../shared/issue.ts"
+import { type Issue, issueHref, type StateType, titleOf } from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
 import { client } from "./client.ts"
 import { IssuePriority, stateTone } from "./look.tsx"
@@ -17,18 +10,16 @@ import { IssuePriority, stateTone } from "./look.tsx"
 /** The issues by state. A card dropped in a column is moved in its source. */
 export const IssuesBoard = ({
   issues,
-  closed,
+  states,
 }: {
   readonly issues: ReadonlyArray<Issue>
-  /** With the columns of what is over. */
-  readonly closed: boolean
+  readonly states: ReadonlyArray<StateType>
 }) => {
   const t = useT(IssuesMessages)
   const move = useRun(client.mutation("MoveIssue"))
   // Where I dropped a card, until its source says the same.
   const [dropped, setDropped] = useState<Readonly<Record<string, StateType>>>({})
   const columnOf = ({ id, state }: Issue) => dropped[id] ?? state.type
-  const types = STATE_TYPES.filter((type) => closed || isOpen(type))
   const onMove = async (id: string, to: StateType) => {
     setDropped((all) => ({ ...all, [id]: to }))
     await move.run({ payload: { id, to } })
@@ -37,7 +28,7 @@ export const IssuesBoard = ({
   return (
     <Board
       aria-label={t("issues")}
-      columns={types.map((type) => ({
+      columns={states.map((type) => ({
         id: type,
         title: t(type),
         tone: stateTone(type),

@@ -1,29 +1,32 @@
 import { hasWords, oneOf } from "@daive/sdk/web"
-import { type Issue, isOpen } from "../shared/issue.ts"
+import type { Condition } from "@daive/sdk/work"
+import { itemsIn } from "@daive/sdk/work"
+import { type Issue, STATE_TYPES, type StateType } from "../shared/issue.ts"
+import { issuesStore } from "../shared/store.ts"
 
-const SHOWN = ["mine", "open", "all"] as const
-const VIEWS = ["list", "board"] as const
+const LAYOUTS = ["list", "board"] as const
 
-export interface Filters {
-  readonly show: (typeof SHOWN)[number]
-  readonly view: (typeof VIEWS)[number]
-  /** A source, or "" for all of them. */
-  readonly source: string
+/** What the address says beside the view and its filters. */
+export interface Shown {
+  readonly layout: (typeof LAYOUTS)[number]
   readonly search: string
 }
 
-export const filtersIn = (query: URLSearchParams): Filters => ({
-  show: oneOf(SHOWN, query.get("show"), "open"),
-  view: oneOf(VIEWS, query.get("view"), "list"),
-  source: query.get("source") ?? "",
+export const shownIn = (query: URLSearchParams): Shown => ({
+  layout: oneOf(LAYOUTS, query.get("layout"), "list"),
   search: query.get("search") ?? "",
 })
 
-/** The issues `filters` lets through. */
-export const filtered = (all: ReadonlyArray<Issue>, { show, source, search }: Filters) =>
-  all.filter(
-    (issue) =>
-      (show === "all" || (isOpen(issue.state.type) && (show === "open" || issue.mine))) &&
-      (source === "" || issue.source === source) &&
-      hasWords([issue.key, issue.title, ...issue.labels], search),
+export const searched = (all: ReadonlyArray<Issue>, search: string) =>
+  all.filter(({ key, title, labels }) => hasWords([key, title, ...labels], search))
+
+/** The states that `conditions` let through: the columns of the board. */
+export const statesIn = (conditions: ReadonlyArray<Condition>): ReadonlyArray<StateType> => {
+  const state = issuesStore.fields.filter(({ name }) => name === "state")
+  return itemsIn(
+    { fields: state.map((field) => ({ ...field, read: (type: StateType) => type })) },
+    STATE_TYPES,
+    conditions.filter(({ field }) => field === "state"),
+    0,
   )
+}

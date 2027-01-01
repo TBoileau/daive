@@ -1,5 +1,13 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
-import { Comments, SourceMark, SourceProblems, useLoadable, useRun } from "@daive/sdk/web"
+import {
+  Comments,
+  RunMenu,
+  SourceMark,
+  SourceProblems,
+  useLoadable,
+  useRun,
+  WorkList,
+} from "@daive/sdk/web"
 import {
   AsyncContent,
   Avatar,
@@ -15,6 +23,7 @@ import {
   Page,
   PageHeader,
   RelativeTime,
+  Section,
   Select,
   Switch,
   Textarea,
@@ -32,9 +41,11 @@ import {
   titleOf,
 } from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
+import { issuesStore } from "../shared/store.ts"
 import { client } from "./client.ts"
 import { IssueStateBadge, stateIcon, usePriorityOptions } from "./look.tsx"
 
+const itemOf = ({ id }: Issue) => ({ store: issuesStore.id, id })
 const issueAtom = Atom.family((id: string) => client.query("ReadIssue", { id }))
 
 export const IssuePage = ({ params }: PageProps) => {
@@ -81,6 +92,7 @@ export const IssuePage = ({ params }: PageProps) => {
                       {t("edit")}
                     </Button>
                   )}
+                  <RunMenu item={{ ...itemOf(issue), title: titleOf(issue) }} />
                 </>
               }
             />
@@ -103,6 +115,9 @@ export const IssuePage = ({ params }: PageProps) => {
             ) : (
               <Markdown source={issue.body} variant="docs" />
             )}
+            <Section title={t("ran")}>
+              <WorkList of={{ item: itemOf(issue) }} aria-label={t("ran")} />
+            </Section>
             <Comments
               comments={live?.comments ?? null}
               draft={draft}

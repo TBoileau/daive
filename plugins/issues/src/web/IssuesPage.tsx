@@ -5,6 +5,7 @@ import {
   useFilters,
   useLoadable,
   useRun,
+  useStoreViews,
 } from "@daive/sdk/web"
 import {
   AsyncContent,
@@ -19,31 +20,32 @@ import {
   Row,
   SearchField,
   SegmentedControl,
-  Select,
+  ViewBar,
 } from "@daive/ui"
-import { useT, useText } from "@daive/ui/i18n/react"
+import { useT } from "@daive/ui/i18n/react"
 import { CircleDot, Columns3, List as ListIcon, Plus, SearchX } from "lucide-react"
 import { useState } from "react"
 import type { Issue } from "../shared/issue.ts"
 import { issueHref } from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
+import { issuesStore } from "../shared/store.ts"
 import { client, issuesAtom } from "./client.ts"
-import { filtered, filtersIn } from "./filters.ts"
+import { searched, shownIn, statesIn } from "./filters.ts"
 import { IssuesBoard } from "./IssuesBoard.tsx"
 import { IssuePriority, IssueStateBadge } from "./look.tsx"
 import { NewIssueDialog } from "./NewIssueDialog.tsx"
 
-/** All the sources, in a list whose options cannot be empty. */
-const EVERY = "*"
+const NONE: ReadonlyArray<Issue> = []
 
 export const IssuesPage = () => {
   const t = useT(IssuesMessages)
-  const text = useText()
-  const [filters, change] = useFilters(filtersIn)
+  const [{ layout, search }, change] = useFilters(shownIn)
   const [creating, setCreating] = useState(false)
   const { state, value, retry } = useLoadable(issuesAtom)
   const refresh = useRun(client.mutation("RefreshIssues"))
   const sources = value?.sources ?? []
+  const { shown: viewed, bar } = useStoreViews(issuesStore, value?.issues ?? NONE)
+  const shown = searched(viewed, search)
   const create = (
     <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
       {t("newIssue")}
@@ -70,39 +72,18 @@ export const IssuesPage = () => {
               <SearchField
                 pageSearch
                 className="w-64!"
-                value={filters.search}
-                onChange={(search) => change({ search })}
+                value={search}
+                onChange={(words) => change({ search: words })}
                 placeholder={t("searchPlaceholder")}
               />
               <SegmentedControl
-                aria-label={t("show")}
-                value={filters.show}
-                onChange={(show) => change({ show })}
-                options={[
-                  { value: "mine", label: t("showMine") },
-                  { value: "open", label: t("showOpen") },
-                  { value: "all", label: t("showAll") },
-                ]}
-              />
-              {sources.length < 2 ? null : (
-                <Select
-                  aria-label={t("source")}
-                  value={filters.source || EVERY}
-                  onChange={(source) => change({ source: source === EVERY ? "" : source })}
-                  options={[
-                    { value: EVERY, label: t("everySource") },
-                    ...sources.map(({ id, name }) => ({ value: id, label: text(name) })),
-                  ]}
-                />
-              )}
-              <SegmentedControl
                 className="ml-auto"
-                aria-label={t("view")}
-                value={filters.view}
-                onChange={(view) => change({ view })}
+                aria-label={t("layout")}
+                value={layout}
+                onChange={(next) => change({ layout: next })}
                 options={[
-                  { value: "list", label: t("viewList"), icon: ListIcon },
-                  { value: "board", label: t("viewBoard"), icon: Columns3 },
+                  { value: "list", label: t("layoutList"), icon: ListIcon },
+                  { value: "board", label: t("layoutBoard"), icon: Columns3 },
                 ]}
               />
             </>
@@ -128,26 +109,24 @@ export const IssuesPage = () => {
           </>
         }
       >
-        {({ issues }) => {
-          const shown = filtered(issues, filters)
-          return (
-            <div className="flex flex-col gap-4">
-              <SourceProblems sources={sources} />
-              {shown.length === 0 ? (
-                <EmptyState
-                  size="section"
-                  icon={SearchX}
-                  title={t("noMatch")}
-                  description={t("noMatchHint")}
-                />
-              ) : filters.view === "board" ? (
-                <IssuesBoard issues={shown} closed={filters.show === "all"} />
-              ) : (
-                <IssuesList issues={shown} />
-              )}
-            </div>
-          )
-        }}
+        {() => (
+          <div className="flex flex-col gap-4">
+            <ViewBar {...bar} />
+            <SourceProblems sources={sources} />
+            {shown.length === 0 ? (
+              <EmptyState
+                size="section"
+                icon={SearchX}
+                title={t("noMatch")}
+                description={t("noMatchHint")}
+              />
+            ) : layout === "board" ? (
+              <IssuesBoard issues={shown} states={statesIn(bar.conditions)} />
+            ) : (
+              <IssuesList issues={shown} />
+            )}
+          </div>
+        )}
       </AsyncContent>
       <NewIssueDialog open={creating} onOpenChange={setCreating} />
     </Page>
