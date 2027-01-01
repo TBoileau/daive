@@ -147,7 +147,9 @@ const Details = ({
   const may = [
     ...(kind === "agent" ? [t("readsProject")] : []),
     ...actions.map((action) => {
-      const known = offered?.find(({ id }) => id === action)
+      // Until they are read, nothing says that no plugin offers it.
+      if (offered === undefined) return action
+      const known = offered.find(({ id }) => id === action)
       return known === undefined ? t("notOffered", { action }) : text(known.title)
     }),
     ...tools.map((tool) => t("usesTool", { tool })),
@@ -172,9 +174,11 @@ const Details = ({
               value:
                 on === null
                   ? t("startsByHand")
-                  : event === undefined
-                    ? t("unknownEvent", { type: on })
-                    : text(event.title),
+                  : event !== undefined
+                    ? text(event.title)
+                    : events === undefined
+                      ? on
+                      : t("unknownEvent", { type: on }),
             },
             { key: t("file"), value: <span className="font-mono text-mono">{file}</span> },
             ...(model === null ? [] : [{ key: t("model"), value: model }]),
