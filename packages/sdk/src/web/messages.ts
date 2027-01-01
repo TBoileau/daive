@@ -42,7 +42,7 @@ export const SdkMessages = defineMessages("sdk", {
     disconnect: "Disconnect",
     disconnectTitle: (p: { service: string }) => `Disconnect ${p.service}?`,
     disconnectBody:
-      "Daive forgets the token it keeps on this computer. Nothing changes on the service.",
-    keptWhere: "The token stays on this computer, out of the project.",
+      "Daive forgets the token it keeps in the keychain of this computer. Nothing changes on the service.",
+    keptWhere: "It is kept in the keychain of this computer.",
   },
 })

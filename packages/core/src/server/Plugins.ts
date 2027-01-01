@@ -17,6 +17,7 @@ import { AutomationHub } from "./automations/AutomationHub.ts"
 import { ChangeHub } from "./ChangeHub.ts"
 import { makeFileDocuments, STATE_FOLDER } from "./FileDocuments.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
+import { makeVaultDocuments } from "./vault/VaultDocuments.ts"
 import { WaitingList } from "./WaitingList.ts"
 
 /** A plugin of the config, and what became of it. */
@@ -35,17 +36,14 @@ export interface PluginPlace {
   readonly projectFolder: string
   /** Where its documents are. */
   readonly stateFolder: string
-  /** Where what services gave to act for the person is: never in the project. */
-  readonly secretFolder: string
+  /** What its credentials are filed under in the vault. */
+  readonly owner: string
   readonly options: unknown
   readonly fixed: PluginEntry["fixed"]
 }
 
 /** What `plugin` runs with: each one has its own. */
-const servicesOf = (
-  plugin: AnyPlugin,
-  { projectFolder, stateFolder, secretFolder, fixed }: PluginPlace,
-) =>
+const servicesOf = (plugin: AnyPlugin, { projectFolder, stateFolder, owner, fixed }: PluginPlace) =>
   Layer.effect(
     Settings,
     SettingsStore.use((store) => store.open(plugin, fixed)),
@@ -63,7 +61,7 @@ const servicesOf = (
         ),
         Layer.unwrap(Effect.map(AutomationHub, (hub) => hub.of(plugin))),
         Layer.effect(Documents, makeFileDocuments(stateFolder, plugin.id)),
-        Layer.effect(Credentials, makeFileDocuments(secretFolder, plugin.id, "private")),
+        Layer.effect(Credentials, makeVaultDocuments(`${owner}/${plugin.id}`)),
       ),
     ),
   )
@@ -84,14 +82,17 @@ export interface Folders {
   readonly homeFolder: string
 }
 
-/**
- * Where what is mine in a project is, out of the project: `what` is "credentials" for instance.
- * Two projects may share a name, never a path.
- */
-export const ownFolderOf = ({ projectFolder, homeFolder }: Folders, what: string) => {
-  const mark = createHash("sha256").update(projectFolder).digest("hex").slice(0, 12)
-  return join(homeFolder, what, `${basename(projectFolder)}-${mark}`)
-}
+/** What tells a project from the others: two may share a name, never a path. */
+const nameOf = (projectFolder: string, paths: string) =>
+  `${basename(projectFolder)}-${createHash("sha256").update(paths).digest("hex").slice(0, 12)}`
+
+/** What the credentials of a project are filed under. Another home is another person to Daive. */
+export const ownerOf = ({ projectFolder, homeFolder }: Folders) =>
+  nameOf(projectFolder, `${projectFolder}\n${homeFolder}`)
+
+/** Where what is mine in a project is, out of the project. */
+export const ownFolderOf = ({ projectFolder, homeFolder }: Folders) =>
+  join(homeFolder, "projects", nameOf(projectFolder, projectFolder))
 
 const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, folders: Folders) {
   const load = entry.server
@@ -100,7 +101,7 @@ const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, folder
   return yield* startServerPlugin(entry.plugin, server?.default ?? null, {
     projectFolder: folders.projectFolder,
     stateFolder: join(folders.projectFolder, STATE_FOLDER),
-    secretFolder: ownFolderOf(folders, "credentials"),
+    owner: ownerOf(folders),
     options: entry.options,
     fixed: entry.fixed,
   })
@@ -125,7 +126,7 @@ export const hostPlugins = Effect.fn("hostPlugins")(function* (
   const hub = yield* ChangeHub
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof startEntry>>>()
   const whole = yield* Effect.scope
-  const documents = yield* makeFileDocuments(ownFolderOf(folders, "projects"), "core")
+  const documents = yield* makeFileDocuments(ownFolderOf(folders), "core")
   const off = yield* documents.open("plugins-off", Schema.Array(Schema.String), [])
   const turning = yield* Semaphore.make(1)
   const scopes = new Map<string, Scope.Closeable>()

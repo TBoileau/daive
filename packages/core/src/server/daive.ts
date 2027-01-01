@@ -1,8 +1,8 @@
-import { basename, join } from "node:path"
+import { basename } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { DaiveConfig } from "@daive/sdk/config"
 import { RPC_PATH } from "@daive/sdk/plugin"
-import { Contracts, type PluginApp } from "@daive/sdk/server"
+import { Contracts, type PluginApp, type Vault } from "@daive/sdk/server"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization } from "effect/rpc"
@@ -18,7 +18,7 @@ import { ClaudeSettings } from "./claude/ClaudeSettings.ts"
 import { corePlugin } from "./corePlugin.ts"
 import { isLocal } from "./LocalOnly.ts"
 import { CONFIG_FILE, loadConfig } from "./loadConfig.ts"
-import { type Folders, hostPlugins, ownFolderOf, startServerPlugin } from "./Plugins.ts"
+import { type Folders, hostPlugins, ownerOf, ownFolderOf, startServerPlugin } from "./Plugins.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
 import { WaitingList } from "./WaitingList.ts"
 import { serveWeb } from "./web.ts"
@@ -44,6 +44,8 @@ const guarded =
 export interface DaiveOptions extends Folders {
   /** Where Claude Code keeps my settings: Settings writes there. */
   readonly claudeFolder: string
+  /** Where the secrets are. Asked for, so that no test writes in the keychain of someone. */
+  readonly vault: Layer.Layer<Vault>
   readonly port?: number
   /** Another Claude Code than the one of this computer: a simulated one, for a demo or a test. */
   readonly claude?: Layer.Layer<ClaudeCode>
@@ -70,8 +72,8 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     {
       projectFolder,
       // Out of the project, which others write: what may run alone here is mine to say.
-      stateFolder: ownFolderOf(options, "projects"),
-      secretFolder: ownFolderOf(options, "credentials"),
+      stateFolder: ownFolderOf(options),
+      owner: ownerOf(options),
       options: {},
       fixed: {},
     },
@@ -93,7 +95,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
   const coreApp = yield* startServerPlugin(core, corePlugin(parts), {
     projectFolder,
     stateFolder: options.homeFolder,
-    secretFolder: join(options.homeFolder, "credentials"),
+    owner: "me",
     options: {},
     fixed: {},
   })
@@ -136,7 +138,12 @@ const Shared = Layer.mergeAll(
  */
 export const startDaive = Effect.fn("startDaive")(function* (options: DaiveOptions) {
   const shared = yield* Layer.build(
-    Layer.mergeAll(Shared, options.claude ?? AgentSdk, ClaudeSettings.layer(options.claudeFolder)),
+    Layer.mergeAll(
+      Shared,
+      options.vault,
+      options.claude ?? AgentSdk,
+      ClaudeSettings.layer(options.claudeFolder),
+    ),
   )
   return yield* Effect.provide(serve(options), shared)
 })

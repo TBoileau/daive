@@ -15,6 +15,7 @@ UI work: read `packages/ui/AGENTS.md` first.
 - domain plugin: `makeMirror` reads sources, `Actions` and `Events` open it to agents and scripts
 - connector, in `connectors`: copy `connectors/linear`. `defineConnector`, `makeConnection`, `makeSend`, `defineWebConnector`. Tests and demos run on its `./fake`, never on real service
 - what person may choose: a setting of plugin (`settings`), kind `secret` for what page must never read
+- token or secret: `Credentials`, which is keychain of computer. Never `Documents`. Tests and demos: `makeFileVault`
 - rule or address both sides need: once, in `src/shared`
 - Effect: service = `Context.Service` + layer, function = `Effect.fn("name")`, outside data = Schema, error shown to person = `Failure`
 - React: server data = `useLoadable`, change = `useRun`. No fetch in `useEffect`

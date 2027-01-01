@@ -6,7 +6,7 @@ export const LinearMessages = defineMessages("linear", {
     description: "Brings the issues of my Linear teams to Issues.",
     clientId: "Client ID",
     clientSecret: "Client secret",
-    clientSecretHint: "Only if the app is not public. It stays on this computer.",
+    clientSecretHint: "Only if the app is not public. It is kept in the keychain of this computer.",
     followed: "What it brings",
     teams: "Teams",
     teamsHint: "Their keys, ENG for instance. All of mine when there is none.",

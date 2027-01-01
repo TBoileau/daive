@@ -10,7 +10,7 @@
   },
   "exports": {
     "./server": "./src/server/daive.ts",
-    "./testing": "./src/testing/FakeClaude.ts"
+    "./testing": "./src/testing/index.ts"
   },
   "scripts": {
     "lint": "biome check .",
@@ -25,6 +25,7 @@
     "@effect/atom-react": "catalog:",
     "@effect/platform-node": "catalog:",
     "@modelcontextprotocol/sdk": "catalog:",
+    "@napi-rs/keyring": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "effect": "catalog:",
