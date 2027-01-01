@@ -18,7 +18,14 @@ import {
 import { Markdown } from "@daive/ui/content"
 import { useT, useText } from "@daive/ui/i18n/react"
 import { Square } from "lucide-react"
-import { type ActionEntry, type Run, type RunEntry, waitingIn } from "../../shared/automations.ts"
+import { useState } from "react"
+import {
+  type ActionEntry,
+  type Answer,
+  type Run,
+  type RunEntry,
+  waitingIn,
+} from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
 import { automationHref, client, runAtom } from "./client.ts"
 import { Link, RunBadge } from "./look.tsx"
@@ -84,7 +91,7 @@ export const RunPage = ({ params }: PageProps) => {
 }
 
 const Entry = ({ run, entry }: { readonly run: Run; readonly entry: RunEntry }) => {
-  if (entry.kind === "action") return <Act entry={entry} />
+  if (entry.kind === "action") return <Act run={run} entry={entry} />
   return run.kind === "agent" ? (
     <Markdown source={entry.text} variant="docs" />
   ) : (
@@ -102,12 +109,28 @@ const STATUS = {
 } as const
 
 /** Something it did or wants to do: whole in sight while it waits for my answer. */
-const Act = ({ entry }: { readonly entry: ActionEntry }) => {
+const Act = ({ run, entry }: { readonly run: Run; readonly entry: ActionEntry }) => {
   const t = useT(AutomationsMessages)
   const text = useText()
   const answer = useRun(client.mutation("AnswerRun"))
   const waits = entry.outcome === "waiting"
-  const say = (allow: boolean) => void answer.run({ payload: { entry: entry.id, allow } })
+  const [said, setSaid] = useState<Answer>("yes")
+  const button = (one: Answer, label: string, variant?: "primary") => (
+    <Button
+      variant={variant}
+      pending={answer.pending && said === one}
+      disabled={answer.pending && said !== one}
+      onClick={() => {
+        setSaid(one)
+        void answer.run({ payload: { entry: entry.id, answer: one } })
+      }}
+    >
+      {label}
+    </Button>
+  )
+  const always = entry.always
+  // A script has no one to judge what it does.
+  const auto = run.kind === "agent" && run.auto !== true
   return (
     <ToolCall
       // Folded again once I answered.
@@ -119,12 +142,16 @@ const Act = ({ entry }: { readonly entry: ActionEntry }) => {
       actions={
         waits ? (
           <>
-            <Button variant="primary" pending={answer.pending} onClick={() => say(true)}>
-              {t("allow")}
-            </Button>
-            <Button disabled={answer.pending} onClick={() => say(false)}>
-              {t("refuse")}
-            </Button>
+            {button("yes", t("allow"), "primary")}
+            {always === undefined ? null : button("always", t("alwaysAllow"))}
+            {auto ? button("auto", t("autoMode")) : null}
+            {button("no", t("refuse"))}
+            <p className="basis-full text-small text-secondary">
+              {always === undefined ? null : (
+                <span className="block">{t("alwaysHint", { what: always.join(", ") })}</span>
+              )}
+              {auto ? <span className="block">{t("autoHint")}</span> : null}
+            </p>
           </>
         ) : undefined
       }
@@ -152,6 +179,7 @@ const Details = ({ run }: { readonly run: Run }) => {
             value:
               run.event === null ? t("me") : <Link href={run.event.href}>{run.event.title}</Link>,
           },
+          ...(run.auto === true ? [{ key: t("autoMode"), value: t("autoOn") }] : []),
           { key: t("started"), value: <RelativeTime at={run.startedAt} /> },
           {
             key: t("took"),

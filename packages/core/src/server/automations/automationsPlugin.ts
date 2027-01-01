@@ -43,6 +43,7 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
           Schema.Record(Schema.String, Permission),
           {},
         )
+        const rules = yield* documents.open("tool-rules", Schema.Array(Schema.String), [])
         /** The digest of each automation I let start by itself, when I did. */
         const turnedOn = yield* documents.open(
           "turned-on",
@@ -55,7 +56,23 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
             permissions.get,
             (chosen) => chosen[id] ?? (action.effect === "read" ? "allow" : "ask"),
           )
-        const runs = yield* makeRuns({ hub, claude, permissionOf })
+        const permit = (action: string, permission: Permission) =>
+          permissions
+            .update((all) => ({ ...all, [action]: permission }))
+            .pipe(Effect.andThen(changes.publish))
+        const runs = yield* makeRuns({
+          hub,
+          claude,
+          permissionOf,
+          alwaysAct: (action) => Effect.orDie(permit(action, "allow")),
+          rules: {
+            get: rules.get,
+            add: (added) =>
+              rules
+                .update((all) => [...new Set([...all, ...added])])
+                .pipe(Effect.andThen(changes.publish), Effect.orDie),
+          },
+        })
 
         const find = Effect.fnUntraced(function* (id: string) {
           const found = (yield* read).automations.find((one) => one.id === id)
@@ -145,7 +162,7 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
           ListRuns: () => runs.all,
           ReadRun: ({ id }) => runs.find(id),
           StopRun: ({ id }) => runs.stop(id),
-          AnswerRun: ({ entry, allow }) => runs.answer(entry, allow),
+          AnswerRun: ({ entry, answer }) => runs.answer(entry, answer),
           ListActions: () =>
             Effect.flatMap(hub.actions, (all) =>
               Effect.forEach(all, (offered) =>
@@ -160,9 +177,13 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
             ),
           SetPermission: Effect.fnUntraced(function* ({ action, permission }) {
             yield* hub.action(action)
-            yield* permissions.update((all) => ({ ...all, [action]: permission }))
-            yield* changes.publish
+            yield* permit(action, permission)
           }),
+          ListToolRules: () => rules.get,
+          ForgetToolRule: ({ rule }) =>
+            rules
+              .update((all) => all.filter((one) => one !== rule))
+              .pipe(Effect.andThen(changes.publish)),
           ListEvents: () => Effect.all({ events: events.get, types: hub.types }),
         }
       }),

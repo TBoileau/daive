@@ -24,7 +24,7 @@ export const makeFakeClaude = (run: ClaudeCode["Service"]["run"] = readAndCommen
   Layer.succeed(
     ClaudeCode,
     ClaudeCode.of({
-      run,
+      run: (job) => Effect.andThen(job.started(Effect.void), run(job)),
       quotas: Effect.map(Clock.currentTimeMillis, (now) => [
         { kind: "session", model: null, used: 38, resetsAt: now + 2 * HOUR },
         { kind: "week", model: null, used: 62, resetsAt: now + 75 * HOUR },

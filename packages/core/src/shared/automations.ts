@@ -81,6 +81,8 @@ export const RunEntry = Schema.Union([
     outcome: Outcome,
     /** Why it was refused or failed. */
     problem: Schema.NullOr(Text),
+    /** What “always” would allow from then on: `issues.comment`, `Bash(git status:*)`. */
+    always: Schema.optionalKey(Schema.Array(Schema.String)),
   }),
 ])
 export type RunEntry = typeof RunEntry.Type
@@ -112,6 +114,8 @@ export const Run = Schema.Struct({
   endedAt: Schema.NullOr(Schema.Number),
   status: Schema.Literals(["running", "done", "failed", "stopped"]),
   problem: Schema.NullOr(Text),
+  /** Claude Code judges what it does, and asks me only when it cannot decide. */
+  auto: Schema.optionalKey(Schema.Boolean),
   entries: Schema.Array(RunEntry),
 })
 export type Run = typeof Run.Type
@@ -130,6 +134,10 @@ export const RunSummary = Schema.Struct({
   waits: Schema.Boolean,
 })
 export type RunSummary = typeof RunSummary.Type
+
+/** `always`: this time and the next ones. `auto`: this time, and Claude Code judges the rest. */
+export const Answer = Schema.Literals(["yes", "always", "auto", "no"])
+export type Answer = typeof Answer.Type
 
 export const runHref = (id: string) => `/automations/runs/${id}`
 
@@ -165,7 +173,7 @@ export const automations = definePlugin("automations", {
     Rpc.make("ReadRun", { payload: byId, success: Run, error: Failure }),
     Rpc.make("StopRun", { payload: byId }),
     Rpc.make("AnswerRun", {
-      payload: { entry: Schema.String, allow: Schema.Boolean },
+      payload: { entry: Schema.String, answer: Answer },
       error: Failure,
     }),
     Rpc.make("ListActions", { success: Schema.Array(OfferedAction) }),
@@ -173,6 +181,9 @@ export const automations = definePlugin("automations", {
       payload: { action: Schema.String, permission: Permission },
       error: Failure,
     }),
+    /** The uses of the tools of Claude Code I always allow: `Bash(git status:*)`. */
+    Rpc.make("ListToolRules", { success: Schema.Array(Schema.String) }),
+    Rpc.make("ForgetToolRule", { payload: { rule: Schema.String }, error: Failure }),
     Rpc.make("ListEvents", {
       success: Schema.Struct({
         events: Schema.Array(ShownHappening),
