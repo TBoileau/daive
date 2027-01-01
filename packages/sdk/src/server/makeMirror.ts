@@ -1,6 +1,6 @@
 import { Clock, type Duration, Effect, FiberMap, Schema, Semaphore, Stream } from "effect"
 import type { Text } from "../i18n/index.ts"
-import { Failure } from "../plugin/index.ts"
+import { Failure, type SourceStatus } from "../plugin/index.ts"
 import { type Contract, Contracts } from "./Contracts.ts"
 import { Changes, Documents } from "./services.ts"
 
@@ -41,6 +41,13 @@ interface Reader<Source> {
   puts: number
   problem: Text | null
 }
+
+/** How fresh a feed is, as its page shows it. */
+export const statusOf = <Item, Source extends Mirrored<Item>>({
+  source: { id, name },
+  readAt,
+  problem,
+}: Feed<Item, Source>): SourceStatus => ({ id, name, readAt, problem })
 
 /**
  * A copy of what the sources of a contract hold, read from time to time and kept in a file: pages

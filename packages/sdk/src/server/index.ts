@@ -7,7 +7,7 @@ export {
   type ServerPlugin,
 } from "./defineServerPlugin.ts"
 export { type Connection, Grant, makeConnection, type Renewed } from "./makeConnection.ts"
-export { type Feed, type Mirror, type Mirrored, makeMirror } from "./makeMirror.ts"
+export { type Feed, type Mirror, type Mirrored, makeMirror, statusOf } from "./makeMirror.ts"
 export {
   Changes,
   Credentials,

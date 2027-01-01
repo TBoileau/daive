@@ -1,18 +1,9 @@
 import { Text } from "@daive/sdk/i18n"
-import { definePlugin, Failure } from "@daive/sdk/plugin"
+import { definePlugin, Failure, SourceStatus } from "@daive/sdk/plugin"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Issue, IssueComment, IssueDraft, IssuePatch, IssueTarget, StateType } from "./issue.ts"
 import { IssuesMessages } from "./messages.ts"
-
-/** How fresh what a source gave is. */
-export const SourceStatus = Schema.Struct({
-  id: Schema.String,
-  name: Text,
-  readAt: Schema.NullOr(Schema.Number),
-  problem: Schema.NullOr(Text),
-})
-export type SourceStatus = typeof SourceStatus.Type
 
 const byId = { id: Schema.String }
 

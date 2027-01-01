@@ -17,4 +17,5 @@ export {
   type ValueOf,
   type ValuesOf,
 } from "./settings.ts"
+export { SourceStatus } from "./source.ts"
 export { WaitingItem } from "./waiting.ts"

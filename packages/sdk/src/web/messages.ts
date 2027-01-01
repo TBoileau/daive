@@ -3,6 +3,14 @@ import { defineMessages } from "../i18n/index.ts"
 /** The words of what the SDK draws for every connector. */
 export const SdkMessages = defineMessages("sdk", {
   en: {
+    readAt: (p: { when: string }) => `Read ${p.when}`,
+    sourceFails: (p: { source: string; reason: string }) =>
+      `${p.source} could not be read: ${p.reason}`,
+    sourceKept: (p: { when: string }) => `What is shown was read ${p.when}.`,
+    comments: "Comments",
+    noComment: "No comment yet.",
+    commentPlaceholder: "Write a comment",
+    comment: "Comment",
     connection: "Connection",
     connectionUnreadable: "The connection could not be read",
     connectedAs: (p: { name: string }) => `Connected as ${p.name}`,
