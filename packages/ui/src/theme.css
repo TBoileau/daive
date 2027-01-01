@@ -959,6 +959,16 @@
 }
 
 @layer base {
+  body {
+    background-color: var(--color-canvas);
+    color: var(--daive-text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   /* One stroke for every lucide icon: lucide's own, as v0. */
   .lucide {
     stroke-width: 2;
