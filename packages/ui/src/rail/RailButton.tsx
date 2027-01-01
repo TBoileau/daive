@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode, Ref } from "react"
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from "react"
 import { cx, focusRing } from "../internal/cx.ts"
 import { present } from "../internal/present.ts"
 import { Tooltip } from "../overlay/Tooltip.tsx"
@@ -33,6 +33,10 @@ export interface RailButtonProps
   /** Something goes on behind it. */
   readonly working?: boolean | undefined
   readonly shortcut?: string | undefined
+  /** It leads somewhere: a link, drawn the same. */
+  readonly href?: string | undefined
+  /** It leads to the page I am on. */
+  readonly current?: boolean | undefined
   readonly ref?: Ref<HTMLButtonElement> | undefined
 }
 
@@ -46,24 +50,27 @@ export const RailButton = ({
   mark,
   working = false,
   shortcut,
+  href,
+  current = false,
   className,
   type = "button",
   ...props
-}: RailButtonProps) => (
-  <Tooltip side="left" content={label} shortcut={shortcut} said={shortcut === undefined}>
-    <button
-      {...props}
-      type={type}
-      aria-label={count === undefined ? label : `${label}, ${count.label}`}
-      aria-busy={working || undefined}
-      className={cx(
-        "relative flex size-10 shrink-0 items-center justify-center transition-colors duration-fast",
-        look === "brand" ? "rounded-full" : "rounded-xl",
-        LOOKS[look],
-        focusRing,
-        className,
-      )}
-    >
+}: RailButtonProps) => {
+  const named = {
+    "aria-label": count === undefined ? label : `${label}, ${count.label}`,
+    "aria-busy": working || undefined,
+    ...(current ? { "aria-current": href === undefined ? true : ("page" as const) } : {}),
+    className: cx(
+      "relative flex size-10 shrink-0 items-center justify-center transition-colors duration-fast",
+      look === "brand" ? "rounded-full" : "rounded-xl",
+      LOOKS[look],
+      current && "ring-2 ring-accent ring-inset",
+      focusRing,
+      className,
+    ),
+  }
+  const content = (
+    <>
       {working && look !== "brand" ? (
         <span aria-hidden className="absolute inset-0 overflow-hidden rounded-xl">
           <WorkingEdge />
@@ -80,6 +87,23 @@ export const RailButton = ({
           {mark}
         </span>
       ) : null}
-    </button>
-  </Tooltip>
-)
+    </>
+  )
+  return (
+    <Tooltip side="left" content={label} shortcut={shortcut} said={shortcut === undefined}>
+      {href === undefined ? (
+        <button {...props} {...named} type={type}>
+          {content}
+        </button>
+      ) : (
+        <a
+          {...(props as AnchorHTMLAttributes<HTMLAnchorElement> & { ref?: Ref<HTMLAnchorElement> })}
+          {...named}
+          href={href}
+        >
+          {content}
+        </a>
+      )}
+    </Tooltip>
+  )
+}

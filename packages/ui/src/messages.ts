@@ -364,8 +364,6 @@ export const ComponentsMessages = defineMessages("components", {
     gridResize: (p: { name: string }) => `Resize ${p.name}`,
     gridRemove: (p: { name: string }) => `Remove ${p.name}`,
     gridRemoved: (p: { name: string }) => `${p.name} is removed.`,
-    gridUp: (p: { name: string }) => `Move ${p.name} up`,
-    gridDown: (p: { name: string }) => `Move ${p.name} down`,
     gridMoved: (p: { name: string; column: number; row: number }) =>
       `${p.name} is at column ${p.column}, row ${p.row}.`,
     gridResized: (p: { name: string; columns: number; rows: number }) =>
@@ -523,5 +521,45 @@ export const ComponentsMessages = defineMessages("components", {
     ruleHelp: "The next time, this workspace is found by itself.",
     launch: "Launch",
     saveAndLaunch: "Save and launch",
+    // What goes on, and what waits for me
+    menuShown: "In the menu",
+    menuOthers: "Not in the menu",
+    menuFixed: "Always in the menu",
+    menuStays: "Always there",
+    menuEmpty: "Nothing is in the menu yet.",
+    menuAll: "All of it is in the menu.",
+    menuAdd: (p: { name: string }) => `Add ${p.name} to the menu`,
+    menuRemove: (p: { name: string }) => `Take ${p.name} out of the menu`,
+    requestWaits: "waits for me",
+    requestOutside: "Seen outside of the app",
+    requestAfter: (p: { count: number }, f: Formatters) =>
+      p.count === 0
+        ? "The last one"
+        : f.plural(p.count, { one: `${p.count} more after it`, other: `${p.count} more after it` }),
+    requestLater: "Later",
+    stopNamed: (p: { name: string }) => `Stop ${p.name}`,
+    moveUpNamed: (p: { name: string }) => `Move ${p.name} up`,
+    moveDownNamed: (p: { name: string }) => `Move ${p.name} down`,
+    trackingLook: "How it is shown",
+    trackingList: "List",
+    trackingBoard: "Board",
+    trackingSteps: "Steps",
+    trackingOther: "Other",
+    decisionsSeen: "I have read them",
+    correct: "Correct",
+    correctNamed: (p: { name: string }) => `Correct: ${p.name}`,
+    correctMissing: "Say what to do instead.",
+    corrected: "Corrected:",
+    standbyOn: "In standby",
+    standbyStart: "Put in standby",
+    standbyEnd: "Resume",
+    standbyQueued: (p: { count: number }, f: Formatters) =>
+      p.count === 0
+        ? "Nothing happened meanwhile."
+        : f.plural(p.count, {
+            one: `${p.count} thing happened meanwhile, and waits.`,
+            other: `${p.count} things happened meanwhile, and wait.`,
+          }),
+    templatePin: "Keep it here",
   },
 })

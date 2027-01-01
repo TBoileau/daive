@@ -201,6 +201,7 @@ export {
   spotAfter as flowSpotAfter,
   type XY,
 } from "./flow/index.ts"
+export * from "./follow/index.ts"
 export {
   CodeEditor,
   type CodeEditorProps,

@@ -1,4 +1,4 @@
-import { Blocks, Maximize2 } from "lucide-react"
+import { Blocks, Maximize2, Pin } from "lucide-react"
 import type { ReactNode } from "react"
 import { cx } from "../internal/cx.ts"
 import { useT } from "../internal/i18n.tsx"
@@ -30,6 +30,10 @@ export interface TemplateFrameProps<A> {
   readonly actions?: ReactNode
   /** The page that shows the same, whole. */
   readonly href?: string | undefined
+  /** It stays where it is while others come and go: the button that says so, or not. */
+  readonly pin?:
+    | { readonly pinned: boolean; readonly onChange: (pinned: boolean) => void }
+    | undefined
   /** Under its content: its buttons, when they are the point of it. */
   readonly footer?: ReactNode
   /** `none` for a list that runs edge to edge. */
@@ -56,6 +60,7 @@ export const TemplateFrame = <A,>({
   onRetry,
   actions,
   href,
+  pin,
   footer,
   padding = "md",
   resetKeys,
@@ -71,11 +76,20 @@ export const TemplateFrame = <A,>({
       footer={footer}
       padding={padding}
       busy={state._tag === "Loading"}
-      className={className}
+      className={cx(pin?.pinned === true && "border-accent/50! ring-1 ring-accent/20", className)}
       actions={
-        present(actions) || href !== undefined ? (
+        present(actions) || href !== undefined || pin !== undefined ? (
           <>
             {actions}
+            {pin === undefined ? null : (
+              <IconButton
+                icon={Pin}
+                size="sm"
+                label={t("templatePin")}
+                pressed={pin.pinned}
+                onClick={() => pin.onChange(!pin.pinned)}
+              />
+            )}
             {href === undefined ? null : (
               <IconButton icon={Maximize2} size="sm" label={t("templateOpen")} href={href} />
             )}

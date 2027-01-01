@@ -7,3 +7,4 @@ export {
   type LimitWindow,
 } from "./Limits.tsx"
 export { RailButton, type RailButtonProps } from "./RailButton.tsx"
+export { SpaceButton, type SpaceButtonProps, type SpaceState } from "./SpaceButton.tsx"
