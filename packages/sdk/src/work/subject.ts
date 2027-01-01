@@ -1,0 +1,80 @@
+import { Schema } from "effect"
+import { Text } from "../i18n/index.ts"
+import { inputKey, type TemplateInput } from "../plugin/template.ts"
+import { type Condition, Conditions } from "./condition.ts"
+
+/** A kind of thing a space can be about, whoever brings it. */
+export const SubjectKindInfo = Schema.Struct({
+  /** `issues.milestone`: its plugin first. */
+  id: Schema.String,
+  /** "Milestone" */
+  name: Text,
+  /** The name of a lucide icon. */
+  icon: Schema.String,
+})
+export type SubjectKindInfo = typeof SubjectKindInfo.Type
+
+/** One of them, as what keeps it names it. */
+export const SubjectRef = Schema.Struct({ kind: Schema.String, id: Schema.String })
+export type SubjectRef = typeof SubjectRef.Type
+
+/** A milestone, a project, a repository. */
+export const Subject = Schema.Struct({
+  ...SubjectRef.fields,
+  name: Schema.String,
+  /** What tells it apart from those of the same name: its project. */
+  detail: Schema.NullOr(Schema.String),
+  /** Nothing is left to do in it. */
+  over: Schema.Boolean,
+})
+export type Subject = typeof Subject.Type
+
+/** Items of a store: those of which every condition is true. */
+export const StoreFilter = Schema.Struct({ store: Schema.String, conditions: Conditions })
+export type StoreFilter = typeof StoreFilter.Type
+
+/**
+ * The id of a subject that is told by fields of a store: it says them, so what it holds is still
+ * known once no item is read of it any more.
+ */
+export const subjectIdOf = (values: Readonly<Record<string, string>>): string =>
+  new URLSearchParams(Object.entries(values).toSorted(([a], [b]) => (a < b ? -1 : 1))).toString()
+
+/** What such an id says: each field is what it was. */
+export const conditionsOf = (id: string): ReadonlyArray<Condition> =>
+  [...new URLSearchParams(id)].map(([field, value]) => ({
+    field,
+    operator: "is",
+    values: [value],
+  }))
+
+/**
+ * What a place gives a template for `input`: what it is about when that says one thing, else what I
+ * answered once. `null` when neither does.
+ */
+export const fillOf = (
+  input: TemplateInput,
+  {
+    about,
+    answers,
+  }: {
+    /** What its subjects hold. */
+    readonly about: ReadonlyArray<StoreFilter>
+    /** By `inputKey`. */
+    readonly answers: Readonly<Record<string, Schema.Json>>
+  },
+): Schema.Json | null => {
+  if (input.kind === "value") {
+    const said = new Set(
+      about
+        .filter(({ store }) => store === input.store)
+        .flatMap(({ conditions }) => conditions)
+        .filter(({ field, operator }) => field === input.field && operator === "is")
+        .flatMap(({ values }) => values),
+    )
+    const [only] = said
+    if (only !== undefined && said.size === 1) return only
+  }
+  const key = inputKey(input)
+  return key === null ? null : (answers[key] ?? null)
+}

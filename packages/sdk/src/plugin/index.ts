@@ -36,6 +36,7 @@ export {
   canReplace,
   type InputsOf,
   inputFor,
+  inputKey,
   inputsOrFailure,
   readInputs,
   shownAs,
@@ -52,4 +53,11 @@ export {
   withReplaced,
 } from "./template.ts"
 export { FileProblems, WasVersion } from "./version.ts"
-export { WaitingItem } from "./waiting.ts"
+export {
+  AnsweredBy,
+  missingIn,
+  WaitingAnswer,
+  WaitingAsk,
+  WaitingItem,
+  WaitingOption,
+} from "./waiting.ts"

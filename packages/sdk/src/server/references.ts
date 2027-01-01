@@ -1,4 +1,5 @@
 import { Effect } from "effect"
+import { literal } from "../i18n/index.ts"
 import { Failure } from "../plugin/index.ts"
 import { jsonSchemaOf, type NamedSchemas } from "../schema/index.ts"
 import type {
@@ -8,6 +9,7 @@ import type {
   Runnable,
   RunnableKindInfo,
 } from "../work/index.ts"
+import { keptAWhile } from "./asking.ts"
 import { Contracts, defineContract } from "./Contracts.ts"
 
 /** A kind of reference: what there is to point at, and what Claude reads of one. */
@@ -34,6 +36,41 @@ export const referenceContract = defineContract<ReferenceKind & { readonly id: s
  */
 export const serveReferences = (kind: ReferenceKind) =>
   Contracts.use((contracts) => contracts.provide(referenceContract, { ...kind, id: kind.prefix }))
+
+/** Someone with an account in a service. */
+export interface Person {
+  /** What the items of its stores call them. */
+  readonly id: string
+  /** "Ada Lovelace", when it is not the same. */
+  readonly name: string
+  /** Where what they do is: a store filtered on them. */
+  readonly href: string
+}
+
+/** Lets people, Claude and templates name someone of a service: `@github-user/ada`. */
+export const servePeople = Effect.fnUntraced(function* ({
+  all,
+  ...kind
+}: ReferenceKindInfo & { readonly all: Effect.Effect<ReadonlyArray<Person>, Failure> }) {
+  // Who is there hardly ever changes, and it is asked for at each letter that is typed.
+  const people = yield* keptAWhile(
+    Effect.map(all, (found) =>
+      found.map(({ id, name, href }) => ({
+        ...{ id, title: name, href, detail: name === id ? null : literal(id) },
+        ...{ state: null, icon: null, tint: null },
+      })),
+    ),
+  )
+  yield* serveReferences({
+    ...kind,
+    all: people,
+    read: (id) =>
+      people.pipe(
+        Effect.flatMap((found) => foundIn(found, id)),
+        Effect.map(({ title }) => `${id}${title === id ? "" : `, ${title}`}`),
+      ),
+  })
+})
 
 /** What Claude reads of something that runs: what it is for, and what it takes. */
 export const tellRunnable = (kind: RunnableKindInfo, one: Runnable, schemas: NamedSchemas) =>

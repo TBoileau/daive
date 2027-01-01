@@ -51,6 +51,8 @@ export const corePlugin = (parts: CoreParts) => {
           SaveSettings: ({ plugin, values }) => settings.save(plugin, values),
           SaveSecret: ({ plugin, name, value }) => settings.saveSecret(plugin, name, value),
           ListWaiting: () => waiting.all,
+          AnswerWaiting: ({ plugin, id, answer }) =>
+            waiting.answer(plugin, id, answer, { type: "me" }),
           ReadQuotas: () => parts.quotas,
           WatchChanges: () => hub.changes,
         }
