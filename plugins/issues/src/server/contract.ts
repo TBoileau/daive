@@ -11,6 +11,8 @@ import type {
   IssueTarget,
 } from "../shared/issue.ts"
 
+export { assignedHref } from "../shared/store.ts"
+
 /** Where issues are kept. Ids are those it gave: whole, with its own id in front. */
 export interface IssueSource extends Mirrored<Issue> {
   /** Where an issue may be created, and the states each place has. */

@@ -1,4 +1,4 @@
-import { type Condition, defineStore, ME } from "@daive/sdk/work"
+import { type Condition, defineStore, ME, viewHref } from "@daive/sdk/work"
 import { type Issue, isOpen, issueHref, NOTES_TARGET, STATE_TYPES, titleOf } from "./issue.ts"
 import { IssuesMessages } from "./messages.ts"
 
@@ -8,7 +8,7 @@ const words = IssuesMessages.text
  * Where it lives, as people say it: `ENG`, `acme/api`. My notes live nowhere: a workspace that took
  * those of one place would take them all.
  */
-const placeOf = ({ source, target }: Issue) =>
+export const placeOf = ({ source, target }: Issue) =>
   target === NOTES_TARGET ? null : target.slice(source.length + 1)
 
 const OPEN = {
@@ -88,6 +88,8 @@ export const issuesStore = defineStore<Issue>({
     key: issue.key,
     title: titleOf(issue),
     href: issueHref(issue.id),
+    ...(issue.url === null ? {} : { url: issue.url }),
+    ...(issue.pullRequests === undefined ? {} : { links: issue.pullRequests }),
   }),
   views: [
     { id: "issues.open", name: words("viewOpen"), conditions: [OPEN] },
@@ -99,3 +101,7 @@ export const issuesStore = defineStore<Issue>({
     { id: "issues.all", name: words("viewAll"), conditions: [] },
   ],
 })
+
+/** The issues of someone, as the store calls them. */
+export const assignedHref = (name: string) =>
+  viewHref(issuesStore, "issues.open", [{ field: "assignee", operator: "is", values: [name] }])
