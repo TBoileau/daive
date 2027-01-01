@@ -1,9 +1,14 @@
 import { IssueSources } from "@daive/plugin-issues/contract"
-import { Contracts, defineServerPlugin, makeConnection, Settings } from "@daive/sdk/server"
+import {
+  Contracts,
+  defineServerPlugin,
+  makeConnection,
+  makeSend,
+  Settings,
+} from "@daive/sdk/server"
 import { Effect, Stream } from "effect"
-import { HttpClient } from "effect/http"
 import { linear } from "../shared/plugin.ts"
-import { addressesOf, makeAsk, makeSend } from "./api.ts"
+import { addressesOf, makeAsk, problemIn } from "./api.ts"
 import { makeIssueSource } from "./issueSource.ts"
 import { makeSignIn } from "./signIn.ts"
 
@@ -14,7 +19,7 @@ export const answers = ({ clientId, url }: (typeof linear.options)["Type"]) =>
       const contracts = yield* Contracts
       const settings = (yield* Settings).of(linear)
       const addresses = addressesOf(url)
-      const send = makeSend(yield* HttpClient.HttpClient)
+      const send = yield* makeSend({ service: "Linear", problemIn })
       const signIn = makeSignIn({ send, addresses, clientId })
 
       const connection = yield* makeConnection({

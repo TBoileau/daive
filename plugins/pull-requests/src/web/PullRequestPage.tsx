@@ -265,7 +265,10 @@ const Details = ({
                 </span>
               ),
             },
-            { key: t("changes"), value: <Size {...pull} /> },
+            {
+              key: t("changes"),
+              value: <Size additions={pull.additions} deletions={pull.deletions} />,
+            },
             { key: t("created"), value: <RelativeTime at={pull.createdAt} /> },
             { key: t("updated"), value: <RelativeTime at={pull.updatedAt} /> },
           ]}
