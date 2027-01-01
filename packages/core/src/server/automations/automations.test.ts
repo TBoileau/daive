@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Effect } from "effect"
 import { afterEach, assert, beforeEach, describe, it } from "vitest"
@@ -159,6 +159,43 @@ describe("a script", () => {
       assert.strictEqual(status, "failed")
       assert.include(JSON.stringify(problem), "does not list")
       assert.deepStrictEqual(await notesOf(url), ["Hello"])
+    })
+  })
+
+  it("does not start by itself when a package of the project could change what it runs", async () => {
+    const { projectFolder } = project
+    await mkdir(join(projectFolder, "packages/helpers"), { recursive: true })
+    await mkdir(join(projectFolder, "node_modules"), { recursive: true })
+    await symlink("../packages/helpers", join(projectFolder, "node_modules/helpers"))
+    const importing = (name: string) =>
+      write("scripts/count.ts", `/** @on notes.added */\nimport "${name}"\nexport default () => {}`)
+    await withDaive(projectFolder, CONFIG, async (url) => {
+      for (const [name, alone] of [
+        ["node:fs", true],
+        ["helpers", false],
+        ["#helpers", false],
+      ] as const) {
+        await importing(name)
+        const [script] = (await listed(url)).automations
+        assert.strictEqual(script?.neverAlone === null, alone, name)
+      }
+      let refused = false
+      await turnOn(url).catch(() => {
+        refused = true
+      })
+      assert.isTrue(refused)
+    })
+  })
+
+  it("says of what it was doing when it ended that it may be done", async () => {
+    await script(
+      `export default ({ act }: any) => { act("notes.slow", {}); return new Promise((done) => setTimeout(done, 300)) }`,
+      "notes.slow",
+    )
+    await withDaive(project.projectFolder, CONFIG, async (url) => {
+      await start(url)
+      const { entries } = await lastRun(url, "over")
+      assert.deepInclude(entries[0], { action: "notes.slow", outcome: "cut" })
     })
   })
 

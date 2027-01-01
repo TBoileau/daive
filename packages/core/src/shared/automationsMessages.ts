@@ -26,6 +26,9 @@ export const AutomationsMessages = defineMessages("automations", {
     triggerChanged: "Changed, turned off",
     turnOnLabel: "Start it by itself, on this computer",
     turnOnHint: "It stops starting by itself as soon as its file changes.",
+    neverAlone: (p: { name: string }) =>
+      `It imports “${p.name}”, and Daive would not see it change: it starts only when I start it.`,
+    cut: "The run ended meanwhile: it may have been done.",
     changedHint: "Its file changed since I turned it on. Read it again, then turn it on.",
     mayDo: "What it may do",
     mayDoNothing: "Nothing but read and answer.",

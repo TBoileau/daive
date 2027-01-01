@@ -62,27 +62,33 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
           return found ?? (yield* Failure.of("This project has no such file any more."))
         })
         const triggerOf = (
-          { id, on, digest }: Automation,
+          { id, on, digest, neverAlone }: Automation,
           digests: Readonly<Record<string, string>>,
         ): Trigger => {
           if (on === null) return "none"
           const known = digests[id]
-          return known === undefined ? "off" : known === digest ? "on" : "changed"
+          return known === undefined
+            ? "off"
+            : known === digest && neverAlone === null
+              ? "on"
+              : "changed"
         }
         const turnOff = (id: string) =>
           turnedOn.update(({ [id]: _, ...others }) => others).pipe(Effect.andThen(changes.publish))
 
+        /** When each one started by itself, in the last hour. */
+        const starts = new Map<string, ReadonlyArray<number>>()
         const startOn = Effect.fnUntraced(function* (event: Happening) {
           const digests = yield* turnedOn.get
           for (const automation of (yield* read).automations) {
             if (automation.on !== event.type || triggerOf(automation, digests) !== "on") continue
-            const since = (yield* Clock.currentTimeMillis) - HOUR
-            const recent = (yield* runs.all).filter(
-              (run) =>
-                run.automation === automation.id && run.event !== null && run.startedAt > since,
-            )
-            if (recent.length < STARTS_AN_HOUR) yield* runs.start(automation, event)
-            else {
+            const now = yield* Clock.currentTimeMillis
+            const recent = (starts.get(automation.id) ?? []).filter((at) => at > now - HOUR)
+            if (recent.length < STARTS_AN_HOUR) {
+              starts.set(automation.id, [...recent, now])
+              yield* runs.start(automation, event)
+            } else {
+              starts.delete(automation.id)
               yield* turnOff(automation.id)
               yield* runs.refuse(automation, event, AutomationsMessages.text("tooMany"))
             }
@@ -126,6 +132,9 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
             const automation = yield* find(id)
             if (automation.digest !== digest) {
               return yield* Failure.of("Its file just changed: read it again first.")
+            }
+            if (automation.neverAlone !== null) {
+              return yield* new Failure({ reason: automation.neverAlone })
             }
             yield* turnedOn.update((all) => ({ ...all, [id]: digest }))
             yield* changes.publish

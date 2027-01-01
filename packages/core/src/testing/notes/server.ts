@@ -34,6 +34,14 @@ export default defineServerPlugin(notes, ({ greeting }) =>
         about: ({ note }) => Effect.succeed(literal(`Write “${note}”`)),
         run: ({ note }) => add(note),
       })
+      yield* actions.provide({
+        name: "slow",
+        title: literal("Never end"),
+        help: "Never ends.",
+        effect: "read",
+        input: Schema.Struct({}),
+        run: () => Effect.never,
+      })
       return {
         ListNotes: () => kept.get,
         AddNote: ({ note }) => Effect.orDie(add(note)),

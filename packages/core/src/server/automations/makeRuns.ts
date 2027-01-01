@@ -78,9 +78,13 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
       problem,
       endedAt,
       entries: run.entries.map((entry) =>
-        entry.kind === "action" && (entry.outcome === "waiting" || entry.outcome === "running")
-          ? { ...entry, outcome: "refused" }
-          : entry,
+        entry.kind === "text"
+          ? entry
+          : entry.outcome === "waiting"
+            ? { ...entry, outcome: "refused" }
+            : entry.outcome === "running"
+              ? { ...entry, outcome: "cut", problem: words("cut") }
+              : entry,
       ),
     }))
   })

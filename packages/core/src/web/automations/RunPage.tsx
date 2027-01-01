@@ -98,6 +98,7 @@ const STATUS = {
   done: "done",
   refused: "denied",
   failed: "failed",
+  cut: "failed",
 } as const
 
 /** Something it did or wants to do: whole in sight while it waits for my answer. */

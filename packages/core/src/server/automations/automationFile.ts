@@ -49,7 +49,7 @@ export const parseAutomation = (
   name: string,
   file: string,
   content: string,
-): Omit<Automation, "digest"> | Failure => {
+): Omit<Automation, "digest" | "neverAlone"> | Failure => {
   const head = kind === "agent" ? headOfAgent(content) : headOfScript(content)
   const known: ReadonlyArray<string> = KNOWN[kind]
   const unknown = [...head.fields.keys()].find((field) => !known.includes(field))
@@ -71,8 +71,12 @@ export const parseAutomation = (
   }
 }
 
-/** The files next to it that a script imports: `./labels.ts`. */
+/** All a script imports by name: `./labels.ts`, `effect`, `node:fs`. */
 export const importsIn = (content: string): ReadonlyArray<string> =>
-  [...content.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)].flatMap(
-    ([, path]) => (path === undefined ? [] : [path]),
+  [...content.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g)].flatMap(([, name]) =>
+    name === undefined ? [] : [name],
   )
+
+/** Whether it may import what its text does not name: `require`, or an `import()` of a variable. */
+export const importsUnseen = (content: string) =>
+  /\brequire\s*\(|\bcreateRequire\b|\bimport\s*\(\s*(?!["'][^"']+["']\s*[,)])/.test(content)

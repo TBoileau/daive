@@ -115,11 +115,12 @@ const AutomationPage = ({
 
 /** Lets it start on its event, as its file is now. */
 const StartsAlone = ({
-  automation: { id, digest, trigger },
+  automation: { id, digest, trigger, neverAlone },
 }: {
   readonly automation: ListedAutomation
 }) => {
   const t = useT(AutomationsMessages)
+  const text = useText()
   const turnOn = useRun(client.mutation("TurnOn"))
   const turnOff = useRun(client.mutation("TurnOff"))
   return (
@@ -128,6 +129,7 @@ const StartsAlone = ({
       <Card>
         <Switch
           checked={trigger === "on"}
+          disabledReason={neverAlone === null ? undefined : text(neverAlone)}
           pending={turnOn.pending || turnOff.pending}
           onChange={(on) =>
             void (on ? turnOn.run({ payload: { id, digest } }) : turnOff.run({ payload: { id } }))

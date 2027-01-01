@@ -27,6 +27,8 @@ export const Automation = Schema.Struct({
   source: Schema.String,
   /** A mark of its file, and of those it imports: another one, and it is not what I turned on. */
   digest: Schema.String,
+  /** Why it may not start by itself: it runs code whose changes Daive would not see. */
+  neverAlone: Schema.NullOr(Text),
 })
 export type Automation = typeof Automation.Type
 
@@ -54,8 +56,8 @@ export const OfferedAction = Schema.Struct({
 })
 export type OfferedAction = typeof OfferedAction.Type
 
-/** `waiting`: for my yes. */
-export const Outcome = Schema.Literals(["waiting", "running", "done", "refused", "failed"])
+/** `waiting`: for my yes. `cut`: the run ended while it was being done. */
+export const Outcome = Schema.Literals(["waiting", "running", "done", "refused", "failed", "cut"])
 export type Outcome = typeof Outcome.Type
 
 export const RunEntry = Schema.Union([
