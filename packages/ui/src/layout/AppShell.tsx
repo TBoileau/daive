@@ -23,9 +23,18 @@ export interface AppShellProps {
   readonly panel?: ReactNode
   /** Names the panel: its handle, its button and its sheet. */
   readonly panelLabel?: string | undefined
-  /** Whether the panel's sheet is open, on a window too narrow to show it beside the page. */
+  /**
+   * Whether the panel's sheet is open, on a window too narrow to show it beside the page; with
+   * `panelFolds`, whether the panel shows at all.
+   */
   readonly panelOpen?: boolean | undefined
   readonly onPanelOpenChange?: ((open: boolean) => void) | undefined
+  /** `panelOpen` folds the panel beside the page too: a button of the `aside` shows it. */
+  readonly panelFolds?: boolean | undefined
+  /** A narrow bar at the far right: `RailButton`s, `top` and `foot`. In the top bar below 768 px. */
+  readonly aside?:
+    | { readonly label: string; readonly top?: ReactNode; readonly foot?: ReactNode }
+    | undefined
   /** At the bottom, under the page. */
   readonly footer?: ReactNode
   readonly rail?: boolean | undefined
@@ -54,6 +63,8 @@ export const AppShell = ({
   panelLabel,
   panelOpen: givenPanelOpen,
   onPanelOpenChange,
+  panelFolds = false,
+  aside,
   footer,
   rail: givenRail,
   defaultRail = false,
@@ -74,11 +85,11 @@ export const AppShell = ({
   // A page followed from the sheet closes it.
   useEffect(() => setOpen(false), [location, wide])
   const hasPanel = panel !== undefined && panel !== null && panel !== false
-  const beside = hasPanel && roomy
+  const beside = hasPanel && roomy && (!panelFolds || panelOpen)
   const behind = hasPanel && !roomy
   useEffect(() => {
-    if (roomy && panelOpen) setPanelOpen(false)
-  }, [roomy, panelOpen, setPanelOpen])
+    if (roomy && panelOpen && !panelFolds) setPanelOpen(false)
+  }, [roomy, panelOpen, panelFolds, setPanelOpen])
   const panelName = panelLabel ?? t("sidePanel")
   const bar = top !== undefined || topEnd !== undefined || !wide || behind
   return (
@@ -131,7 +142,18 @@ export const AppShell = ({
                         <div className="flex min-w-0 flex-1 items-center gap-2">{top}</div>
                         <div className="flex shrink-0 items-center gap-1">
                           {topEnd}
-                          {behind ? (
+                          {aside === undefined || wide ? null : (
+                            // biome-ignore lint/a11y/useSemanticElements: a group of buttons, not a form's fieldset.
+                            <div
+                              role="group"
+                              aria-label={aside.label}
+                              className="flex items-center gap-1"
+                            >
+                              {aside.foot}
+                              {aside.top}
+                            </div>
+                          )}
+                          {behind && !panelFolds ? (
                             <IconButton
                               icon={PanelRight}
                               label={panelName}
@@ -176,6 +198,15 @@ export const AppShell = ({
             },
           ]}
         />
+        {aside === undefined || !wide ? null : (
+          <aside
+            aria-label={aside.label}
+            className="flex w-14 shrink-0 flex-col items-center gap-2 py-3 pr-1"
+          >
+            {aside.top}
+            <div className="mt-auto flex flex-col items-center gap-2">{aside.foot}</div>
+          </aside>
+        )}
       </div>
       {wide ? null : (
         <Sheet side="left" open={open} onOpenChange={setOpen} title={t("navigation")} flush>

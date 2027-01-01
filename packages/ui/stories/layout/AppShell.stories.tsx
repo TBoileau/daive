@@ -1,4 +1,13 @@
-import { Bot, Inbox, LayoutDashboard, MessagesSquare, Search, Settings } from "lucide-react"
+import {
+  Bot,
+  Inbox,
+  LayoutDashboard,
+  MessagesSquare,
+  Search,
+  Settings,
+  Sparkles,
+} from "lucide-react"
+import { useState } from "react"
 import { expect, screen, waitFor } from "storybook/test"
 import preview from "../../.storybook/preview.tsx"
 import {
@@ -8,8 +17,10 @@ import {
   Breadcrumb,
   Card,
   IconButton,
+  LimitButton,
   Page,
   PageHeader,
+  RailButton,
   Sidebar,
   type SidebarGroup,
 } from "../../src/index.ts"
@@ -112,4 +123,62 @@ Phone.test("opens its navigation in a sheet", async ({ canvas, userEvent }) => {
   await userEvent.click(canvas.getByRole("button", { name: /navigation|menu/i }))
   await waitFor(() => expect(screen.getByRole("dialog")).toBeVisible())
   await expect(screen.getByRole("link", { name: /Inbox/ })).toBeVisible()
+})
+
+/** A bar on the right opens the assistant, and shows what goes on. */
+export const WithAside = meta.story({
+  render: function Render(args) {
+    const [open, setOpen] = useState(false)
+    return (
+      <AppShell
+        {...args}
+        panelFolds
+        panelOpen={open}
+        onPanelOpenChange={setOpen}
+        panelLabel="Dave"
+        panel={<p className="p-4 text-body text-secondary">What do we do?</p>}
+        aside={{
+          label: "Tools",
+          top: (
+            <RailButton
+              look="brand"
+              icon={Sparkles}
+              label="Dave"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            />
+          ),
+          foot: (
+            <>
+              <RailButton
+                icon={MessagesSquare}
+                label="Sessions"
+                count={{ value: 2, tone: "accent", label: "2 under way" }}
+              />
+              <LimitButton label="Claude usage" share={0.42} />
+            </>
+          ),
+        }}
+      />
+    )
+  },
+})
+
+WithAside.test("folds and unfolds the panel", async ({ canvas, userEvent }) => {
+  await expect(canvas.queryByText("What do we do?")).toBeNull()
+  await userEvent.click(canvas.getByRole("button", { name: "Dave" }))
+  await expect(await canvas.findByText("What do we do?")).toBeVisible()
+  await userEvent.click(canvas.getByRole("button", { name: "Dave" }))
+  await waitFor(() => expect(canvas.queryByText("What do we do?")).toBeNull())
+})
+
+/** The bar goes into the top one, and the panel into a sheet. */
+export const PhoneWithAside = meta.story({
+  ...WithAside.input,
+  globals: { viewport: { value: "phone", isRotated: false } },
+})
+
+PhoneWithAside.test("opens the panel in a sheet", async ({ canvas, userEvent }) => {
+  await userEvent.click(canvas.getByRole("button", { name: "Dave" }))
+  await waitFor(() => expect(screen.getByRole("dialog", { name: "Dave" })).toBeVisible())
 })

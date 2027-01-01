@@ -100,6 +100,7 @@ export {
   type PlaceholderSyntax,
   tokenizeMarkdown,
 } from "./content/markdownTokens.ts"
+export { SandboxFrame, type SandboxFrameProps } from "./content/SandboxFrame.tsx"
 export {
   type DescribedField,
   type DescribedPart,
@@ -172,6 +173,7 @@ export { Table, type TableProps } from "./data/Table.tsx"
 export { Timeline, type TimelineItem, type TimelineProps } from "./data/Timeline.tsx"
 export { type TreeNode, TreeView, type TreeViewProps } from "./data/TreeView.tsx"
 export * from "./effects/index.ts"
+export * from "./filters/index.ts"
 export {
   CARD_WIDTH as FLOW_CARD_WIDTH,
   cardHeight as flowCardHeight,
@@ -266,9 +268,22 @@ export {
   type ReferenceSegment,
   referenceSegments,
 } from "./forms/references.ts"
+export {
+  type SchemaByHand,
+  SchemaEditor,
+  type SchemaEditorProps,
+} from "./forms/SchemaEditor.tsx"
 export { SchemaFields, type SchemaFieldsProps, type SecretBinding } from "./forms/SchemaFields.tsx"
 export { SecretField, type SecretFieldProps, type SecretStatusLike } from "./forms/SecretField.tsx"
 export { controlOf, type FieldDescriptor, type FieldGroup, groupFields } from "./forms/schema.ts"
+export {
+  FIELD_NAME,
+  nameProblems as schemaNameProblems,
+  type SchemaField,
+  type SchemaKind,
+  type SchemaType,
+  schemaIsWhole,
+} from "./forms/schemaTypes.ts"
 export {
   useWizard,
   Wizard,
@@ -319,6 +334,7 @@ export { isText, type TextOrNode } from "./internal/text.tsx"
 export { useMediaQuery } from "./internal/useMediaQuery.ts"
 export { serverNow, setNowOffset, useNow } from "./internal/useNow.ts"
 export { useReducedMotion } from "./internal/useReducedMotion.ts"
+export * from "./launch/index.ts"
 export { AppShell, type AppShellProps } from "./layout/AppShell.tsx"
 export { AsyncContent, type AsyncContentProps, Loadable } from "./layout/AsyncContent.tsx"
 export { Card, type CardProps } from "./layout/Card.tsx"
@@ -362,6 +378,7 @@ export { PageNotFound, type PageNotFoundProps } from "./layout/PageNotFound.tsx"
 export { ScrollArea, type ScrollAreaProps } from "./layout/ScrollArea.tsx"
 export { SplitPane, type SplitPaneItem, type SplitPaneProps } from "./layout/SplitPane.tsx"
 export { type PaneRule, resizePane } from "./layout/split.ts"
+export { Wall, type WallProps, WallTile, type WallTileProps } from "./layout/Wall.tsx"
 export { WidgetCard, type WidgetCardProps } from "./layout/WidgetCard.tsx"
 export { ComponentsMessages } from "./messages.ts"
 export * from "./navigation/index.ts"
@@ -499,4 +516,14 @@ export { Textarea, type TextareaProps } from "./primitives/Textarea.tsx"
 export { TwoStepButton, type TwoStepButtonProps } from "./primitives/TwoStepButton.tsx"
 export { TONE_DOT_TEXT, tintOf } from "./primitives/tones.ts"
 export { WorkingEdge } from "./primitives/WorkingEdge.tsx"
+export * from "./rail/index.ts"
+export {
+  asksMe,
+  type SessionItem,
+  SessionList,
+  type SessionListProps,
+  StateMark,
+  type StateMarkProps,
+  type WorkState,
+} from "./sessions/index.ts"
 export type { LucideIcon, Size, Tint, Tone } from "./types.ts"

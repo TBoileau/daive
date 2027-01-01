@@ -1,6 +1,6 @@
 import { Image, Paperclip } from "lucide-react"
 import { useState } from "react"
-import { expect, fn } from "storybook/test"
+import { expect, fn, screen, waitFor } from "storybook/test"
 import preview from "../../.storybook/preview.tsx"
 import { Chip, Composer, IconButton } from "../../src/index.ts"
 import { Hold } from "../support/Hold.tsx"
@@ -86,4 +86,36 @@ Busy.test("stopping never sends the draft", async ({ canvas, args, userEvent }) 
   await expect(args.onStop).toHaveBeenCalledOnce()
   await expect(args.onSend).not.toHaveBeenCalled()
   await expect(canvas.getByRole("textbox")).toHaveValue("my draft")
+})
+
+/** `/` offers what a message may start with. */
+export const WithCommands = meta.story({
+  args: {
+    commands: [
+      { name: "review", description: "Review the changes of this branch", hint: "[branch]" },
+      { name: "release-notes", description: "Write the notes of the next release" },
+      { name: "code-review", description: "Review with more care" },
+    ],
+    onFiles: fn(),
+  },
+})
+
+WithCommands.test("completes a command, then sends it", async ({ canvas, args, userEvent }) => {
+  const field = canvas.getByRole("textbox")
+  await userEvent.type(field, "/rev")
+  await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2))
+  await userEvent.keyboard("{Enter}")
+  await expect(field).toHaveValue("/review ")
+  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull())
+  await userEvent.keyboard("main{Enter}")
+  await expect(args.onSend).toHaveBeenCalledWith("/review main")
+})
+
+WithCommands.test("takes the files pasted", async ({ canvas, args, userEvent }) => {
+  const field = canvas.getByRole("textbox")
+  await userEvent.click(field)
+  const clipboard = new DataTransfer()
+  clipboard.items.add(new File(["a"], "a.png", { type: "image/png" }))
+  await userEvent.paste(clipboard)
+  await expect(args.onFiles).toHaveBeenCalledOnce()
 })
