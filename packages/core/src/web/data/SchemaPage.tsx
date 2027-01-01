@@ -90,6 +90,7 @@ const Shown = ({
       }
     >
       <FieldsEditor
+        key={draft.discards}
         aria-label={t("fields")}
         of={name}
         fields={draft.value}

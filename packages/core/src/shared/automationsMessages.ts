@@ -100,6 +100,7 @@ export const AutomationsMessages = defineMessages("automations", {
     daiveStopped: "Daive was stopped while it ran.",
     tooMany: (p: { most: number }) =>
       `It started by itself ${p.most} times within an hour: it is turned off.`,
+    tools: "Tools",
     runsTool: (p: { name: string }) => `Run ${p.name}`,
     wrongOutputs: (p: { reason: string }) =>
       `What it gave is not what its outputs describe: ${p.reason}`,
@@ -136,7 +137,27 @@ export const AutomationsMessages = defineMessages("automations", {
     listening: "Listens",
     turnedOff: "Turned off",
     turnedOffChanged: "Changed, turned off",
-    startsIt: (p: { name: string }) => `Starts ${p.name}`,
+    willHappen: "What will happen",
+    stepEvent: "Name and event",
+    stepEventHint: "What it is called, and what it waits for.",
+    stepStart: "Launch",
+    stepReview: "Review",
+    stepReviewHint: "All of it, before it is saved.",
+    hookNameHint: "What I recognize it by in the list and in the runs.",
+    whatStartsHint: "An agent or a script. It is given what the event is about.",
+    whereHint: "Left as it is, the rules of the workspaces decide.",
+    countConditions: (p: { count: number }) =>
+      p.count === 1 ? "1 condition" : `${p.count} conditions`,
+    edit: "Edit",
+    turnOnNamed: (p: { name: string }) => `Listen with ${p.name}`,
+    searchEvents: "Event, field or plugin",
+    noEventMatch: "No event matches",
+    noEventMatchHint: "Try other words, or show them all.",
+    everyEvent: "All",
+    startsHooks: (p: { count: number }) =>
+      p.count === 1 ? "Starts 1 hook" : `Starts ${p.count} hooks`,
+    happenedTimes: (p: { count: number }) =>
+      p.count === 1 ? "Happened once" : `Happened ${p.count} times`,
     startedNothing: "It started nothing yet.",
     saveFirst: "Save it first.",
     when: "When",

@@ -1,4 +1,15 @@
-import { FileProblems, navigate, useLoadable, useRun } from "@daive/sdk/web"
+import { refsOf } from "@daive/sdk/schema"
+import {
+  FieldChips,
+  FileProblems,
+  hasWords,
+  navigate,
+  runnablesAtom,
+  typesOf,
+  useFilters,
+  useLoadable,
+  useRun,
+} from "@daive/sdk/web"
 import {
   AsyncContent,
   Button,
@@ -8,19 +19,31 @@ import {
   Page,
   PageHeader,
   Row,
+  SearchField,
 } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
-import { Braces, Plus } from "lucide-react"
+import { Braces, Plus, SearchX } from "lucide-react"
 import { useState } from "react"
 import { schemaHref } from "../../shared/data.ts"
 import { DataMessages } from "../../shared/dataMessages.ts"
+import { eventsAtom } from "../automations/client.ts"
 import { client, schemasAtom } from "./client.ts"
 import { NameDialog } from "./NameDialog.tsx"
+
+const shownIn = (query: URLSearchParams) => ({ search: query.get("search") ?? "" })
 
 /** The shapes the project names. */
 export const SchemasPage = () => {
   const t = useT(DataMessages)
-  const { state, retry } = useLoadable(schemasAtom)
+  const { state, value: read, retry } = useLoadable(schemasAtom)
+  const { value: known } = useLoadable(eventsAtom)
+  const { value: work } = useLoadable(runnablesAtom)
+  const [{ search }, filter] = useFilters(shownIn)
+  const users = [
+    ...(read?.schemas ?? []).map(({ fields }) => refsOf(fields)),
+    ...(known?.custom ?? []).map(({ data }) => refsOf(data)),
+    ...(work?.runnables ?? []).map(({ inputs, outputs }) => refsOf([...inputs, ...outputs])),
+  ]
   const [naming, setNaming] = useState(false)
   const { run, pending } = useRun(client.mutation("SaveSchema"))
   const add = (
@@ -36,6 +59,17 @@ export const SchemasPage = () => {
           documentTitle={t("schemas")}
           description={t("schemasHint")}
           actions={add}
+          toolbar={
+            read === undefined || read.schemas.length === 0 ? undefined : (
+              <SearchField
+                pageSearch
+                className="w-64!"
+                value={search}
+                onChange={(words) => filter({ search: words })}
+                placeholder={t("searchSchemas")}
+              />
+            )
+          }
         />
       }
     >
@@ -54,30 +88,43 @@ export const SchemasPage = () => {
           />
         }
       >
-        {({ schemas, problems }) => (
-          <div className="flex flex-col gap-4">
-            <FileProblems problems={problems} />
-            <List
-              aria-label={t("schemas")}
-              items={schemas}
-              getKey={({ name }) => name}
-              renderRow={({ name, fields }) => (
-                <Row
-                  href={schemaHref(name)}
-                  leading={<Braces aria-hidden className="size-4 text-tertiary" />}
-                  title={name}
-                  meta={[
-                    t("countFields", { count: fields.length }),
-                    fields
-                      .slice(0, 6)
-                      .map((field) => field.name)
-                      .join(", "),
-                  ].filter(Boolean)}
+        {({ schemas, problems }) => {
+          const shown = schemas.filter(({ name, fields }) =>
+            hasWords([name, ...fields.flatMap((one) => [one.name, one.label ?? ""])], search),
+          )
+          return (
+            <div className="flex flex-col gap-4">
+              <FileProblems problems={problems} />
+              {shown.length === 0 && schemas.length > 0 ? (
+                <EmptyState
+                  size="section"
+                  icon={SearchX}
+                  title={t("noSchemaMatch")}
+                  description={t("noSchemaMatchHint")}
+                />
+              ) : (
+                <List
+                  aria-label={t("schemas")}
+                  items={shown}
+                  getKey={({ name }) => name}
+                  renderRow={({ name, fields }) => {
+                    const used = users.filter((refs) => refs.includes(name)).length
+                    return (
+                      <Row
+                        href={schemaHref(name)}
+                        leading={<Braces aria-hidden className="size-4 text-tertiary" />}
+                        title={name}
+                        meta={t("countFields", { count: fields.length })}
+                        details={<FieldChips fields={typesOf(fields)} most={8} />}
+                        trailing={used === 0 ? undefined : t("usedTimes", { count: used })}
+                      />
+                    )
+                  }}
                 />
               )}
-            />
-          </div>
-        )}
+            </div>
+          )
+        }}
       </AsyncContent>
       {naming ? (
         <NameDialog

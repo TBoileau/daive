@@ -15,6 +15,11 @@ export const DataMessages = defineMessages("data", {
     schemaNameHint: "How it is pointed at. It does not change afterwards.",
     fields: "Fields",
     countFields: (p: { count: number }) => (p.count === 1 ? "1 field" : `${p.count} fields`),
+    searchSchemas: "Name or field",
+    noSchemaMatch: "No schema matches",
+    noSchemaMatchHint: "Try another word.",
+    usedTimes: (p: { count: number }) =>
+      `In ${p.count} ${p.count === 1 ? "agent, script, event or schema" : "agents, scripts, events or schemas"}`,
     usedBy: (p: { names: string }) => `Used by ${p.names}`,
     variables: "Variables",
     variablesHint:
