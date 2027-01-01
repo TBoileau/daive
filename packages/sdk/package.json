@@ -27,7 +27,8 @@
     "@effect/atom-react": "catalog:",
     "effect": "catalog:",
     "lucide-react": "catalog:",
-    "react": "catalog:"
+    "react": "catalog:",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

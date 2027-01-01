@@ -1,6 +1,8 @@
 /** The web side of a plugin (`@daive/sdk/web`). */
 
+export { hasWords } from "../work/index.ts"
 export { countBadge } from "./badge.ts"
+export { type Choice, ChoiceList } from "./ChoiceList.tsx"
 export { Comments, type CommentsProps } from "./Comments.tsx"
 export { pluginClient } from "./client.ts"
 export { connectorHref } from "./connector.ts"
@@ -8,6 +10,7 @@ export { defineWebConnector } from "./defineWebConnector.tsx"
 export { defineWebPlugin, type WebPlugin } from "./defineWebPlugin.ts"
 export { FieldChips, typesOf } from "./FieldChips.tsx"
 export { FileProblems } from "./FileProblems.tsx"
+export { Found } from "./Found.tsx"
 export {
   GuidedForm,
   type GuidedFormProps,
@@ -16,20 +19,33 @@ export {
 } from "./GuidedForm.tsx"
 export { SdkMessages } from "./messages.ts"
 export { NameField } from "./NameField.tsx"
-export { hasWords, navigate, oneOf, useFilters, usePath, useSearch } from "./navigation.ts"
+export { navigate, oneOf, useFilters, usePath, useSearch } from "./navigation.ts"
 export { useLoadable, useRun } from "./query.ts"
 export { RemoveButton } from "./RemoveButton.tsx"
+export { RunnableActions, RunnableIcon } from "./runnables/look.tsx"
+export { RunnableMessages } from "./runnables/messages.ts"
+export { AtLaunch, FileCard } from "./runnables/preview.tsx"
+export { RunnablesPage, type RunnablesPageProps } from "./runnables/RunnablesPage.tsx"
+export { EffectBadge, type RunnableSections, useRunnableSections } from "./runnables/sections.tsx"
+export {
+  type RunnableEditor,
+  type RunnableEditorOptions,
+  useRunnableEditor,
+} from "./runnables/useRunnableEditor.tsx"
 export { SourceIcons, SourceMark } from "./SourceMark.tsx"
 export { SourceProblems, SourcesFreshness } from "./Sources.tsx"
 export { useDraft } from "./useDraft.ts"
+export { hasRoomBeside, Workbench, WorkbenchForm, type WorkbenchProps } from "./Workbench.tsx"
 export {
+  abilitiesAtom,
+  REACTIVITY,
   runnablesAtom,
   schemasAtom,
   storesAtom,
   viewsAtom,
   workspacesAtom,
 } from "./work/client.ts"
-export { descriptorsOf, descriptorsOfForm, filledIn } from "./work/descriptors.ts"
+export { descriptorsOf, descriptorsOfForm, filledIn, isUnfinished } from "./work/descriptors.ts"
 export { FieldsEditor, type FieldsEditorProps } from "./work/FieldsEditor.tsx"
 export { Launcher, type LauncherProps, type LaunchRequest } from "./work/Launcher.tsx"
 export { RuleEditor, type RuleEditorProps } from "./work/RuleEditor.tsx"

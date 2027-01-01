@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { request } from "node:http"
 import { basename, join } from "node:path"
 import { NodeWS } from "@effect/platform-node"
-import { Effect, Redacted } from "effect"
+import { Effect, Redacted, Stream } from "effect"
 import { afterEach, assert, beforeEach, describe, it } from "vitest"
 import { automations } from "../shared/automations.ts"
 import { core } from "../shared/core.ts"
@@ -48,6 +48,26 @@ describe("startDaive", () => {
         configProblem: null,
       })
     }))
+
+  it("has the lists read from the files of any plugin asked again", async () => {
+    const hooks = join(project.projectFolder, "daive/hooks")
+    await mkdir(hooks, { recursive: true })
+    await withDaive(null, async (url) => {
+      const told = ask(url, core, (client) =>
+        client.WatchChanges().pipe(
+          Stream.takeUntil((plugin) => plugin === "work"),
+          Stream.runCollect,
+          Effect.timeout("10 seconds"),
+        ),
+      )
+      // Written again until it listens.
+      const writing = setInterval(
+        () => void writeFile(join(hooks, "one.json"), `${Date.now()}`),
+        300,
+      )
+      assert.include(await told.finally(() => clearInterval(writing)), "work")
+    })
+  })
 
   it("runs a plugin of the config: what it answers, its page, its styles, its files", () =>
     withDaive(

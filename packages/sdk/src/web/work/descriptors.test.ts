@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import type { SchemaFields } from "../../schema/index.ts"
-import { descriptorsOf, filledIn, unfinishedIn } from "./descriptors.ts"
+import { descriptorsOf, filledIn, isUnfinished } from "./descriptors.ts"
 
 const NODE: SchemaFields = [
   { name: "name", required: true, type: { kind: "text" } },
@@ -15,8 +15,8 @@ describe("the form of a value", () => {
 
   it("waits for a JSON that is being typed", () => {
     const fields: SchemaFields = [{ name: "a", required: true, type: { kind: "json" } }]
-    assert.isDefined(unfinishedIn(fields, { a: '{"b": 1' }))
-    assert.isUndefined(unfinishedIn(fields, { a: "a word" }))
+    assert.isTrue(fields.some((field) => isUnfinished(field, { a: '{"b": 1' })))
+    assert.isFalse(fields.some((field) => isUnfinished(field, { a: "a word" })))
   })
 
   it("leaves out what was emptied, and answers for a toggle nobody touched", () => {
@@ -32,5 +32,15 @@ describe("the form of a value", () => {
       { name: "all", required: true, type: { kind: "list", of: { kind: "text" } } },
     ]
     assert.deepStrictEqual(filledIn(object, { at: null }), { at: { deep: false }, all: [] })
+  })
+})
+
+it("keeps what an object holds that no field describes", () => {
+  const street = { name: "street", required: true, type: { kind: "text" as const } }
+  const fields = [
+    { name: "at", required: false, type: { kind: "object" as const, fields: [street] } },
+  ]
+  assert.deepStrictEqual(filledIn(fields, { at: { road: "Main", street: "" } }), {
+    at: { road: "Main" },
   })
 })

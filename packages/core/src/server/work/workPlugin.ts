@@ -1,12 +1,15 @@
 import { Failure } from "@daive/sdk/plugin"
 import { type Contracts, defineServerPlugin, ruleKindContract } from "@daive/sdk/server"
 import type { ItemRef, WorkEntry } from "@daive/sdk/work"
-import { Effect } from "effect"
+import { Effect, type Schema } from "effect"
 import { runHref } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
+import { MODELS } from "../../shared/models.ts"
 import { sessionHref } from "../../shared/sessions.ts"
+import { READING } from "../../shared/toolRules.ts"
+import { TOOL_GROUPS, TOOLS, ToolMessages } from "../../shared/tools.ts"
 import { work } from "../../shared/work.ts"
-import type { AutomationHub } from "../automations/AutomationHub.ts"
+import { type AutomationHub, offerOf } from "../automations/AutomationHub.ts"
 import { Caller } from "../automations/Caller.ts"
 import type { Permissions } from "../automations/makePermissions.ts"
 import type { Runs } from "../automations/makeRuns.ts"
@@ -16,6 +19,13 @@ import type { Sessions } from "../sessions/makeSessions.ts"
 import type { Launcher } from "./makeLauncher.ts"
 import type { Stores } from "./makeStores.ts"
 import type { Workspaces } from "./Workspaces.ts"
+
+/** What an agent does not have unless it is given: it reads the project without asking. */
+const GIVEN_TOOLS = TOOL_GROUPS.flatMap((group) =>
+  TOOLS[group]
+    .filter((name) => !READING.includes(name))
+    .map((name) => ({ name, title: ToolMessages.text(name), group: ToolMessages.text(group) })),
+)
 
 /** How much of what ran a page shows. */
 const WORK_SHOWN = 50
@@ -66,6 +76,16 @@ export const workPlugin = (parts: {
             ),
           }
         }),
+      ListAbilities: () =>
+        Effect.map(hub.actions, (all) => ({
+          actions: all.map((offered) => ({
+            ...{ id: offered.id, title: offered.action.title, help: offered.action.help },
+            ...{ effect: offered.action.effect, plugin: offered.from },
+            input: offerOf(offered).input as Schema.Json,
+          })),
+          tools: GIVEN_TOOLS,
+          models: MODELS,
+        })),
       ListSchemas: () => data.named,
       PlanLaunch: ({ item, workspace }) => launcher.plan(item, workspace),
       Launch: (asked) => launcher.launch(asked),

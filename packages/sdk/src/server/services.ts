@@ -1,5 +1,6 @@
 import { Context, type Effect, type Schema, type Scope, type Stream } from "effect"
 import type { Failure, SettingsSpec, ValuesOf, WaitingItem } from "../plugin/index.ts"
+import type { RunnableRef } from "../work/index.ts"
 
 /** Where a plugin runs. */
 export class PluginContext extends Context.Service<
@@ -127,3 +128,25 @@ export class Waiting extends Context.Service<
     readonly show: (items: ReadonlyArray<WaitingItem>) => Effect.Effect<void>
   }
 >()("@daive/sdk/Waiting") {}
+
+/** A run that goes on by itself. */
+export interface StartedRun {
+  /** Its page, where it asks me what it asks. */
+  readonly href: string
+  /** What it gives at its end, or why it gives nothing. Not waiting any more does not stop it. */
+  readonly outputs: Effect.Effect<Schema.Json, Failure>
+}
+
+/** Starts an agent or a script of any plugin, and hands over what it gives. */
+export class Runner extends Context.Service<
+  Runner,
+  {
+    /**
+     * Starts one in no workspace, as if I did on its page: with my permissions, among the runs. Only
+     * for a request someone makes: who makes it is who starts it, and Dave starts less than I do.
+     */
+    readonly start: (
+      asked: RunnableRef & { readonly inputs: Readonly<Record<string, unknown>> },
+    ) => Effect.Effect<StartedRun, Failure>
+  }
+>()("@daive/sdk/Runner") {}

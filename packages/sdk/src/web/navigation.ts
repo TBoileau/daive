@@ -59,12 +59,3 @@ export const useFilters = <F extends { readonly [Name in keyof F]: string }>(
   }
   return [filters, change] as const
 }
-
-/** Whether every word searched is in one of `parts`. */
-export const hasWords = (parts: ReadonlyArray<string>, search: string) => {
-  const text = parts.join(" ").toLowerCase()
-  return search
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => text.includes(word))
-}

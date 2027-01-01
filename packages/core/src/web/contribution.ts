@@ -1,5 +1,5 @@
 import type { UiContribution } from "@daive/sdk/contracts/ui"
-import { countBadge, SdkMessages, workspacesAtom } from "@daive/sdk/web"
+import { countBadge, RunnableMessages, SdkMessages, workspacesAtom } from "@daive/sdk/web"
 import { Braces, FolderGit2, House, Variable } from "lucide-react"
 import { DataMessages } from "../shared/dataMessages.ts"
 import { CoreMessages } from "../shared/messages.ts"
@@ -30,7 +30,14 @@ const data = DataMessages.text
 
 /** What the core itself brings to the interface, declared as anyone else would. */
 export const coreContribution = {
-  catalogs: [CoreMessages, ClaudeMessages, SdkMessages, WorkMessages, DataMessages],
+  catalogs: [
+    CoreMessages,
+    ClaudeMessages,
+    SdkMessages,
+    RunnableMessages,
+    WorkMessages,
+    DataMessages,
+  ],
   pages: [
     { path: "/", component: HomePage, title: words("home") },
     { path: "/settings", component: GeneralPage, title: words("settings") },

@@ -1,24 +1,15 @@
 import { Effect, Schema } from "effect"
 import { Failure } from "../plugin/index.ts"
+import { slugOf } from "../work/words.ts"
 import { ProjectFiles } from "./services.ts"
-
-/** One word that names a file, a branch or a folder: `ENG-12 The cart` is `eng-12-the-cart`. */
-export const slugOf = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 50)
-    .replace(/-+$/, "")
 
 /** How something is written in a file. */
 export interface FileFormat<A> {
   /** `.json` */
   readonly extension: string
   readonly decode: (content: string) => Effect.Effect<A, Failure>
-  readonly encode: (value: A) => Effect.Effect<string, Failure>
+  /** `before`: what the file holds now, for what a person wrote in it that `value` does not say. */
+  readonly encode: (value: A, before: string | null) => Effect.Effect<string, Failure>
 }
 
 /** Things of one kind kept in the project, a file for each: `daive/hooks/<id>.json`. */
@@ -47,7 +38,8 @@ export const openFiles = Effect.fn("openFiles")(function* <A>(
     }),
     /** Under a name I gave it, over the version `was`; `null` for a new one. */
     put: Effect.fnUntraced(function* (id: string, value: A, was: string | null) {
-      yield* files.write(id, yield* encode(value), was)
+      const before = was === null ? null : (yield* files.read(id)).content
+      yield* files.write(id, yield* encode(value, before), was)
     }),
     /** Under `id` over the version `was`, or a new one made from `name` and not among `reserved`. Gives the id. */
     save: Effect.fnUntraced(function* (
@@ -57,11 +49,12 @@ export const openFiles = Effect.fn("openFiles")(function* <A>(
       value: A,
       reserved: ReadonlyArray<string> = [],
     ) {
-      const content = yield* encode(value)
       if (id !== null) {
-        yield* files.write(id, content, was ?? "")
+        const before = (yield* files.read(id)).content
+        yield* files.write(id, yield* encode(value, before), was ?? "")
         return id
       }
+      const content = yield* encode(value, null)
       const taken = new Set([...reserved, ...(yield* files.all).map((file) => file.name)])
       const base = slugOf(name)
       if (base === "") return yield* Failure.of("Its name needs a letter or a digit.")

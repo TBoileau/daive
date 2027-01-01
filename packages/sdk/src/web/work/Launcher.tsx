@@ -24,7 +24,7 @@ import {
   storesAtom,
   workspacesAtom,
 } from "./client.ts"
-import { descriptorsOf, filledIn, unfinishedIn } from "./descriptors.ts"
+import { descriptorsOf, filledIn, isUnfinished } from "./descriptors.ts"
 import { RuleEditor } from "./RuleEditor.tsx"
 
 /** For who works in no workspace: no id is empty. */
@@ -187,7 +187,7 @@ const LaunchForm = ({
   const given = filledIn(inputs, values, drawn)
   const read = reader(given)
   const missing = inputs.find((field) => field.required && given[field.name] === undefined)
-  const unfinished = unfinishedIn(inputs, given)
+  const unfinished = inputs.find((field) => isUnfinished(field, given))
   const disabledReason =
     workspace !== null && workspace !== NOWHERE && picked === undefined
       ? t("workspaceUnknown")

@@ -10,8 +10,18 @@ export {
   saidOf,
 } from "./condition.ts"
 export { type ItemCheckout, placeIn, RunPlace } from "./place.ts"
-export { LaunchPlan, LaunchTarget, RUNS, WORK, WORKERS, WorkEntry, workRpcs } from "./rpcs.ts"
+export {
+  Abilities,
+  LaunchPlan,
+  LaunchTarget,
+  RUNS,
+  WORK,
+  WORKERS,
+  WorkEntry,
+  workRpcs,
+} from "./rpcs.ts"
 export { Runnable, RunnableKindInfo, RunnableRef, WorkState } from "./runnable.ts"
+export { EMPTY_HEAD, RunnableFile, RunnableHead, TOOL_NAME } from "./runnableHead.ts"
 export {
   defineStore,
   fieldsOf,
@@ -27,6 +37,8 @@ export {
   valuesOf,
   viewsOf,
 } from "./store.ts"
+export { storeFieldsOf, storeValueOf } from "./storeFields.ts"
+export { hasWords } from "./words.ts"
 export {
   isSameRepository,
   RuleKindInfo,

@@ -13,6 +13,7 @@ import {
   type StartedPlugin,
   Waiting,
 } from "@daive/sdk/server"
+import { WORK } from "@daive/sdk/work"
 import { Effect, Exit, Layer, Schema, Scope, Semaphore } from "effect"
 import { AutomationHub } from "./automations/AutomationHub.ts"
 import { ChangeHub } from "./ChangeHub.ts"
@@ -66,7 +67,10 @@ const servicesOf = (plugin: AnyPlugin, { projectFolder, stateFolder, owner, fixe
           ProjectFiles,
           Effect.gen(function* () {
             const hub = yield* ChangeHub
-            return (yield* ProjectFolder).of(hub.publish(plugin.id))
+            return (yield* ProjectFolder).of(
+              // What runs and what is kept is listed from these files, whichever plugin has them.
+              Effect.andThen(hub.publish(plugin.id), hub.publish(WORK)),
+            )
           }),
         ),
         Layer.effect(Documents, makeFileDocuments(stateFolder, plugin.id)),

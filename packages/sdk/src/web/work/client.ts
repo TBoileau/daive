@@ -9,6 +9,7 @@ export const storesAtom = work.query("ListStores", undefined)
 export const viewsAtom = work.query("ListViews", undefined)
 export const workspacesAtom = work.query("ListWorkspaces", undefined)
 export const runnablesAtom = work.query("ListRunnables", undefined)
+export const abilitiesAtom = work.query("ListAbilities", undefined)
 export const schemasAtom = work.query("ListSchemas", undefined)
 
 /** What ran on an item, or of something that runs: atoms are told apart by a text. */

@@ -15,6 +15,7 @@ import type {
   Documents,
   PluginContext,
   ProjectFiles,
+  Runner,
   Settings,
   Waiting,
 } from "./services.ts"
@@ -30,6 +31,7 @@ export type PluginServices =
   | Waiting
   | Actions
   | Events
+  | Runner
   | Contracts
   | HttpClient.HttpClient
 

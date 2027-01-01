@@ -18,15 +18,21 @@ const byText = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(
 export const useDraft = <A, V>(saved: A, version: V, same: (a: A, b: A) => boolean = byText) => {
   const [kept, setKept] = useState<Kept<A, V> | null>(null)
   const [discards, setDiscards] = useState(0)
+  if (kept?.behind !== undefined && kept.behind !== version) {
+    // Once only: a version after that one is not mine, and must not be written over.
+    setKept({ value: kept.value, on: version })
+  }
   const mine = kept?.over !== undefined && kept.over !== version ? null : kept
   const dirty = mine !== null && mine.over === undefined && !same(mine.value, saved)
-  const isBehind = mine?.behind === undefined || mine.behind === version
-  const on = dirty && isBehind ? mine.on : version
+  const on = dirty ? mine.on : version
   return {
     value: mine === null ? saved : mine.value,
     dirty,
     on,
-    change: (value: A) => setKept({ value, on }),
+    change: (value: A) => {
+      const behind = mine?.over ?? mine?.behind
+      setKept({ value, on, ...(behind === undefined ? {} : { behind }) })
+    },
     discard: () => {
       setKept(null)
       setDiscards((count) => count + 1)

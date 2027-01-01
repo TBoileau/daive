@@ -108,6 +108,8 @@ export interface ClaudeJob {
 
 /** What something that runs is given. All it does goes through it, with my permissions. */
 export interface RunContext {
+  /** The mark of what was let run: when its files have another one since, it must not. */
+  readonly digest: string
   /** Where it works. */
   readonly folder: string
   readonly workspace: Workspace | null
