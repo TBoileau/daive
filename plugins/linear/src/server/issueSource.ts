@@ -9,7 +9,7 @@ import type {
 } from "@daive/plugin-issues/contract"
 import type { Account } from "@daive/sdk/plugin"
 import { Failure } from "@daive/sdk/plugin"
-import { Effect, Schema, type Stream } from "effect"
+import { Effect, Exit, Schema, type Stream } from "effect"
 import { LinearMessages } from "../shared/messages.ts"
 import type { Ask } from "./api.ts"
 
@@ -151,7 +151,7 @@ export const makeIssueSource = Effect.fn("makeIssueSource")(function* ({
       ),
       ({ viewer }) => viewer.teams.nodes,
     ),
-    "10 minutes",
+    (exit) => (Exit.isSuccess(exit) ? "10 minutes" : 0),
   )
   const teams = Effect.gen(function* () {
     const keys = keysIn(yield* chosen)
