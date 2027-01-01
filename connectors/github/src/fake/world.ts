@@ -84,6 +84,9 @@ export interface FakeIssue {
   readonly labels: { readonly nodes: ReadonlyArray<{ readonly name: string }> }
   readonly milestone: { readonly title: string; readonly url: string } | null
   readonly comments: { readonly nodes: Array<Said> }
+  /** Numbers of the issues it waits for, and of the pull requests that close it. */
+  readonly waitsFor: ReadonlyArray<number>
+  readonly closedBy: ReadonlyArray<number>
 }
 
 const HOUR = 60 * 60 * 1000
@@ -354,6 +357,8 @@ export const seedIssues = (url: string): Array<FakeIssue> => {
     labels: { nodes: [] },
     milestone: null,
     comments: { nodes: [] },
+    waitsFor: [],
+    closedBy: [],
     ...over,
   })
   return [
@@ -362,6 +367,8 @@ export const seedIssues = (url: string): Array<FakeIssue> => {
       labels: { nodes: [{ name: "build" }] },
       milestone: { title: "Spring cleaning", url: `${url}/${OWNER}/shop/milestone/3` },
       body: "`browserslist` was last updated a year ago.",
+      waitsFor: [37, 35],
+      closedBy: [43],
     }),
     issue(37, "Say how to run the shop without a carrier", 26, {
       labels: { nodes: [{ name: "documentation" }] },
