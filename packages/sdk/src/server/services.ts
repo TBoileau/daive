@@ -1,6 +1,6 @@
 import { Context, type Effect, type Schema, type Scope, type Stream } from "effect"
 import type { Failure, SettingsSpec, ValuesOf, WaitingItem } from "../plugin/index.ts"
-import type { RunnableRef } from "../work/index.ts"
+import type { RunnableRef, Workspace } from "../work/index.ts"
 
 /** Where a plugin runs. */
 export class PluginContext extends Context.Service<
@@ -104,6 +104,17 @@ export class ProjectFiles extends Context.Service<
     ) => Effect.Effect<FileFolder, never, Scope.Scope>
   }
 >()("@daive/sdk/ProjectFiles") {}
+
+/** Where Claude Code reads what is set up for it: skills, among others. */
+export class ClaudeFolders extends Context.Service<
+  ClaudeFolders,
+  {
+    /** What is mine, in every project: `~/.claude`, unless Daive is started with another one. */
+    readonly mine: string
+    /** The workspaces whose folder is there. What is set up in one is in its `.claude`. */
+    readonly workspaces: Effect.Effect<ReadonlyArray<Pick<Workspace, "id" | "name" | "path">>>
+  }
+>()("@daive/sdk/ClaudeFolders") {}
 
 /** What a person chose for a plugin, its initial value where they chose nothing. */
 export class Settings extends Context.Service<

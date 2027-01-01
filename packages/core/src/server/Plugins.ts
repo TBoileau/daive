@@ -4,6 +4,7 @@ import type { Text } from "@daive/sdk/i18n"
 import { type AnyPlugin, Failure, type PluginEntry } from "@daive/sdk/plugin"
 import {
   Changes,
+  ClaudeFolders,
   Credentials,
   Documents,
   PluginContext,
@@ -41,12 +42,16 @@ export interface PluginPlace {
   readonly stateFolder: string
   /** What its credentials are filed under in the vault. */
   readonly owner: string
+  readonly claudeFolders: ClaudeFolders["Service"]
   readonly options: unknown
   readonly fixed: PluginEntry["fixed"]
 }
 
 /** What `plugin` runs with: each one has its own. */
-const servicesOf = (plugin: AnyPlugin, { projectFolder, stateFolder, owner, fixed }: PluginPlace) =>
+const servicesOf = (
+  plugin: AnyPlugin,
+  { projectFolder, stateFolder, owner, claudeFolders, fixed }: PluginPlace,
+) =>
   Layer.effect(
     Settings,
     SettingsStore.use((store) => store.open(plugin, fixed)),
@@ -73,6 +78,7 @@ const servicesOf = (plugin: AnyPlugin, { projectFolder, stateFolder, owner, fixe
             )
           }),
         ),
+        Layer.succeed(ClaudeFolders, claudeFolders),
         Layer.effect(Documents, makeFileDocuments(stateFolder, plugin.id)),
         Layer.effect(Credentials, makeVaultDocuments(`${owner}/${plugin.id}`)),
       ),
@@ -113,7 +119,11 @@ export const ownerOf = ({ projectFolder, homeFolder }: Folders) =>
 export const ownFolderOf = ({ projectFolder, homeFolder }: Folders) =>
   join(homeFolder, "projects", nameOf(projectFolder, projectFolder))
 
-const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, folders: Folders) {
+const startEntry = Effect.fn("startEntry")(function* (
+  entry: PluginEntry,
+  folders: Folders,
+  claudeFolders: PluginPlace["claudeFolders"],
+) {
   const load = entry.server
   const server =
     load === undefined ? null : yield* Effect.tryPromise({ try: load, catch: Failure.from })
@@ -121,6 +131,7 @@ const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, folder
     projectFolder: folders.projectFolder,
     stateFolder: join(folders.projectFolder, STATE_FOLDER),
     owner: ownerOf(folders),
+    claudeFolders,
     options: entry.options,
     fixed: entry.fixed,
   })
@@ -142,6 +153,7 @@ export interface PluginHost {
 export const hostPlugins = Effect.fn("hostPlugins")(function* (
   entries: ReadonlyArray<PluginEntry>,
   folders: Folders,
+  claudeFolders: PluginPlace["claudeFolders"],
 ) {
   const hub = yield* ChangeHub
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof startEntry>>>()
@@ -154,7 +166,7 @@ export const hostPlugins = Effect.fn("hostPlugins")(function* (
   const start = Effect.fnUntraced(function* (entry: PluginEntry) {
     const { id } = entry.plugin
     const scope = yield* Scope.fork(whole)
-    const exit = yield* startEntry(entry, folders).pipe(
+    const exit = yield* startEntry(entry, folders, claudeFolders).pipe(
       // First: the services hold the scope of them all, which would outlive this one.
       Scope.provide(scope),
       Effect.provide(services),

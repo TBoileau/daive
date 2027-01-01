@@ -11,6 +11,7 @@ import type { Actions, Events } from "./automation.ts"
 import type { Contracts } from "./Contracts.ts"
 import type {
   Changes,
+  ClaudeFolders,
   Credentials,
   Documents,
   PluginContext,
@@ -24,6 +25,7 @@ import type {
 export type PluginServices =
   | PluginContext
   | Changes
+  | ClaudeFolders
   | Documents
   | ProjectFiles
   | Credentials

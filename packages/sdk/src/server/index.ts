@@ -31,6 +31,7 @@ export { quoted } from "./quoted.ts"
 export { type RunnableFilesOptions, serveRunnableFiles } from "./runnableFiles.ts"
 export {
   Changes,
+  ClaudeFolders,
   Credentials,
   type Document,
   Documents,
