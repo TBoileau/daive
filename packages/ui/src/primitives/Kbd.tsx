@@ -8,8 +8,8 @@ import { keyParts } from "./keys.ts"
 const KBD_LOOKS = {
   default: "border border-field-line bg-field font-mono text-[11px] text-secondary",
   tooltip: "bg-tooltip-fg/15 font-mono text-[11px] text-tooltip-fg",
-  /** On a primary button: v0's ⌘S in the save button. */
-  onPrimary: "bg-primary-fg/20 font-sans text-[10px] text-primary-fg/90",
+  /** On a primary button: a line, no wash, which would take the contrast of "Ctrl" under 4.5. */
+  onPrimary: "border border-primary-fg/35 font-sans text-[10px] text-primary-fg",
 } as const
 
 export interface KbdProps {
