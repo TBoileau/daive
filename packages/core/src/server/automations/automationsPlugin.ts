@@ -1,0 +1,159 @@
+import { randomUUID } from "node:crypto"
+import type { Text } from "@daive/sdk/i18n"
+import { Failure } from "@daive/sdk/plugin"
+import { Changes, Documents, defineServerPlugin } from "@daive/sdk/server"
+import { Clock, Effect, Schema, Stream } from "effect"
+import {
+  type Automation,
+  automations,
+  Happening,
+  Permission,
+  type Trigger,
+} from "../../shared/automations.ts"
+import { AutomationsMessages } from "../../shared/automationsMessages.ts"
+import type { ClaudeCode } from "../claude/ClaudeCode.ts"
+import type { AutomationHub, Offered } from "./AutomationHub.ts"
+import { makeRuns } from "./makeRuns.ts"
+
+const HOUR = 60 * 60 * 1000
+/** One that answers its own event would never end. */
+const STARTS_AN_HOUR = 10
+const EVENTS_KEPT = 200
+
+interface AutomationsParts {
+  readonly hub: AutomationHub["Service"]
+  readonly claude: ClaudeCode["Service"]
+  /** What the files of the project declare now. */
+  readonly read: Effect.Effect<{
+    readonly automations: ReadonlyArray<Automation>
+    readonly problems: ReadonlyArray<{ readonly file: string; readonly problem: Text }>
+  }>
+}
+
+/** What starts the agents and the scripts, and what answers their pages. */
+export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
+  defineServerPlugin(automations, () =>
+    automations.rpcs.toLayer(
+      Effect.gen(function* () {
+        const changes = yield* Changes
+        const documents = yield* Documents
+        const events = yield* documents.open("events", Schema.Array(Happening), [])
+        const permissions = yield* documents.open(
+          "permissions",
+          Schema.Record(Schema.String, Permission),
+          {},
+        )
+        /** The digest of each automation I let start by itself, when I did. */
+        const turnedOn = yield* documents.open(
+          "turned-on",
+          Schema.Record(Schema.String, Schema.String),
+          {},
+        )
+
+        const permissionOf = ({ id, action }: Offered) =>
+          Effect.map(
+            permissions.get,
+            (chosen) => chosen[id] ?? (action.effect === "read" ? "allow" : "ask"),
+          )
+        const runs = yield* makeRuns({ hub, claude, permissionOf })
+
+        const find = Effect.fnUntraced(function* (id: string) {
+          const found = (yield* read).automations.find((one) => one.id === id)
+          return found ?? (yield* Failure.of("This project has no such file any more."))
+        })
+        const triggerOf = (
+          { id, on, digest }: Automation,
+          digests: Readonly<Record<string, string>>,
+        ): Trigger => {
+          if (on === null) return "none"
+          const known = digests[id]
+          return known === undefined ? "off" : known === digest ? "on" : "changed"
+        }
+        const turnOff = (id: string) =>
+          turnedOn.update(({ [id]: _, ...others }) => others).pipe(Effect.andThen(changes.publish))
+
+        const startOn = Effect.fnUntraced(function* (event: Happening) {
+          const digests = yield* turnedOn.get
+          for (const automation of (yield* read).automations) {
+            if (automation.on !== event.type || triggerOf(automation, digests) !== "on") continue
+            const since = (yield* Clock.currentTimeMillis) - HOUR
+            const recent = (yield* runs.all).filter(
+              (run) =>
+                run.automation === automation.id && run.event !== null && run.startedAt > since,
+            )
+            if (recent.length < STARTS_AN_HOUR) yield* runs.start(automation, event)
+            else {
+              yield* turnOff(automation.id)
+              yield* runs.refuse(automation, event, AutomationsMessages.text("tooMany"))
+            }
+          }
+        })
+        yield* Stream.fromSubscription(yield* hub.listen).pipe(
+          Stream.runForEach((happened) =>
+            Effect.gen(function* () {
+              const event = {
+                id: randomUUID(),
+                at: yield* Clock.currentTimeMillis,
+                ...happened,
+              }
+              yield* events.update((all) => [event, ...all].slice(0, EVENTS_KEPT))
+              yield* changes.publish
+              yield* startOn(event)
+            }).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logError(`Nothing started on ${happened.type}`, cause),
+              ),
+            ),
+          ),
+          Effect.forkScoped,
+        )
+
+        return {
+          ListAutomations: Effect.fnUntraced(function* () {
+            const found = yield* read
+            const digests = yield* turnedOn.get
+            return {
+              problems: found.problems,
+              automations: found.automations.map((automation) => ({
+                ...automation,
+                trigger: triggerOf(automation, digests),
+              })),
+            }
+          }),
+          StartAutomation: ({ id }) =>
+            Effect.flatMap(find(id), (automation) => runs.start(automation, null)),
+          TurnOn: Effect.fnUntraced(function* ({ id, digest }) {
+            const automation = yield* find(id)
+            if (automation.digest !== digest) {
+              return yield* Failure.of("Its file just changed: read it again first.")
+            }
+            yield* turnedOn.update((all) => ({ ...all, [id]: digest }))
+            yield* changes.publish
+          }),
+          TurnOff: ({ id }) => turnOff(id),
+          ListRuns: () => runs.all,
+          ReadRun: ({ id }) => runs.find(id),
+          StopRun: ({ id }) => runs.stop(id),
+          AnswerRun: ({ entry, allow }) => runs.answer(entry, allow),
+          ListActions: () =>
+            Effect.flatMap(hub.actions, (all) =>
+              Effect.forEach(all, (offered) =>
+                Effect.map(permissionOf(offered), (permission) => ({
+                  id: offered.id,
+                  title: offered.action.title,
+                  help: offered.action.help,
+                  effect: offered.action.effect,
+                  permission,
+                })),
+              ),
+            ),
+          SetPermission: Effect.fnUntraced(function* ({ action, permission }) {
+            yield* hub.action(action)
+            yield* permissions.update((all) => ({ ...all, [action]: permission }))
+            yield* changes.publish
+          }),
+          ListEvents: () => Effect.all({ events: events.get, types: hub.types }),
+        }
+      }),
+    ),
+  )

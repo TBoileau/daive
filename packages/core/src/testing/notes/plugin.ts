@@ -12,6 +12,7 @@ export const notes = definePlugin("notes", {
     loud: { kind: "toggle", label: literal("Loud"), initial: false },
     most: { kind: "number", label: literal("At most"), initial: 10, min: 1, max: 50 },
   },
+  events: { added: literal("A note is written") },
   rpcs: RpcGroup.make(
     Rpc.make("ListNotes", { success: Schema.Array(Schema.String) }),
     Rpc.make("AddNote", { payload: { note: Schema.String } }),

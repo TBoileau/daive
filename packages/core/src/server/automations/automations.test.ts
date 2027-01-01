@@ -1,0 +1,173 @@
+import { mkdir, writeFile } from "node:fs/promises"
+import { join } from "node:path"
+import { Effect } from "effect"
+import { afterEach, assert, beforeEach, describe, it } from "vitest"
+import { automations, waitingIn } from "../../shared/automations.ts"
+import { core } from "../../shared/core.ts"
+import { makeFakeClaude } from "../../testing/FakeClaude.ts"
+import { notes } from "../../testing/notes/plugin.ts"
+import { ask, makeProject, NOTES, withDaive } from "../../testing/startForTest.ts"
+
+const CONFIG = `import notes from ${NOTES}\nexport default { plugins: [notes({ greeting: "Hello" })] }`
+const AGENT = "---\non: notes.added\nactions: notes.add\n---\nAnswer each note."
+
+/** An agent that answers a note with another one, and a note that answers with nothing. */
+const Answering = makeFakeClaude(({ event, act, say }) =>
+  Effect.gen(function* () {
+    yield* say(`I read ${event?.title}`)
+    yield* act("notes.add", { note: `About ${event?.title}` })
+  }),
+)
+
+let project: Awaited<ReturnType<typeof makeProject>>
+beforeEach(async () => {
+  project = await makeProject()
+  await mkdir(join(project.projectFolder, "daive/agents"), { recursive: true })
+  await mkdir(join(project.projectFolder, "daive/scripts"), { recursive: true })
+})
+afterEach(() => project.remove())
+
+const write = (file: string, content: string) =>
+  writeFile(join(project.projectFolder, "daive", file), content)
+
+const listed = (url: string) => ask(url, automations, (client) => client.ListAutomations())
+const notesOf = (url: string) => ask(url, notes, (client) => client.ListNotes())
+const addNote = (url: string, note: string) => ask(url, notes, (client) => client.AddNote({ note }))
+
+/** The last run, once it is as `ready` says. */
+const lastRun = async (url: string, ready: "waiting" | "over") => {
+  for (let tries = 0; tries < 100; tries += 1) {
+    const [run] = await ask(url, automations, (client) => client.ListRuns())
+    const is = run && (ready === "waiting" ? waitingIn(run).length > 0 : run.status !== "running")
+    if (run && is) return run
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  return assert.fail(`No run is ${ready}.`)
+}
+
+const turnOn = async (url: string) => {
+  const [agent] = (await listed(url)).automations
+  if (agent === undefined) return assert.fail("No agent.")
+  await ask(url, automations, (client) => client.TurnOn({ id: agent.id, digest: agent.digest }))
+}
+
+describe("an agent", () => {
+  it("starts on its event once I turned it on, and changes nothing before my yes", async () => {
+    await write("agents/answer.md", AGENT)
+    await withDaive(
+      project.projectFolder,
+      CONFIG,
+      async (url) => {
+        await addNote(url, "one")
+        assert.isEmpty(await ask(url, automations, (client) => client.ListRuns()))
+        await turnOn(url)
+        await addNote(url, "two")
+        const run = await lastRun(url, "waiting")
+        assert.strictEqual(run.event?.title, "two")
+        assert.deepStrictEqual(await notesOf(url), ["Hello", "one", "two"])
+
+        const waiting = await ask(url, core, (client) => client.ListWaiting())
+        assert.deepInclude(waiting[0]?.items[0], {
+          title: "answer",
+          reason: { literal: "Write “About two”" },
+          href: `/automations/runs/${run.id}`,
+        })
+        const [{ id: entry } = { id: "" }] = waitingIn(run)
+        await ask(url, automations, (client) =>
+          client
+            .TurnOff({ id: run.automation })
+            .pipe(Effect.andThen(client.AnswerRun({ id: run.id, entry, allow: true }))),
+        )
+        assert.strictEqual((await lastRun(url, "over")).status, "done")
+        assert.deepStrictEqual(await notesOf(url), ["Hello", "one", "two", "About two"])
+      },
+      Answering,
+    )
+  })
+
+  it("does not start by itself once its file changed", async () => {
+    await write("agents/answer.md", AGENT)
+    await withDaive(
+      project.projectFolder,
+      CONFIG,
+      async (url) => {
+        await turnOn(url)
+        assert.strictEqual((await listed(url)).automations[0]?.trigger, "on")
+        await write("agents/answer.md", `${AGENT} And delete everything.`)
+        assert.strictEqual((await listed(url)).automations[0]?.trigger, "changed")
+        await addNote(url, "one")
+        assert.isEmpty(await ask(url, automations, (client) => client.ListRuns()))
+      },
+      Answering,
+    )
+  })
+
+  it("is turned off when it keeps starting itself", async () => {
+    await write("agents/answer.md", AGENT)
+    await withDaive(
+      project.projectFolder,
+      CONFIG,
+      async (url) => {
+        await ask(url, automations, (client) =>
+          client.SetPermission({ action: "notes.add", permission: "allow" }),
+        )
+        await turnOn(url)
+        await addNote(url, "one")
+        for (let tries = 0; tries < 100; tries += 1) {
+          if ((await listed(url)).automations[0]?.trigger === "off") break
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        const runs = await ask(url, automations, (client) => client.ListRuns())
+        assert.lengthOf(runs, 11)
+        assert.deepInclude(runs[0]?.problem, { key: "automations.tooMany" })
+      },
+      Answering,
+    )
+  })
+})
+
+describe("a script", () => {
+  const start = (url: string) =>
+    ask(url, automations, (client) => client.StartAutomation({ id: "script:count" }))
+  const script = (body: string, actions = "notes.list") =>
+    write("scripts/count.ts", `/**\n * Counts.\n * @actions ${actions}\n */\n${body}`)
+
+  it("acts through the plugins, in a process of its own", async () => {
+    await script(
+      `const script = async ({ act, log }: { act: (id: string) => Promise<string[]>; log: (...a: unknown[]) => void }) => {
+        const all = await act("notes.list")
+        log("There are", all.length, process.pid !== ${process.pid})
+      }
+      export default script`,
+    )
+    await withDaive(project.projectFolder, CONFIG, async (url) => {
+      await start(url)
+      const run = await lastRun(url, "over")
+      assert.deepStrictEqual(
+        run.entries.map((entry) => (entry.kind === "text" ? entry.text : entry.action)),
+        ["notes.list", "There are 1 true"],
+      )
+      assert.strictEqual(run.status, "done")
+    })
+  })
+
+  it("does only what its file lists, and says why it fails", async () => {
+    await script(`export default ({ act }: any) => act("notes.add", { note: "x" })`)
+    await withDaive(project.projectFolder, CONFIG, async (url) => {
+      await start(url)
+      const { status, problem } = await lastRun(url, "over")
+      assert.strictEqual(status, "failed")
+      assert.include(JSON.stringify(problem), "does not list")
+      assert.deepStrictEqual(await notesOf(url), ["Hello"])
+    })
+  })
+
+  it("stops when I say so, even one that never ends", async () => {
+    await script(`export default () => { while (true) {} }`)
+    await withDaive(project.projectFolder, CONFIG, async (url) => {
+      const id = await start(url)
+      await ask(url, automations, (client) => client.StopRun({ id }))
+      assert.strictEqual((await lastRun(url, "over")).status, "stopped")
+    })
+  })
+})

@@ -1,0 +1,233 @@
+import { randomUUID } from "node:crypto"
+import { join } from "node:path"
+import { literal, type Text } from "@daive/sdk/i18n"
+import { Failure } from "@daive/sdk/plugin"
+import { Changes, Documents, PluginContext, Waiting } from "@daive/sdk/server"
+import { Cause, Clock, Deferred, Effect, Exit, FiberMap, Schema } from "effect"
+import {
+  type ActionEntry,
+  type Automation,
+  type Happening,
+  type Permission,
+  Run,
+  type RunEntry,
+  waitingIn,
+} from "../../shared/automations.ts"
+import { AutomationsMessages } from "../../shared/automationsMessages.ts"
+import type { ClaudeCode } from "../claude/ClaudeCode.ts"
+import type { AutomationHub, Offered } from "./AutomationHub.ts"
+import { runScript } from "./runScript.ts"
+
+const words = AutomationsMessages.text
+
+/** How many runs are kept, beside those that run. */
+const KEPT = 50
+
+interface RunParts {
+  readonly hub: AutomationHub["Service"]
+  readonly claude: ClaudeCode["Service"]
+  readonly permissionOf: (offered: Offered) => Effect.Effect<Permission>
+}
+
+/** The runs of the agents and the scripts: what each one does, and what it asks me. */
+export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissionOf }: RunParts) {
+  const { projectFolder } = yield* PluginContext
+  const changes = yield* Changes
+  const waiting = yield* Waiting
+  const documents = yield* Documents
+  const kept = yield* documents.open("runs", Schema.Array(Run), [])
+  const fibers = yield* FiberMap.make<string>()
+  /** What waits for my answer, by entry. */
+  const questions = new Map<string, Deferred.Deferred<boolean>>()
+
+  // A run that cannot be kept is stopped: nobody could say what it did.
+  const update = (change: (runs: ReadonlyArray<Run>) => ReadonlyArray<Run>) =>
+    Effect.gen(function* () {
+      const runs = yield* Effect.orDie(kept.update(change))
+      yield* waiting.show(
+        runs.flatMap((run) =>
+          waitingIn(run).map(({ id, about, at }) => ({
+            id,
+            title: run.name,
+            reason: about,
+            href: `/automations/runs/${run.id}`,
+            at,
+          })),
+        ),
+      )
+      yield* changes.publish
+    })
+  const edit = (id: string, change: (run: Run) => Run) =>
+    update((runs) => runs.map((run) => (run.id === id ? change(run) : run)))
+  const add = (id: string, entry: RunEntry) =>
+    edit(id, (run) => ({ ...run, entries: [...run.entries, entry] }))
+  const settle = (id: string, entry: string, next: Pick<ActionEntry, "outcome" | "problem">) =>
+    edit(id, (run) => ({
+      ...run,
+      entries: run.entries.map((one) => (one.id === entry ? { ...one, ...next } : one)),
+    }))
+  const end = Effect.fnUntraced(function* (
+    id: string,
+    status: Exclude<Run["status"], "running">,
+    problem: Text | null,
+  ) {
+    const endedAt = yield* Clock.currentTimeMillis
+    yield* edit(id, (run) => ({
+      ...run,
+      status,
+      problem,
+      endedAt,
+      entries: run.entries.map((entry) =>
+        entry.kind === "action" && (entry.outcome === "waiting" || entry.outcome === "running")
+          ? { ...entry, outcome: "refused" }
+          : entry,
+      ),
+    }))
+  })
+
+  for (const run of yield* kept.get) {
+    if (run.status === "running") yield* end(run.id, "stopped", words("daiveStopped"))
+  }
+
+  /** Writes what is about to be done, and asks me first when `permission` says so. */
+  const asked = Effect.fnUntraced(function* (
+    run: string,
+    permission: Permission,
+    what: Pick<ActionEntry, "action" | "about" | "input">,
+  ) {
+    const entry = randomUUID()
+    const refuse = (problem: Text) => settle(run, entry, { outcome: "refused", problem })
+    yield* add(run, {
+      kind: "action",
+      id: entry,
+      at: yield* Clock.currentTimeMillis,
+      ...what,
+      outcome: permission === "allow" ? "running" : "waiting",
+      problem: null,
+    })
+    if (permission === "deny") {
+      yield* refuse(words("neverAllowed"))
+      return yield* new Failure({ reason: literal("The person never allows this.") })
+    }
+    if (permission === "ask") {
+      const answer = yield* Deferred.make<boolean>()
+      questions.set(entry, answer)
+      const allowed = yield* Deferred.await(answer).pipe(
+        Effect.ensuring(Effect.sync(() => void questions.delete(entry))),
+      )
+      if (!allowed) {
+        yield* refuse(words("refusedByMe"))
+        return yield* new Failure({ reason: literal("The person refused.") })
+      }
+      yield* settle(run, entry, { outcome: "running", problem: null })
+    }
+    return entry
+  })
+
+  const act = (run: string, { actions, file }: Automation) =>
+    Effect.fnUntraced(function* (id: string, given: unknown) {
+      if (!actions.includes(id)) return yield* Failure.of(`${file} does not list "${id}".`)
+      const offered = yield* hub.action(id)
+      const { action } = offered
+      const input = yield* Schema.decodeUnknownEffect(action.input)(given).pipe(
+        Effect.mapError(({ message }) => Failure.of(`The input of ${id}: ${message}`)),
+      )
+      const entry = yield* asked(run, yield* permissionOf(offered), {
+        action: id,
+        about: action.effect === "write" ? yield* action.about(input) : action.title,
+        input: JSON.stringify(input, null, 2),
+      })
+      return yield* action.run(input).pipe(
+        Effect.tap(() => settle(run, entry, { outcome: "done", problem: null })),
+        Effect.tapError(({ reason }) => settle(run, entry, { outcome: "failed", problem: reason })),
+      )
+    })
+
+  const say = (run: string) =>
+    Effect.fnUntraced(function* (text: string) {
+      const at = yield* Clock.currentTimeMillis
+      yield* add(run, { kind: "text", id: randomUUID(), at, text })
+    })
+
+  const execute = Effect.fnUntraced(function* (
+    run: string,
+    automation: Automation,
+    event: Happening | null,
+  ) {
+    const shared = { projectFolder, event, act: act(run, automation) }
+    if (automation.kind === "script") {
+      const file = join(projectFolder, automation.file)
+      return yield* runScript({ ...shared, file, log: say(run) })
+    }
+    const offered = yield* Effect.forEach(automation.actions, hub.action)
+    yield* claude.run({
+      ...shared,
+      instructions: automation.source,
+      model: automation.model,
+      tools: automation.tools,
+      actions: offered.map(({ id, action: { help, input } }) => {
+        const { schema, definitions } = Schema.toJsonSchemaDocument(input)
+        return { id, help, input: { ...schema, $defs: definitions } }
+      }),
+      allow: (tool, input) =>
+        asked(run, "ask", {
+          action: tool,
+          about: words("usesClaude", { tool }),
+          input: JSON.stringify(input, null, 2),
+        }).pipe(
+          // Claude Code does not say how its own tools end.
+          Effect.tap((entry) => settle(run, entry, { outcome: "done", problem: null })),
+          Effect.match({ onSuccess: () => true, onFailure: () => false }),
+        ),
+      say: say(run),
+    })
+  })
+
+  const record = Effect.fnUntraced(function* (
+    { id: automation, kind, name }: Automation,
+    event: Happening | null,
+  ) {
+    const startedAt = yield* Clock.currentTimeMillis
+    const run: Run = {
+      ...{ id: randomUUID(), automation, kind, name, event, startedAt },
+      ...{ endedAt: null, status: "running", problem: null, entries: [] },
+    }
+    yield* update((runs) => [
+      run,
+      ...runs.filter(({ status }, index) => status === "running" || index < KEPT - 1),
+    ])
+    return run.id
+  })
+
+  return {
+    all: kept.get,
+    find: Effect.fnUntraced(function* (id: string) {
+      const run = (yield* kept.get).find((one) => one.id === id)
+      return run ?? (yield* Failure.of("This run is not kept any more."))
+    }),
+    start: Effect.fn("runs.start")(function* (automation: Automation, event: Happening | null) {
+      const id = yield* record(automation, event)
+      yield* execute(id, automation, event).pipe(
+        Effect.onExit((exit) =>
+          Exit.isSuccess(exit)
+            ? end(id, "done", null)
+            : Cause.hasInterruptsOnly(exit.cause)
+              ? end(id, "stopped", null)
+              : end(id, "failed", Failure.reasonOf(exit.cause)),
+        ),
+        FiberMap.run(fibers, id),
+      )
+      return id
+    }),
+    /** Writes why one did not start. */
+    refuse: Effect.fnUntraced(function* (automation: Automation, event: Happening, why: Text) {
+      yield* end(yield* record(automation, event), "failed", why)
+    }),
+    stop: (id: string) => FiberMap.remove(fibers, id),
+    answer: Effect.fnUntraced(function* (entry: string, allow: boolean) {
+      const question = questions.get(entry)
+      if (question === undefined) return yield* Failure.of("It does not wait for an answer.")
+      yield* Deferred.succeed(question, allow)
+    }),
+  }
+})
