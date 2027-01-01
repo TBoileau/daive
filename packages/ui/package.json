@@ -1,0 +1,58 @@
+{
+  "name": "@daive/ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The interface of Daive: theme, components and layouts, seen and tested in Storybook.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./content": "./src/content/index.ts",
+    "./types": "./src/types.ts",
+    "./i18n": "./src/i18n/index.ts",
+    "./i18n/react": "./src/i18n/react.tsx",
+    "./theme.css": "./src/theme.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "storybook": "storybook dev --port 6006 --host 127.0.0.1",
+    "build-storybook": "storybook build"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "3.1.4",
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/sortable": "10.0.0",
+    "@xyflow/react": "13.0.3",
+    "cmdk": "1.1.1",
+    "d3-force": "3.0.0",
+    "diff": "9.0.0",
+    "github-slugger": "2.0.0",
+    "lucide-react": "^1.87.0",
+    "monaco-editor": "0.58.0",
+    "radix-ui": "1.8.4",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
+    "tailwindcss": "catalog:"
+  },
+  "devDependencies": {
+    "@storybook/addon-a11y": "11.1.2",
+    "@storybook/addon-docs": "11.1.2",
+    "@storybook/addon-themes": "11.1.2",
+    "@storybook/addon-vitest": "11.1.2",
+    "@storybook/react-vite": "11.1.2",
+    "@tailwindcss/vite": "catalog:",
+    "@types/d3-force": "3.0.10",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "@vitest/browser-playwright": "5.1.2",
+    "happy-dom": "catalog:",
+    "playwright": "1.66.1",
+    "storybook": "11.1.2",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}
