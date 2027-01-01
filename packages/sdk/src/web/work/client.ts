@@ -7,10 +7,28 @@ export const work = pluginClient({ id: WORK, rpcs: workRpcs })
 
 export const storesAtom = work.query("ListStores", undefined)
 export const viewsAtom = work.query("ListViews", undefined)
+export const templatesAtom = work.query("ListTemplates", undefined)
 export const workspacesAtom = work.query("ListWorkspaces", undefined)
 export const runnablesAtom = work.query("ListRunnables", undefined)
 export const abilitiesAtom = work.query("ListAbilities", undefined)
 export const schemasAtom = work.query("ListSchemas", undefined)
+
+/** Items of a store: atoms are told apart by a text. */
+export interface ItemsAsked {
+  readonly store: string
+  /** All of them without. */
+  readonly view: string | null
+  readonly most: number
+}
+const itemsOf = Atom.family((asked: string) => {
+  const { store, view, most } = JSON.parse(asked) as ItemsAsked
+  const [plugin = ""] = store.split(".")
+  const payload = { store, conditions: [], most, ...(view === null ? {} : { view }) }
+  // They change with the plugin that has them.
+  return work.query("ListItems", payload, { reactivityKeys: [WORK, plugin] })
+})
+export const itemsAtom = ({ store, view, most }: ItemsAsked) =>
+  itemsOf(JSON.stringify({ store, view, most }))
 
 /** What ran on an item, or of something that runs: atoms are told apart by a text. */
 export interface WorkOf {

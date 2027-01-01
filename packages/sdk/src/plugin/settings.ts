@@ -10,12 +10,12 @@ const words = {
   connects: Schema.optionalKey(Schema.Boolean),
 }
 
-const ToggleSetting = Schema.Struct({
+export const ToggleSetting = Schema.Struct({
   ...words,
   kind: Schema.Literal("toggle"),
   initial: Schema.Boolean,
 })
-const NumberSetting = Schema.Struct({
+export const NumberSetting = Schema.Struct({
   ...words,
   kind: Schema.Literal("number"),
   initial: Schema.Number,
@@ -23,7 +23,7 @@ const NumberSetting = Schema.Struct({
   max: Schema.Number,
   unit: Schema.optionalKey(Text),
 })
-const TextSetting = Schema.Struct({
+export const TextSetting = Schema.Struct({
   ...words,
   kind: Schema.Literal("text"),
   initial: Schema.String,
@@ -31,7 +31,7 @@ const TextSetting = Schema.Struct({
   pattern: Schema.optionalKey(Schema.String),
   placeholder: Schema.optionalKey(Schema.String),
 })
-const ChoiceSetting = Schema.Struct({
+export const ChoiceSetting = Schema.Struct({
   ...words,
   kind: Schema.Literal("choice"),
   initial: Schema.String,
@@ -39,7 +39,7 @@ const ChoiceSetting = Schema.Struct({
     Schema.Struct({ value: Schema.String, label: Text, help: Schema.optionalKey(Text) }),
   ),
 })
-const ListSetting = Schema.Struct({
+export const ListSetting = Schema.Struct({
   ...words,
   kind: Schema.Literal("list"),
   initial: Schema.Array(Schema.String),

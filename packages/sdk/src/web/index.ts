@@ -34,14 +34,24 @@ export {
 } from "./runnables/useRunnableEditor.tsx"
 export { SourceIcons, SourceMark } from "./SourceMark.tsx"
 export { SourceProblems, SourcesFreshness } from "./Sources.tsx"
+export { TemplateBox, type TemplateBoxProps } from "./templates/TemplateBox.tsx"
+export {
+  TemplateComponents,
+  type TemplateOfDaive,
+  TemplateSlot,
+  type TemplateSlotProps,
+} from "./templates/TemplateSlot.tsx"
+export { workTemplates } from "./templates/workTemplates.tsx"
 export { useDraft } from "./useDraft.ts"
 export { hasRoomBeside, Workbench, WorkbenchForm, type WorkbenchProps } from "./Workbench.tsx"
 export {
   abilitiesAtom,
+  itemsAtom,
   REACTIVITY,
   runnablesAtom,
   schemasAtom,
   storesAtom,
+  templatesAtom,
   viewsAtom,
   workspacesAtom,
 } from "./work/client.ts"

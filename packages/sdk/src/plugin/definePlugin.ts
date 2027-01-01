@@ -4,6 +4,7 @@ import { type Rpc, RpcGroup } from "effect/rpc"
 import type { ServerPlugin } from "../server/defineServerPlugin.ts"
 import { type EventKind, type EventKinds, eventKindOf } from "./events.ts"
 import type { FixableOf, SettingsSpec } from "./settings.ts"
+import { TEMPLATE_NAME, type TemplateSpecs } from "./template.ts"
 
 /** A connector feeds the others from a service outside; a plugin brings a notion and its pages. */
 export type PluginKind = "plugin" | "connector"
@@ -18,6 +19,7 @@ export interface Plugin<
   Rpcs extends Rpc.Any = Rpc.Any,
   Settings extends SettingsSpec = SettingsSpec,
   Events extends EventKinds = EventKinds,
+  Templates extends TemplateSpecs = TemplateSpecs,
 > {
   /** In its addresses, its files and its requests: `issues`. */
   readonly id: Id
@@ -30,12 +32,17 @@ export interface Plugin<
   readonly settings: Settings
   /** What happens in it, that scripts and agents may start on: `created` is `issues.created`. */
   readonly events: { readonly [Name in keyof Events]: EventKind }
+  /** The pieces of interface it brings; its web side has the code of each, by the same name. */
+  readonly templates: Templates
   /** What its web side asks its server side. */
   readonly rpcs: RpcGroup.RpcGroup<Rpcs>
 }
 
 /** Any plugin, where only its words and its id matter. */
-export type AnyPlugin = Pick<Plugin, "id" | "kind" | "name" | "description" | "settings" | "events">
+export type AnyPlugin = Pick<
+  Plugin,
+  "id" | "kind" | "name" | "description" | "settings" | "events" | "templates"
+>
 
 /** Where the server side of a plugin answers: `/api/rpc/issues`. */
 export const RPC_PATH = "/api/rpc"
@@ -49,6 +56,7 @@ export const definePlugin = <
   Rpcs extends Rpc.Any = never,
   const Settings extends SettingsSpec = Record<never, never>,
   const Events extends EventKinds = Record<never, never>,
+  const Templates extends TemplateSpecs = Record<never, never>,
 >(
   id: Id,
   given: {
@@ -57,10 +65,13 @@ export const definePlugin = <
     readonly options?: Options
     readonly settings?: Settings
     readonly events?: Events
+    readonly templates?: Templates
     readonly rpcs?: RpcGroup.RpcGroup<Rpcs>
   },
-): Plugin<Id, Options, Rpcs, Settings, Events> => {
+): Plugin<Id, Options, Rpcs, Settings, Events, Templates> => {
   if (!ID.test(id)) throw new Error(`"${id}" is not a plugin id: lowercase letters, digits, "-"`)
+  const wrong = Object.keys(given.templates ?? {}).find((name) => !TEMPLATE_NAME.test(name))
+  if (wrong !== undefined) throw new Error(`"${wrong}" is not the name of a template: letters`)
   return {
     id,
     kind: "plugin",
@@ -72,6 +83,7 @@ export const definePlugin = <
     events: Object.fromEntries(
       Object.entries(given.events ?? {}).map(([name, kind]) => [name, eventKindOf(kind)]),
     ) as { readonly [Name in keyof Events]: EventKind },
+    templates: given.templates ?? ({} as Templates),
     rpcs: given.rpcs ?? (RpcGroup.make() as RpcGroup.Any as RpcGroup.RpcGroup<Rpcs>),
   }
 }

@@ -17,6 +17,8 @@ export interface ReferenceKind extends ReferenceKindInfo {
   readonly plugin?: string
   /** All there is to know of one, for Claude; `schemas` are those of the project. */
   readonly read: (id: string, schemas: NamedSchemas) => Effect.Effect<string, Failure>
+  /** The id a page asks one by, when it is cited by another: a template is given this one. */
+  readonly idOf?: (id: string) => Effect.Effect<string, Failure>
   /** The item of a store it is, for a kind of which something may start on one. */
   readonly item?: (id: string) => Effect.Effect<ItemRef, Failure>
 }

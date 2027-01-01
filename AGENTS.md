@@ -14,6 +14,7 @@ UI work: read `packages/ui/AGENTS.md` first.
 - plugin, in `plugins`: copy `packages/core/src/testing/notes`. Domain plugin owns contract, connector fills it
 - domain plugin: `makeMirror` reads sources, `Actions` and `Events` open it to agents and scripts
 - thing to cite as `@prefix/id`: store and what runs give theirs, `serveReferences` for the rest
+- piece of interface shown elsewhere too: `templates` of `definePlugin`, drawn in `TemplateBox`. Store and what runs give theirs
 - connector, in `connectors`: copy `connectors/linear`. `defineConnector`, `makeConnection`, `makeSend`, `defineWebConnector`. Tests and demos run on its `./fake`, never on real service
 - what person may choose: a setting of plugin (`settings`), kind `secret` for what page must never read
 - token or secret: `Credentials`, which is keychain of computer. Never `Documents`. Tests and demos: `makeFileVault`
