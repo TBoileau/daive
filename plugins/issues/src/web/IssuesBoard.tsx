@@ -1,4 +1,4 @@
-import { useRun } from "@daive/sdk/web"
+import { SourceMark, useRun } from "@daive/sdk/web"
 import { Board } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { useState } from "react"
@@ -50,6 +50,7 @@ export const IssuesBoard = ({
         <a href={issueHref(issue.id)} className="flex flex-col gap-1.5">
           <span className="flex items-center gap-1.5 text-small text-tertiary">
             <IssuePriority priority={issue.priority} />
+            <SourceMark source={issue.source} />
             {issue.key}
           </span>
           <span className="text-body text-primary">{issue.title}</span>

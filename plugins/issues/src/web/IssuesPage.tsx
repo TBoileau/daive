@@ -1,4 +1,11 @@
-import { SourceProblems, SourcesFreshness, useFilters, useLoadable, useRun } from "@daive/sdk/web"
+import {
+  SourceMark,
+  SourceProblems,
+  SourcesFreshness,
+  useFilters,
+  useLoadable,
+  useRun,
+} from "@daive/sdk/web"
 import {
   AsyncContent,
   Button,
@@ -161,7 +168,8 @@ const IssuesList = ({ issues }: { readonly issues: ReadonlyArray<Issue> }) => {
           title={issue.title}
           badges={<IssueStateBadge state={issue.state} />}
           meta={[
-            <span key="key" className="tabular-nums">
+            <span key="key" className="inline-flex items-center gap-1.5 tabular-nums">
+              <SourceMark source={issue.source} />
               {issue.key}
             </span>,
             ...(issue.assignee === null ? [] : [issue.assignee.name]),
