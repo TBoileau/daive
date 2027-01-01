@@ -74,7 +74,12 @@ export const issuesStore = defineStore<Issue>({
     { name: "updated", label: words("updated"), type: "date", read: ({ updatedAt }) => updatedAt },
   ],
   belongs: ["project", "place", "labels"],
-  item: (issue) => ({ id: issue.id, title: titleOf(issue), href: issueHref(issue.id) }),
+  item: (issue) => ({
+    id: issue.id,
+    key: issue.key,
+    title: titleOf(issue),
+    href: issueHref(issue.id),
+  }),
   views: [
     { id: "issues.open", name: words("viewOpen"), conditions: [OPEN] },
     {
