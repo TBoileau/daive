@@ -1,15 +1,3 @@
 @import "../src/theme.css";
 @source "../stories";
 @source "./";
-
-@layer base {
-  body {
-    background-color: var(--color-canvas);
-    color: var(--daive-text-primary);
-    font-family: var(--font-sans);
-    font-size: var(--text-body);
-    line-height: var(--text-body--line-height);
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
-}
