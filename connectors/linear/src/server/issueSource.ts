@@ -1,11 +1,13 @@
-import type {
-  Issue,
-  IssueComment,
-  IssuePatch,
-  IssueSource,
-  IssueTarget,
-  Priority,
-  StateType,
+import {
+  type Issue,
+  type IssueComment,
+  type IssuePatch,
+  type IssueSource,
+  type IssueTarget,
+  isOpen,
+  type Linked,
+  type Priority,
+  type StateType,
 } from "@daive/plugin-issues/contract"
 import type { Account } from "@daive/sdk/plugin"
 import { Failure } from "@daive/sdk/plugin"
@@ -21,7 +23,10 @@ const MAX_PAGES = 10
 
 const FIELDS = `id identifier title url description priority createdAt updatedAt estimate dueDate
   state { id name type } team { key } assignee { id displayName avatarUrl }
-  labels(first: 10) { nodes { name } } cycle { number name } project { name url }`
+  labels(first: 10) { nodes { name } } cycle { number name } project { name url }
+  projectMilestone { name }`
+
+const LINKED = "id identifier title url state { type }"
 
 const State = Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.String })
 const Named = Schema.Struct({ name: Schema.String })
@@ -51,6 +56,7 @@ const Node = Schema.Struct({
     Schema.Struct({ number: Schema.Number, name: Schema.NullOr(Schema.String) }),
   ),
   project: Schema.NullOr(Schema.Struct({ name: Schema.String, url: Schema.String })),
+  projectMilestone: Schema.NullOr(Named),
 })
 type Node = typeof Node.Type
 
@@ -79,13 +85,22 @@ const typeOf = (type: string): StateType => TYPES[type] ?? "backlog"
 const priorityOf = (priority: number): Priority =>
   priority === 1 || priority === 2 || priority === 3 || priority === 4 ? priority : 0
 
-const extrasOf = ({ cycle, project, estimate, dueDate }: Node): Issue["extras"] => [
+const extrasOf = ({
+  cycle,
+  project,
+  projectMilestone,
+  estimate,
+  dueDate,
+}: Node): Issue["extras"] => [
   ...(cycle === null
     ? []
     : [{ label: LinearMessages.text("cycle"), value: cycle.name ?? `${cycle.number}`, url: null }]),
   ...(project === null
     ? []
     : [{ label: LinearMessages.text("project"), value: project.name, url: project.url }]),
+  ...(projectMilestone === null
+    ? []
+    : [{ label: LinearMessages.text("milestone"), value: projectMilestone.name, url: null }]),
   ...(estimate === null
     ? []
     : [{ label: LinearMessages.text("estimate"), value: `${estimate}`, url: null }]),
@@ -108,6 +123,7 @@ const issueOf = (node: Node, me: string): Issue => ({
   mine: node.assignee?.id === me,
   labels: node.labels.nodes.map(({ name }) => name),
   ...(node.project === null ? {} : { project: node.project.name }),
+  ...(node.projectMilestone === null ? {} : { milestone: node.projectMilestone.name }),
   url: node.url,
   createdAt: Date.parse(node.createdAt),
   updatedAt: Date.parse(node.updatedAt),
@@ -228,6 +244,27 @@ export const makeIssueSource = Effect.fn("makeIssueSource")(function* ({
             )
             .toSorted((a, b) => a.at - b.at),
       ),
+    links: (issue) =>
+      Effect.map(
+        ask(
+          "Links",
+          `query Links($id: String!) { issue(id: $id) {
+            relations(first: 50) { nodes { type relatedIssue { ${LINKED} } } }
+            inverseRelations(first: 50) { nodes { type issue { ${LINKED} } } }
+            attachments(first: 50) { nodes { id title url metadata } } } }`,
+          { id: own(issue.id) },
+          Links,
+        ),
+        ({ issue: { relations, inverseRelations, attachments } }) => ({
+          blocks: relations.nodes
+            .filter(isBlocking)
+            .map(({ relatedIssue }) => linkedOf(relatedIssue)),
+          blockedBy: inverseRelations.nodes
+            .filter(isBlocking)
+            .map(({ issue: other }) => linkedOf(other)),
+          pullRequests: attachments.nodes.flatMap(pullRequestOf),
+        }),
+      ),
     create: Effect.fn("linear.create")(function* (target, { title, body, priority, mine }) {
       const key = own(target)
       const team = (yield* allTeams).find((one) => one.key === key)
@@ -274,6 +311,65 @@ const IssuesPage = Schema.Struct({
     }),
   }),
 })
+
+const LinkedNode = Schema.Struct({
+  id: Schema.String,
+  identifier: Schema.String,
+  title: Schema.String,
+  url: Schema.String,
+  state: Schema.Struct({ type: Schema.String }),
+})
+
+const Attachment = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  url: Schema.String,
+  /** Whatever the integration that attached it wrote. */
+  metadata: Schema.Unknown,
+})
+
+const Links = Schema.Struct({
+  issue: Schema.Struct({
+    relations: Schema.Struct({
+      nodes: Schema.Array(Schema.Struct({ type: Schema.String, relatedIssue: LinkedNode })),
+    }),
+    inverseRelations: Schema.Struct({
+      nodes: Schema.Array(Schema.Struct({ type: Schema.String, issue: LinkedNode })),
+    }),
+    attachments: Schema.Struct({ nodes: Schema.Array(Attachment) }),
+  }),
+})
+
+const isBlocking = ({ type }: { readonly type: string }) => type === "blocks"
+
+const linkedOf = ({ id, identifier, title, url, state }: typeof LinkedNode.Type): Linked => ({
+  id: `${SOURCE}:${id}`,
+  key: identifier,
+  title,
+  url,
+  over: !isOpen(typeOf(state.type)),
+})
+
+const WithStatus = Schema.Struct({ status: Schema.String })
+const OVER: Readonly<Record<string, boolean>> = {
+  merged: true,
+  closed: true,
+  open: false,
+  draft: false,
+}
+
+/** An attachment that is a pull request, known by its address; nothing for any other. */
+const pullRequestOf = ({
+  id,
+  title,
+  url,
+  metadata,
+}: typeof Attachment.Type): ReadonlyArray<Linked> => {
+  const [, repository, number] = /\/([^/]+)\/(?:-\/)?(?:pull|merge_requests)\/(\d+)/.exec(url) ?? []
+  if (number === undefined) return []
+  const over = Schema.is(WithStatus)(metadata) ? (OVER[metadata.status] ?? null) : null
+  return [{ id: `${SOURCE}:${id}`, key: `${repository}#${number}`, title, url, over }]
+}
 
 const Comments = Schema.Struct({
   issue: Schema.Struct({

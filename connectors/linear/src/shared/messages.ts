@@ -21,6 +21,7 @@ export const LinearMessages = defineMessages("linear", {
     addressHint: "Where Linear is.",
     cycle: "Cycle",
     project: "Project",
+    milestone: "Milestone",
     estimate: "Estimate",
     due: "Due",
     appHelp: "An OAuth app of my workspace, which I name as I want, with the callback below.",
