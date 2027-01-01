@@ -54,14 +54,22 @@ export interface FakePull {
   reviewRequests: { readonly nodes: ReadonlyArray<{ readonly requestedReviewer: typeof ME }> }
   readonly latestOpinionatedReviews: { readonly nodes: ReadonlyArray<{ readonly state: string }> }
   readonly reviewThreads: { readonly nodes: ReadonlyArray<{ readonly isResolved: boolean }> }
-  readonly commits: { readonly nodes: ReadonlyArray<object> }
+  commits: { readonly nodes: ReadonlyArray<object> }
   readonly comments: { readonly nodes: Array<Said> }
   readonly reviews: {
     readonly nodes: Array<
       Said & {
         readonly state: string
         readonly comments: {
-          readonly nodes: ReadonlyArray<Said & { readonly path: string; readonly line: number }>
+          readonly nodes: Array<
+            Said & {
+              readonly fullDatabaseId: string
+              readonly path: string
+              readonly line: number
+              readonly diffHunk: string
+              readonly replyTo: { readonly id: string } | null
+            }
+          >
         }
       }
     >
@@ -97,24 +105,51 @@ const repository = (url: string, name: string) => ({
   url: `${url}/${OWNER}/${name}`,
 })
 
-const checks = (...states: ReadonlyArray<"SUCCESS" | "FAILURE" | null>) => ({
-  nodes: [
-    {
-      commit: {
-        statusCheckRollup: {
-          contexts: {
-            nodes: states.map((conclusion, index) => ({
-              name: ["lint", "test", "build"][index] ?? "check",
-              status: conclusion === null ? "IN_PROGRESS" : "COMPLETED",
-              conclusion,
-              detailsUrl: null,
-            })),
+let runs = 0
+const checks = (...states: ReadonlyArray<"SUCCESS" | "FAILURE" | null>) => {
+  runs += 1
+  return {
+    nodes: [
+      {
+        commit: {
+          statusCheckRollup: {
+            contexts: {
+              nodes: states.map((conclusion, index) => ({
+                name: ["lint", "test", "build"][index] ?? "check",
+                status: conclusion === null ? "IN_PROGRESS" : "COMPLETED",
+                conclusion,
+                detailsUrl: `https://github.test/acme/shop/actions/runs/${runs}/job/${runs}${index}`,
+              })),
+            },
           },
         },
       },
-    },
-  ],
-})
+    ],
+  }
+}
+
+/** The same checks, those that failed running. */
+export const runningAgain = (commits: FakePull["commits"]): FakePull["commits"] =>
+  JSON.parse(
+    JSON.stringify(commits).replaceAll(
+      '"status":"COMPLETED","conclusion":"FAILURE"',
+      '"status":"IN_PROGRESS","conclusion":null',
+    ),
+  )
+
+export const FAILED_LOG = [
+  "pnpm test",
+  "",
+  " RUN  the gift cards",
+  " \u001b[31mFAIL\u001b[0m  src/payment/giftCard.test.ts > pays for shipping",
+  "AssertionError: expected 12.5 to equal 17.4",
+  "    at src/payment/giftCard.test.ts:41:12",
+  "",
+  " Tests  1 failed | 86 passed (87)",
+  "Error: Process completed with exit code 1.",
+]
+  .map((line, index) => `2026-12-31T10:00:${10 + index}.1234567Z ${line}`)
+  .join("\n")
 
 const CART_PATCH = `@@ -12,9 +12,12 @@ export const readCart = (storage: Storage): Cart => {
    const saved = storage.getItem("cart")
@@ -252,6 +287,9 @@ export const seedPulls = (url: string): Array<FakePull> => {
                   createdAt: ago(2),
                   path: "src/cart/storage.ts",
                   line: 17,
+                  fullDatabaseId: "9001",
+                  diffHunk: CART_PATCH.split("\n").slice(0, 8).join("\n"),
+                  replyTo: null,
                 },
               ],
             },

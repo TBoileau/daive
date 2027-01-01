@@ -1,6 +1,6 @@
 import type { Failure } from "@daive/sdk/plugin"
 import type { Send } from "@daive/sdk/server"
-import { Effect, Option, Schema } from "effect"
+import { Effect, identity, Option, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { GITHUB } from "../shared/plugin.ts"
 
@@ -35,7 +35,7 @@ export const problemIn = (status: number, body: unknown): string | null => {
     return "GitHub was asked too much: it answers again within the hour."
   }
   if (error?.type === "NOT_FOUND" || /not accessible by/i.test(words ?? "")) {
-    return `GitHub does not let Daive in there: install its app on the repository. It said: ${words}`
+    return `GitHub does not let Daive do that: install its app on the repository, or give it the permission it lacks (Actions, for the checks). It said: ${words}`
   }
   return error !== undefined || status >= 400 ? words : null
 }
@@ -50,6 +50,7 @@ export const makeApi = <E>(
   const signed = Effect.fnUntraced(function* <A, I>(
     request: HttpClientRequest.HttpClientRequest,
     schema: Schema.Codec<A, I>,
+    as?: "text",
   ) {
     return yield* send(
       request.pipe(
@@ -58,8 +59,25 @@ export const makeApi = <E>(
         HttpClientRequest.setHeader("user-agent", "daive"),
       ),
       schema,
+      as,
     )
   })
+  const rest = <A, I>(
+    method: "GET" | "POST",
+    path: string,
+    schema: Schema.Codec<A, I>,
+    { as, body }: { readonly as?: "text"; readonly body?: object } = {},
+  ) =>
+    Effect.flatMap(addresses, ({ rest: url }) =>
+      signed(
+        HttpClientRequest.make(method)(`${url}${path}`).pipe(
+          HttpClientRequest.setHeader("accept", "application/vnd.github+json"),
+          body === undefined ? identity : HttpClientRequest.bodyJsonUnsafe(body),
+        ),
+        schema,
+        as,
+      ),
+    )
   return {
     graphql: <A, I>(
       operation: string,
@@ -78,15 +96,11 @@ export const makeApi = <E>(
         ),
         Effect.map(({ data }) => data),
       ),
-    get: <A, I>(path: string, schema: Schema.Codec<A, I>) =>
-      Effect.flatMap(addresses, ({ rest }) =>
-        signed(
-          HttpClientRequest.get(`${rest}${path}`).pipe(
-            HttpClientRequest.setHeader("accept", "application/vnd.github+json"),
-          ),
-          schema,
-        ),
-      ),
+    get: <A, I>(path: string, schema: Schema.Codec<A, I>) => rest("GET", path, schema),
+    /** What is not JSON: a log. */
+    text: (path: string) => rest("GET", path, Schema.String, { as: "text" }),
+    post: (path: string, body?: object) =>
+      rest("POST", path, Schema.Unknown, body === undefined ? {} : { body }),
   }
 }
 

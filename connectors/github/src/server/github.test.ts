@@ -145,6 +145,12 @@ describe("the pull requests of GitHub", () => {
         ],
       )
 
+      const about = comments.find(({ where }) => where !== null)
+      assert.match(about?.code ?? "", /checkDiscount\(code, lines\)$/)
+      yield* pulls.reply?.(asked, about?.id ?? "", "It is") ?? Effect.void
+      const answer = (yield* pulls.comments(asked)).find(({ body }) => body === "It is")
+      assert.strictEqual(answer?.replyTo, about?.id)
+
       yield* Effect.flip(pulls.merge({ ...mine, head: "an older one" }, "squash"))
       assert.strictEqual((yield* pulls.merge(mine, "squash")).state, "merged")
     }).pipe(Effect.scoped),
@@ -165,6 +171,28 @@ describe("the pull requests of GitHub", () => {
       const created = yield* pulls.create(shop?.id ?? "", draft)
       assert.deepInclude(created, { title: "New", draft: true, mine: true })
       assert.strictEqual(fake.pulls[0]?.headRefName, "faster-search")
+    }).pipe(Effect.scoped),
+  )
+})
+
+describe("the checks of GitHub", () => {
+  it.live("give the log of one that failed, and run again", () =>
+    Effect.gen(function* () {
+      const { pulls } = yield* connected
+      const read = Effect.map(pulls.list, (all) => all.find(({ key }) => key === "shop#39"))
+      const pull = yield* read
+      const failed = pull?.checks.find(({ state }) => state === "failed")
+      if (pull === undefined || failed === undefined || !pulls.log || !pulls.rerun) {
+        return assert.fail("no check that failed")
+      }
+      const log = yield* pulls.log(pull, failed)
+      assert.match(log, /^pnpm test\n/)
+      assert.include(log, " FAIL  src/payment/giftCard.test.ts")
+      yield* pulls.rerun(pull, [failed])
+      assert.deepStrictEqual(
+        (yield* read)?.checks.map(({ state }) => state),
+        ["passed", "pending", "passed"],
+      )
     }).pipe(Effect.scoped),
   )
 })

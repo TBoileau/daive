@@ -7,11 +7,13 @@ import { type FakeAnswer, type FakeRequest, fakeService } from "@daive/sdk/testi
 import { Effect } from "effect"
 import {
   BRANCHES,
+  FAILED_LOG,
   type FakeIssue,
   type FakePull,
   ME,
   OWNER,
   REPOSITORIES,
+  runningAgain,
   seedIssues,
   seedPulls,
 } from "./world.ts"
@@ -204,6 +206,9 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
     return issue
   }
 
+  const reviewComments = () =>
+    pulls.flatMap(({ reviews }) => reviews.nodes).flatMap(({ comments }) => comments.nodes)
+
   const graphql = ({ headers, body, url: { origin } }: FakeRequest): FakeAnswer => {
     const given = String(headers.authorization ?? "").replace(/^Bearer /, "")
     if (!tokens.has(given)) return { status: 401, body: { message: "Bad credentials" } }
@@ -278,6 +283,8 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
       case "Comments":
       case "Conversation":
         return data({ node: pull ?? issue ?? null })
+      case "ReviewComment":
+        return data({ node: reviewComments().find((one) => one.id === variables.id) ?? null })
       case "addComment":
         ;(pull ?? issue)?.comments.nodes.push(said(input.body))
         touch(pull ?? issue)
@@ -338,6 +345,30 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
         (one) => one.repository.name === name && one.number === Number(number),
       )
       return { body: pull?.files ?? [] }
+    }
+    const [, job] = /\/actions\/jobs\/(\d+)\/logs$/.exec(pathname) ?? []
+    if (job !== undefined) return { body: FAILED_LOG }
+    const [, answered] = /\/pulls\/\d+\/comments\/(\d+)\/replies$/.exec(pathname) ?? []
+    if (answered !== undefined) {
+      const first = reviewComments().find((one) => one.fullDatabaseId === answered)
+      const review = pulls
+        .flatMap(({ reviews }) => reviews.nodes)
+        .find(({ comments }) => comments.nodes.some((one) => one === first))
+      if (first === undefined) return { status: 404, body: { message: "Not Found" } }
+      review?.comments.nodes.push({
+        ...first,
+        ...said(JSON.parse(request.body).body),
+        fullDatabaseId: `${Date.now()}`,
+        replyTo: { id: first.id },
+      })
+      return { status: 201, body: {} }
+    }
+    const [, run] = /\/actions\/runs\/(\d+)\/rerun-failed-jobs$/.exec(pathname) ?? []
+    if (run !== undefined) {
+      const pull = pulls.find((one) => JSON.stringify(one.commits).includes(`/runs/${run}/`))
+      if (pull === undefined) return { status: 404, body: { message: "Not Found" } }
+      pull.commits = runningAgain(pull.commits)
+      return { status: 201, body: {} }
     }
     switch (pathname) {
       case "/login/device/code":

@@ -26,7 +26,7 @@ export const GitHubMessages = defineMessages("github", {
     addressHint: "The one of my company, when it has its own GitHub.",
     milestone: "Milestone",
     tokenHelp:
-      "A fine-grained personal access token that may read and write Contents, Issues and Pull requests.",
+      "A fine-grained personal access token that may read and write Contents, Issues, Pull requests and Actions.",
     appHelp:
       "A GitHub App of mine. The page opens filled in: I name it, create it, then install it on my repositories. To sign in without a secret, turn on Device Flow there.",
   },
