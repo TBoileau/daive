@@ -25,6 +25,7 @@ export {
 export { makePageSignIn } from "./makePageSignIn.ts"
 export { makeSend, type Send } from "./makeSend.ts"
 export { type FileFormat, openFiles, openJsonFiles, slugOf } from "./projectFiles.ts"
+export { quoted } from "./quoted.ts"
 export {
   Changes,
   Credentials,
