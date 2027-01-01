@@ -110,7 +110,7 @@ Default.test("renames a view of one's own", async ({ canvas, args, userEvent }) 
 /** The filters are no longer those of the view. */
 export const Changed = meta.story({ args: { changed: true } })
 
-/** The filters alone: what an automation or a rule asks. */
+/** The filters alone: what a hook or a rule asks. */
 export const Conditions = meta.story({
   render: function Render() {
     const [conditions, setConditions] = useState<ReadonlyArray<Condition>>([
