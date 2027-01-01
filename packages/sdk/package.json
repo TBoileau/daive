@@ -1,0 +1,25 @@
+{
+  "name": "@daive/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The contracts of Daive: what the interface and the plugins agree on.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./contracts/ui": "./src/contracts/ui/index.ts",
+    "./i18n": "./src/i18n/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@daive/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "vitest": "catalog:"
+  }
+}
