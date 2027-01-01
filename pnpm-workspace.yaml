@@ -1,7 +1,7 @@
 packages:
   - packages/*
   - plugins/*
-  - scripts
+  - .github/scripts
 
 catalog:
   "@effect/vitest": 4.2.0

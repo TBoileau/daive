@@ -13,7 +13,7 @@
     "format": "biome check --write .",
     "typecheck": "pnpm --recursive run typecheck",
     "test": "pnpm --recursive run test",
-    "affected": "node scripts/affected.mjs",
+    "affected": "node .github/scripts/affected.mjs",
     "storybook": "pnpm --filter @daive/ui storybook",
     "test:stories": "pnpm --filter @daive/ui test:stories",
     "build-storybook": "pnpm --filter @daive/ui build"

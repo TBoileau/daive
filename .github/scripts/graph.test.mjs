@@ -116,7 +116,7 @@ describe("problemsOf", () => {
   it("refuses the way through the folders, in CSS too", () => {
     assert.equal(found("packages/sdk/src/a.ts", 'import("../../ui/src/index.ts")').length, 1)
     assert.equal(
-      found("plugins/github/a.css", '@import "../../packages/ui/src/theme.css";').length,
+      found("plugins/github/src/a.css", '@import "../../../packages/ui/src/theme.css";').length,
       1,
     )
   })

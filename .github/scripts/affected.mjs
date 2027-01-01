@@ -7,14 +7,14 @@ import { readSources, readWorkspace } from "./workspace.mjs"
 /**
  * The packages a change touches, and those that depend on them: one job of the CI each.
  *
- *   node scripts/affected.mjs                   since this branch left origin/main
- *   node scripts/affected.mjs --since <commit>  since that commit; everything when it is not known
- *   node scripts/affected.mjs --all             everything
+ *   node .github/scripts/affected.mjs                   since this branch left origin/main
+ *   node .github/scripts/affected.mjs --since <commit>  since that commit; everything when it is not known
+ *   node .github/scripts/affected.mjs --all             everything
  *
  * It first fails when a package uses another one without declaring it: the graph would lie.
  */
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url))
+const ROOT = fileURLToPath(new URL("../..", import.meta.url))
 const OPTIONS = { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }
 const git = (...args) => execFileSync("git", args, OPTIONS)
 /** Nothing, and no word of git, when it fails. */

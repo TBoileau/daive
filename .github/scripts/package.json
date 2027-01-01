@@ -6,7 +6,7 @@
   "license": "FSL-1.1-MIT",
   "type": "module",
   "scripts": {
-    "lint": "biome check . ../*.json ../.gitignore",
+    "lint": "biome check . ../../*.json ../../.gitignore",
     "test": "node --test"
   }
 }

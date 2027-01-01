@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The packages that changed, and those that depend on them: `scripts/affected.mjs`.
+  # The packages that changed, and those that depend on them: `.github/scripts/affected.mjs`.
   select:
     name: Select
     runs-on: ubuntu-latest
@@ -33,7 +33,7 @@ jobs:
           package-manager-cache: false
       # It needs nothing installed.
       - id: affected
-        run: node scripts/affected.mjs --since "$SINCE"
+        run: node .github/scripts/affected.mjs --since "$SINCE"
         env:
           SINCE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
 
