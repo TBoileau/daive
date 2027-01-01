@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import { LinearMessages } from "../shared/messages.ts"
 import { client } from "./client.ts"
 
-const PLUGIN = "/plugins/linear"
+const PLUGIN = "/settings/plugins/linear"
 
 /** Where Linear sends me back: it hands what came in the address to the server side, once. */
 export const CallbackPage = () => {
