@@ -1,13 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import {
-  alsoIn,
-  groupsOf,
-  isRule,
-  movedRule,
-  ruleOf,
-  withoutRule,
-  withRule,
-} from "./claudeRules.ts"
+import { isRule } from "../../../shared/toolRules.ts"
+import { alsoIn, groupsOf, movedRule, ruleOf, withoutRule, withRule } from "./claudeRules.ts"
 
 describe("a rule", () => {
   it("names a tool and what of it", () => {

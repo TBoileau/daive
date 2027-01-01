@@ -16,7 +16,7 @@ import { CoreMessages } from "../../shared/messages.ts"
 import { coreClient } from "../client.ts"
 import { useApp } from "../shell/app.ts"
 
-const waitingAtom = coreClient.query("ListWaiting", undefined)
+export const waitingAtom = coreClient.query("ListWaiting", undefined)
 
 /** What waits for me, as each plugin says. */
 export const HomePage = () => {

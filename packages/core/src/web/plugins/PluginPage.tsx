@@ -1,9 +1,9 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
+import type { Setting } from "@daive/sdk/plugin"
 import { useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
   Banner,
-  Card,
   ListSkeleton,
   PageNotFound,
   PreferenceCard,
@@ -12,10 +12,11 @@ import {
   Switch,
 } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
+import { Plug, Puzzle } from "lucide-react"
 import { useState } from "react"
 import type { PluginStatus } from "../../shared/core.ts"
 import { CoreMessages } from "../../shared/messages.ts"
-import { SettingsForm } from "../settings/SettingsForm.tsx"
+import { SettingRows, WithSettings } from "../settings/SettingRows.tsx"
 import { SettingsFrame } from "../settings/SettingsFrame.tsx"
 import { useApp } from "../shell/app.ts"
 import { pluginHref, pluginsAtom, turnPluginAtom } from "./plugins.ts"
@@ -24,6 +25,7 @@ import { pluginHref, pluginsAtom, turnPluginAtom } from "./plugins.ts"
 export const PluginPage = ({ params }: PageProps) => {
   const t = useT(CoreMessages)
   const text = useText()
+  const { icons } = useApp()
   const { state, retry } = useLoadable(pluginsAtom)
   const id = params.id ?? ""
   return (
@@ -46,11 +48,17 @@ export const PluginPage = ({ params }: PageProps) => {
             />
           )
         }
+        const Icon = icons.get(id) ?? (plugin.kind === "connector" ? Plug : Puzzle)
         return (
           <SettingsFrame
+            leading={
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-default bg-raised text-primary shadow-xs">
+                <Icon aria-hidden className="size-5" />
+              </span>
+            }
             title={text(plugin.name)}
             description={text(plugin.description)}
-            current={pluginHref(id)}
+            current={pluginHref(plugin)}
           >
             <PluginSwitch plugin={plugin} />
             {listed.map(({ problem }, index) =>
@@ -99,18 +107,29 @@ const PluginSwitch = ({ plugin: { id, name, on } }: { readonly plugin: PluginSta
 
 const PluginOptions = ({ id }: { readonly id: string }) => {
   const t = useT(CoreMessages)
-  const { setups, settings } = useApp()
+  const { setups } = useApp()
   const Setup = setups.get(id)
   return (
-    <>
-      {Setup === undefined ? null : <Setup />}
-      {settings.has(id) ? (
-        <Section title={t("pluginOptions")}>
-          <Card>
-            <SettingsForm plugin={id} />
-          </Card>
-        </Section>
-      ) : null}
-    </>
+    <WithSettings plugin={id}>
+      {(read) => {
+        const shared = { plugin: id, read }
+        const isOption = ({ connects }: Setting) => connects !== true
+        return (
+          <div className="flex flex-col gap-8">
+            {Setup === undefined ? null : (
+              <Setup
+                values={read.values}
+                app={<SettingRows {...shared} shown={(setting) => !isOption(setting)} />}
+              />
+            )}
+            {Object.values(read.settings).some(isOption) ? (
+              <Section title={t("pluginOptions")}>
+                <SettingRows {...shared} shown={isOption} />
+              </Section>
+            ) : null}
+          </div>
+        )
+      }}
+    </WithSettings>
   )
 }

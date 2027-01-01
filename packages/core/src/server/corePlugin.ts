@@ -42,6 +42,8 @@ export const corePlugin = (parts: CoreParts) => {
               configProblem: parts.configProblem,
               plugins: plugins.all().map(({ entry: { plugin }, on, problem }) => ({
                 id: plugin.id,
+                // A config written by hand may not say it.
+                kind: plugin.kind ?? "plugin",
                 name: plugin.name,
                 description: plugin.description,
                 on,
@@ -54,6 +56,7 @@ export const corePlugin = (parts: CoreParts) => {
             claudeSettings.save(save).pipe(Effect.andThen(hub.publish("core"))),
           ReadSettings: ({ plugin }) => settings.read(plugin),
           SaveSettings: ({ plugin, values }) => settings.save(plugin, values),
+          SaveSecret: ({ plugin, name, value }) => settings.saveSecret(plugin, name, value),
           ListWaiting: () => waiting.all,
           ReadQuotas: () => quotas,
           WatchChanges: () => hub.changes,

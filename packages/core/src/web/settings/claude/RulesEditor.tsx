@@ -4,6 +4,7 @@ import {
   CountBadge,
   IconButton,
   InlineStatus,
+  type InlineStatusState,
   Input,
   Menu,
   SearchField,
@@ -29,21 +30,17 @@ import {
   X,
 } from "lucide-react"
 import { useId, useState } from "react"
+import { isRule } from "../../../shared/toolRules.ts"
 import {
   alsoIn,
   groupLabel,
   groupsOf,
-  isRule,
-  movedRule,
   type ParsedRule,
   type RuleGroup,
   type RuleLists,
-  withoutRule,
-  withRule,
 } from "./claudeRules.ts"
-import { permissionsOf, permissionsPatch, RULE_LISTS, type RuleList } from "./claudeSettings.ts"
+import { RULE_LISTS, type RuleList } from "./claudeSettings.ts"
 import { ClaudeMessages } from "./messages.ts"
-import { type Saved, useImmediatePatch } from "./useClaudeSave.ts"
 
 const LIST_ICONS: Readonly<Record<RuleList, LucideIcon>> = { allow: Check, ask: Hand, deny: Ban }
 
@@ -192,26 +189,28 @@ const GroupRows = ({
   )
 }
 
+export interface RulesEditorProps {
+  readonly lists: RuleLists
+  readonly state: InlineStatusState
+  /** Each resolves to whether it was saved. */
+  readonly onAdd: (rule: string, list: RuleList) => Promise<boolean>
+  readonly onMove: (rule: string, from: RuleList, to: RuleList) => Promise<boolean>
+  /** Resolves to what puts it back, or to `null` when it is still there. */
+  readonly onRemove: (rule: string, list: RuleList) => Promise<(() => void) | null>
+}
+
 /**
- * The rules of `permissions`, one list at a time (allowed, to confirm, denied), grouped by tool;
+ * The rules of Claude Code, one list at a time (allowed, to confirm, denied), grouped by tool;
  * each change is saved at once, a removal can be undone from its toast.
  */
-export const RulesManager = ({ saved }: { readonly saved: Saved }) => {
+export const RulesEditor = ({ lists, state, onAdd, onMove, onRemove }: RulesEditorProps) => {
   const t = useT(ClaudeMessages)
-  const { state, send } = useImmediatePatch(saved)
-  const permissions = permissionsOf(saved.document)
-  const lists: RuleLists = {
-    allow: permissions.allow,
-    ask: permissions.ask,
-    deny: permissions.deny,
-  }
   const [list, setList] = useState<RuleList>("allow")
   const [query, setQuery] = useState("")
   const [adding, setAdding] = useState("")
   const [problem, setProblem] = useState<string | null>(null)
   // Folded or not, per group; a group not named follows the list's size.
   const [toggled, setToggled] = useState<Readonly<Record<string, boolean>>>({})
-  const apply = (next: RuleLists) => send(permissionsPatch(saved.document, next))
 
   const rules = lists[list]
   const groups = groupsOf(rules, query)
@@ -226,29 +225,26 @@ export const RulesManager = ({ saved }: { readonly saved: Saved }) => {
     const text = adding.trim()
     if (text === "") return
     if (!isRule(text)) return setProblem(t("ruleInvalid"))
-    const next = withRule(lists, list, text)
-    if (next === null) return setProblem(t("ruleTwice"))
+    if (lists[list].includes(text)) return setProblem(t("ruleTwice"))
     setProblem(null)
-    if (await apply(next)) {
+    if (await onAdd(text, list)) {
       setAdding("")
       setToggled({ ...toggled, [groupsOf([text])[0]?.group ?? text]: true })
     }
   }
   const remove = async (rule: string) => {
-    const patch = permissionsPatch(saved.document, withoutRule(lists, list, rule))
-    if (!(await send(patch))) return
-    // The toast outlives this page: what it puts back, it puts on what was just saved.
-    const after = { ...saved.document, ...patch }
+    const undo = await onRemove(rule, list)
+    if (undo === null) return
     toast({
       title: t("ruleRemoved", { rule }),
       action: {
         label: t("undo"),
-        onClick: () => void send(permissionsPatch(after, lists), after),
+        onClick: undo,
       },
     })
   }
   const move = async (rule: string, to: RuleList) => {
-    if (await apply(movedRule(lists, rule, list, to)))
+    if (await onMove(rule, list, to))
       toast({ title: t("ruleMoved", { rule, list: t(LIST_KEYS[to].title) }) })
   }
 

@@ -28,21 +28,19 @@ export const assemble = (
     backgrounds: contributions.flatMap((one) =>
       one.background === undefined ? [] : [one.background],
     ),
-    /** By plugin, the icon of its first entry of the navigation: what it is known by. */
+    /** By plugin, what it is known by. */
     icons: new Map(
-      [...plugins, ...idle].flatMap(({ plugin, contribution: { navigation: [entry] = [] } }) =>
-        entry === undefined ? [] : [[plugin.id, entry.icon] as const],
+      [...plugins, ...idle].flatMap(
+        ({ plugin, contribution: { navigation: [entry] = [], icon = entry?.icon } }) =>
+          icon === undefined ? [] : [[plugin.id, icon] as const],
       ),
     ),
     names: new Map<string, Text>(plugins.map(({ plugin }) => [plugin.id, plugin.name])),
-    /** By plugin: how it is connected, and whether it has settings. */
+    /** By plugin: how it is connected. */
     setups: new Map(
       plugins.flatMap(({ plugin, contribution: { setup } }) =>
         setup === undefined ? [] : [[plugin.id, setup] as const],
       ),
-    ),
-    settings: new Set(
-      plugins.flatMap(({ plugin }) => (Object.keys(plugin.settings).length > 0 ? [plugin.id] : [])),
     ),
     catalogs: [core, ...[...plugins, ...idle].map((one) => one.contribution)].flatMap(
       (one) => one.catalogs ?? [],

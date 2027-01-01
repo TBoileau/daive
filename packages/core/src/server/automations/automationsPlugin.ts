@@ -1,24 +1,17 @@
 import { randomUUID } from "node:crypto"
 import type { Text } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
-import { Changes, Documents, defineServerPlugin } from "@daive/sdk/server"
+import { Changes, Documents, defineServerPlugin, Settings } from "@daive/sdk/server"
 import { Clock, Effect, Schema, Stream } from "effect"
-import {
-  type Automation,
-  automations,
-  Happening,
-  Permission,
-  type Trigger,
-} from "../../shared/automations.ts"
+import { type Automation, automations, Happening, type Trigger } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
+import { Permission } from "../../shared/permission.ts"
+import { isRule, placeRules, ToolRules } from "../../shared/toolRules.ts"
 import type { ClaudeCode } from "../claude/ClaudeCode.ts"
 import type { AutomationHub, Offered } from "./AutomationHub.ts"
 import { makeRuns } from "./makeRuns.ts"
 
 const HOUR = 60 * 60 * 1000
-/** One that answers its own event would never end. */
-const STARTS_AN_HOUR = 10
-const EVENTS_KEPT = 200
 
 interface AutomationsParts {
   readonly hub: AutomationHub["Service"]
@@ -37,13 +30,18 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
       Effect.gen(function* () {
         const changes = yield* Changes
         const documents = yield* Documents
+        const settings = (yield* Settings).of(automations)
         const events = yield* documents.open("events", Schema.Array(Happening), [])
         const permissions = yield* documents.open(
           "permissions",
           Schema.Record(Schema.String, Permission),
           {},
         )
-        const rules = yield* documents.open("tool-rules", Schema.Array(Schema.String), [])
+        const rules = yield* documents.open("rules", ToolRules, {
+          allow: [],
+          ask: [],
+          deny: [],
+        })
         /** The digest of each automation I let start by itself, when I did. */
         const turnedOn = yield* documents.open(
           "turned-on",
@@ -56,22 +54,26 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
             permissions.get,
             (chosen) => chosen[id] ?? (action.effect === "read" ? "allow" : "ask"),
           )
-        const permit = (action: string, permission: Permission) =>
+        const permit = (actions: ReadonlyArray<string>, permission: Permission) =>
           permissions
-            .update((all) => ({ ...all, [action]: permission }))
+            .update((all) => ({
+              ...all,
+              ...Object.fromEntries(actions.map((action) => [action, permission])),
+            }))
             .pipe(Effect.andThen(changes.publish))
+        const place = (placed: ReadonlyArray<string>, list: Permission | null) =>
+          rules.update((all) => placeRules(all, placed, list)).pipe(Effect.andThen(changes.publish))
         const runs = yield* makeRuns({
           hub,
           claude,
           permissionOf,
-          alwaysAct: (action) => Effect.orDie(permit(action, "allow")),
+          alwaysAct: (action) => Effect.orDie(permit([action], "allow")),
           rules: {
             get: rules.get,
-            add: (added) =>
-              rules
-                .update((all) => [...new Set([...all, ...added])])
-                .pipe(Effect.andThen(changes.publish), Effect.orDie),
+            changes: rules.changes,
+            allow: (added) => Effect.orDie(place(added, "allow")),
           },
+          settings: settings.get,
         })
 
         const find = Effect.fnUntraced(function* (id: string) {
@@ -102,14 +104,19 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
           for (const automation of (yield* read).automations) {
             if (automation.on !== event.type || triggerOf(automation, digests) !== "on") continue
             const now = yield* Clock.currentTimeMillis
+            const { startsAnHour } = yield* settings.get
             const recent = (starts.get(automation.id) ?? []).filter((at) => at > now - HOUR)
-            if (recent.length < STARTS_AN_HOUR) {
+            if (recent.length < startsAnHour) {
               starts.set(automation.id, [...recent, now])
               yield* runs.start(automation, event)
             } else {
               starts.delete(automation.id)
               yield* turnOff(automation.id)
-              yield* runs.refuse(automation, event, AutomationsMessages.text("tooMany"))
+              yield* runs.refuse(
+                automation,
+                event,
+                AutomationsMessages.text("tooMany", { most: startsAnHour }),
+              )
             }
           }
         })
@@ -121,7 +128,8 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
                 at: yield* Clock.currentTimeMillis,
                 ...happened,
               }
-              yield* events.update((all) => [event, ...all].slice(0, EVENTS_KEPT))
+              const { eventsKept } = yield* settings.get
+              yield* events.update((all) => [event, ...all].slice(0, eventsKept))
               yield* changes.publish
               yield* startOn(event)
             }).pipe(
@@ -175,15 +183,18 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
                 })),
               ),
             ),
-          SetPermission: Effect.fnUntraced(function* ({ action, permission }) {
-            yield* hub.action(action)
-            yield* permit(action, permission)
+          SetPermission: Effect.fnUntraced(function* ({ actions, permission }) {
+            yield* Effect.forEach(actions, hub.action)
+            yield* permit(actions, permission)
           }),
           ListToolRules: () => rules.get,
-          ForgetToolRule: ({ rule }) =>
-            rules
-              .update((all) => all.filter((one) => one !== rule))
-              .pipe(Effect.andThen(changes.publish)),
+          PlaceToolRules: ({ rules: given, list }) => {
+            const placed = given.map((rule) => rule.trim())
+            const wrong = placed.find((rule) => !isRule(rule))
+            return wrong === undefined
+              ? place(placed, list)
+              : Effect.fail(Failure.of(`"${wrong}" is not a rule: write Tool or Tool(what).`))
+          },
           ListEvents: () => Effect.all({ events: events.get, types: hub.types }),
         }
       }),

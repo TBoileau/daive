@@ -73,6 +73,9 @@ export const RunPage = ({ params }: PageProps) => {
               {text(run.problem)}
             </Banner>
           )}
+          {run.autoProblem === undefined ? null : (
+            <Banner tone="warning">{text(run.autoProblem)}</Banner>
+          )}
           {run.entries.length === 0 ? (
             <p className="text-body text-tertiary">{t("nothingYet")}</p>
           ) : (
