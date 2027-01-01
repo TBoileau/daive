@@ -21,6 +21,7 @@ export {
 } from "./reference.ts"
 export {
   Abilities,
+  goesOn,
   HOME_HREF,
   HomeCell,
   LaunchPlan,

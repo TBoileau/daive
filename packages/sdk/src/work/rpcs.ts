@@ -66,6 +66,10 @@ export const WorkEntry = Schema.Struct({
 })
 export type WorkEntry = typeof WorkEntry.Type
 
+/** Whether it may still do something: it runs, it sleeps or it waits for me. */
+export const goesOn = ({ state }: Pick<WorkEntry, "state">) =>
+  state !== "done" && state !== "failed" && state !== "stopped"
+
 /** What something that runs may be given: what the plugins do, and what Claude Code has. */
 export const Abilities = Schema.Struct({
   actions: Schema.Array(
