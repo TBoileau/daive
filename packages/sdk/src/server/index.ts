@@ -20,6 +20,7 @@ export {
   type Renewal,
   statusOf,
 } from "./makeMirror.ts"
+export { makePageSignIn } from "./makePageSignIn.ts"
 export { makeSend, type Send } from "./makeSend.ts"
 export {
   Changes,

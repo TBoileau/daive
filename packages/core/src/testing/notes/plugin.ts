@@ -11,6 +11,8 @@ export const notes = definePlugin("notes", {
   settings: {
     loud: { kind: "toggle", label: literal("Loud"), initial: false },
     most: { kind: "number", label: literal("At most"), initial: 10, min: 1, max: 50 },
+    tags: { kind: "list", label: literal("Tags"), pattern: "^[a-z]+$", initial: [] },
+    key: { kind: "secret", label: literal("Key") },
   },
   events: { added: literal("A note is written") },
   rpcs: RpcGroup.make(

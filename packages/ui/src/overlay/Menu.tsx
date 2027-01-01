@@ -55,6 +55,25 @@ export type MenuEntry =
       /** `accent`: v0's violet heading of what is recommended. */
       readonly tone?: "accent" | undefined
     }
+  | MenuChoice
+
+/** One choice among a few, side by side as in a `SegmentedControl`; the menu stays open. */
+export interface MenuChoice {
+  readonly type: "choice"
+  readonly key: string
+  /** On its left, and the name of the choice for screen readers. */
+  readonly label: string
+  readonly icon?: LucideIcon | undefined
+  readonly value: string
+  readonly onChange: (value: string) => void
+  /** Two to four. */
+  readonly options: ReadonlyArray<{
+    readonly value: string
+    /** Said on hover when there is an icon, which then stands alone. */
+    readonly label: string
+    readonly icon?: LucideIcon | undefined
+  }>
+}
 
 /** A field at the top of a menu that filters its items: the caller filters `items` by `value`. */
 export interface MenuFilter {
@@ -296,6 +315,7 @@ const Entries = ({
         </DropdownMenu.Label>
       )
     }
+    if (entry.type === "choice") return <Choice key={entry.key} entry={entry} />
     if (entry.items !== undefined) {
       const Icon = entry.icon
       return (
@@ -323,6 +343,46 @@ const Entries = ({
     }
     return <Item key={entry.key} entry={entry} activeOnly={activeOnly} />
   })
+
+const Choice = ({
+  entry: { label, icon: Icon, value, onChange, options },
+}: {
+  readonly entry: MenuChoice
+}) => (
+  <div className="flex min-h-9 items-center gap-2 py-0.5 pr-1 pl-2.5 text-body">
+    {Icon === undefined ? null : <Icon aria-hidden className="size-4 shrink-0 text-secondary" />}
+    <span aria-hidden className="min-w-0 flex-1 truncate">
+      {label}
+    </span>
+    <DropdownMenu.RadioGroup
+      aria-label={label}
+      value={value}
+      onValueChange={onChange}
+      className="flex h-control-sm shrink-0 items-stretch gap-0.5 rounded-lg bg-sunken p-0.5 ring-1 ring-field-line/70 ring-inset"
+    >
+      {options.map((option) => (
+        <DropdownMenu.RadioItem
+          key={option.value}
+          value={option.value}
+          aria-label={option.label}
+          title={option.icon === undefined ? undefined : option.label}
+          onSelect={(event) => event.preventDefault()}
+          className={cx(
+            "flex cursor-default items-center justify-center rounded-md px-2 text-small font-medium text-secondary outline-hidden select-none",
+            "transition-colors duration-fast data-highlighted:text-primary data-highlighted:ring-2 data-highlighted:ring-focus/40",
+            "data-[state=checked]:bg-raised data-[state=checked]:text-primary data-[state=checked]:shadow-sm dark:data-[state=checked]:bg-field-hover",
+          )}
+        >
+          {option.icon === undefined ? (
+            option.label
+          ) : (
+            <option.icon aria-hidden className="size-3.5" />
+          )}
+        </DropdownMenu.RadioItem>
+      ))}
+    </DropdownMenu.RadioGroup>
+  </div>
+)
 
 const Item = ({
   entry,

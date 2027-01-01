@@ -1,7 +1,10 @@
 import type { Failure } from "@daive/sdk/plugin"
+import type { Document } from "@daive/sdk/server"
 import { Context, type Effect, type JsonSchema } from "effect"
 import type { Happening } from "../../shared/automations.ts"
+import type { Permission } from "../../shared/permission.ts"
 import type { QuotaWindow } from "../../shared/quotas.ts"
+import type { ToolRules } from "../../shared/toolRules.ts"
 
 /** What an agent is asked to do, and what it may do it with. */
 export interface AgentJob {
@@ -12,6 +15,13 @@ export interface AgentJob {
   readonly model: string | null
   /** Tools of Claude Code it may use, beyond reading the project. */
   readonly tools: ReadonlyArray<string>
+  /** What the person allows of these tools, asks for, or never allows, as they change it. */
+  readonly rules: Pick<Document<ToolRules>, "get" | "changes">
+  /** Whether it may read out of the project. */
+  readonly readOutside: Effect.Effect<Permission>
+  /** Its auto mode is on from the start. */
+  readonly auto: boolean
+  readonly turns: number
   readonly actions: ReadonlyArray<{
     readonly id: string
     readonly help: string

@@ -5,6 +5,8 @@ import { Changes, Credentials } from "./services.ts"
 /** What a service gave to act for someone. */
 export const Grant = Schema.Struct({
   account: Account,
+  /** The address of the service that gave it: no other is ever sent it. */
+  from: Schema.String,
   /** `token`: pasted by the person. `oauth`: given by the service once they signed in there. */
   kind: Schema.Literals(["token", "oauth"]),
   token: Schema.String,
@@ -34,6 +36,8 @@ const MARGIN = 60_000
  * `whileConnected` run for as long as there is one.
  */
 export const makeConnection = Effect.fn("makeConnection")(function* (options: {
+  /** Where the service is, as the settings say now. */
+  readonly address: Effect.Effect<string>
   readonly renew: (refresh: string) => Effect.Effect<Renewed, Failure>
   /** Started again for each account. */
   readonly whileConnected: (
@@ -46,11 +50,14 @@ export const makeConnection = Effect.fn("makeConnection")(function* (options: {
   const kept = yield* credentials.open("grant", Schema.NullOr(Grant), null)
   const lock = yield* Semaphore.make(1)
 
-  const held = Effect.flatMap(kept.get, (grant) =>
+  const current = Effect.zipWith(kept.get, options.address, (grant, address) =>
+    grant?.from === address ? grant : null,
+  )
+  const held = Effect.flatMap(current, (grant) =>
     grant === null ? Effect.fail(Failure.of("Not connected.")) : Effect.succeed(grant),
   )
   const connection: Connection = {
-    account: Effect.map(kept.get, (grant) => grant?.account ?? null),
+    account: Effect.map(current, (grant) => grant?.account ?? null),
     grant: Effect.gen(function* () {
       const grant = yield* held
       const now = yield* Clock.currentTimeMillis

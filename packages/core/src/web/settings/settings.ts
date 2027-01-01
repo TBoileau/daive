@@ -9,6 +9,7 @@ export const settingsAtom = Atom.family((plugin: string) =>
 )
 
 export const saveSettingsAtom = coreClient.mutation("SaveSettings")
+export const saveSecretAtom = coreClient.mutation("SaveSecret")
 
 export type CoreValues = ValuesOf<typeof core.settings>
 

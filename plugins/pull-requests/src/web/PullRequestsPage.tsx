@@ -1,4 +1,11 @@
-import { SourceProblems, SourcesFreshness, useFilters, useLoadable, useRun } from "@daive/sdk/web"
+import {
+  SourceMark,
+  SourceProblems,
+  SourcesFreshness,
+  useFilters,
+  useLoadable,
+  useRun,
+} from "@daive/sdk/web"
 import {
   AsyncContent,
   Button,
@@ -122,7 +129,14 @@ const PullRequestsList = ({
           href={pullHref(pull.id)}
           title={pull.title}
           badges={<StageBadge stage={stageOf(pull, all)} />}
-          meta={[pull.key, pull.author.name, t("into", { branch: pull.branch, base: pull.base })]}
+          meta={[
+            <span key="key" className="inline-flex items-center gap-1.5">
+              <SourceMark source={pull.source} />
+              {pull.key}
+            </span>,
+            pull.author.name,
+            t("into", { branch: pull.branch, base: pull.base }),
+          ]}
           details={<Size additions={pull.additions} deletions={pull.deletions} />}
           trailing={<RelativeTime at={pull.updatedAt} />}
         />

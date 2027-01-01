@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { request } from "node:http"
 import { basename, join } from "node:path"
 import { Effect, Redacted } from "effect"
@@ -94,7 +94,7 @@ describe("startDaive", () => {
     })
     await withDaive(config, async (url) => {
       const notes = await ask(url, core, (client) => client.ReadSettings({ plugin: "notes" }))
-      assert.deepStrictEqual(notes.values, { loud: true, most: 20 })
+      assert.deepStrictEqual(notes.values, { loud: true, most: 20, tags: [] })
       assert.deepStrictEqual(notes.fixed, ["loud"])
       const mine = await ask(url, core, (client) => client.ReadSettings({ plugin: "core" }))
       assert.deepStrictEqual(mine.values, { theme: "dark", home: "/" })
@@ -103,6 +103,55 @@ describe("startDaive", () => {
         quotas.windows.map(({ used }) => used),
         [38, 62],
       )
+    })
+  })
+
+  it("keeps a secret out of the project, and never gives it back", async () => {
+    const config = `import notes from ${NOTES}\nexport default { plugins: [notes({ greeting: "Hi" })] }`
+    await withDaive(config, async (url) => {
+      const read = () => ask(url, core, (client) => client.ReadSettings({ plugin: "notes" }))
+      const keep = (name: string, value: string | null) =>
+        ask(url, core, (client) =>
+          client.SaveSecret({
+            ...{ plugin: "notes", name },
+            value: value === null ? null : Redacted.make(value),
+          }),
+        )
+      assert.deepStrictEqual((await read()).secrets, [])
+      await keep("key", "s3cret")
+      const after = await read()
+      assert.deepStrictEqual(after.secrets, ["key"])
+      assert.notInclude(JSON.stringify(after), "s3cret")
+      const inProject = await readdir(project.projectFolder, { recursive: true })
+      for (const file of inProject.filter(
+        (one) => one.startsWith(".daive") && one.endsWith("json"),
+      )) {
+        assert.notInclude(await readFile(join(project.projectFolder, file), "utf8"), "s3cret")
+      }
+
+      const refused = await ask(url, core, (client) =>
+        Effect.flip(client.SaveSettings({ plugin: "notes", values: { key: "s3cret" } })),
+      )
+      assert.include(String(refused), "is a secret")
+      assert.notInclude(String(refused), "s3cret")
+      await keep("key", null)
+      assert.deepStrictEqual((await read()).secrets, [])
+    })
+  })
+
+  it("keeps a list whose every item is as it must be", async () => {
+    const config = `import notes from ${NOTES}\nexport default { plugins: [notes({ greeting: "Hi" })] }`
+    await withDaive(config, async (url) => {
+      const save = (tags: ReadonlyArray<string>) =>
+        ask(url, core, (client) => client.SaveSettings({ plugin: "notes", values: { tags } }))
+      await save(["one", "two"])
+      let refused = false
+      await save(["one", "Two!"]).catch(() => {
+        refused = true
+      })
+      assert.isTrue(refused)
+      const { values } = await ask(url, core, (client) => client.ReadSettings({ plugin: "notes" }))
+      assert.deepStrictEqual(values.tags, ["one", "two"])
     })
   })
 

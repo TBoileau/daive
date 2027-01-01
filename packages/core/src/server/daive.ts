@@ -76,7 +76,10 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
       fixed: {},
     },
   )
-  const plugins = yield* hostPlugins(config.plugins ?? [], options)
+  const plugins = yield* hostPlugins(
+    [...(config.plugins ?? []), ...(config.connectors ?? [])],
+    options,
+  )
   const parts = {
     hub: yield* ChangeHub,
     settings: yield* SettingsStore,

@@ -126,15 +126,17 @@ describe("an agent", () => {
         assert.strictEqual(actions.find(({ id }) => id === "notes.add")?.permission, "allow")
         const rule = "Bash(git status:*)"
         const rules = () => ask(url, automations, (client) => client.ListToolRules())
-        assert.deepStrictEqual(await rules(), [rule])
+        assert.deepStrictEqual(await rules(), { allow: [rule], ask: [], deny: [] })
 
         await ask(url, automations, (client) => client.StartAutomation({ id: "agent:answer" }))
         assert.deepStrictEqual(outcomes(await lastRun(url, "over")), [
           ["notes.add", "done"],
           ["Bash", "done"],
         ])
-        await ask(url, automations, (client) => client.ForgetToolRule({ rule }))
-        assert.isEmpty(await rules())
+        await ask(url, automations, (client) =>
+          client.PlaceToolRules({ rules: [rule], list: null }),
+        )
+        assert.isEmpty((await rules()).allow)
         await ask(url, automations, (client) => client.StartAutomation({ id: "agent:answer" }))
         assert.deepStrictEqual(outcomes(await lastRun(url, "waiting")), [
           ["notes.add", "done"],
@@ -186,6 +188,51 @@ describe("an agent", () => {
     )
   })
 
+  it("runs as I chose: in auto mode from the start, or asking nobody", async () => {
+    await write("agents/answer.md", "---\nactions: notes.add\n---\nAnswer.")
+    await withDaive(
+      project.projectFolder,
+      CONFIG,
+      async (url) => {
+        const start = async (mode: string) => {
+          const values = { mode, turns: 7, model: "haiku", readOutside: "deny" }
+          await ask(url, core, (client) => client.SaveSettings({ plugin: "automations", values }))
+          await ask(url, automations, (client) => client.StartAutomation({ id: "agent:answer" }))
+          return lastRun(url, "over")
+        }
+        const refused = await start("refuse")
+        assert.deepStrictEqual(outcomes(refused), [["notes.add", "refused"]])
+        assert.include(JSON.stringify(refused.entries), "false 7 haiku deny")
+        const auto = await start("auto")
+        assert.isTrue(auto.auto)
+        assert.deepStrictEqual(outcomes(auto), [["notes.add", "done"]])
+      },
+      makeFakeClaude(({ act, say, auto, turns, model, readOutside }) =>
+        Effect.gen(function* () {
+          yield* say(`${auto} ${turns} ${model} ${yield* readOutside}`)
+          yield* act("notes.add", { note: "1" }, true).pipe(Effect.ignore)
+        }),
+      ),
+    )
+  })
+
+  it("refuses a rule that is none, and keeps each in one list", () =>
+    withDaive(project.projectFolder, CONFIG, async (url) => {
+      const place = (rule: string, list: "allow" | "deny") =>
+        ask(url, automations, (client) => client.PlaceToolRules({ rules: [rule], list }))
+      const wrong = await ask(url, automations, (client) =>
+        Effect.flip(client.PlaceToolRules({ rules: ["rm -rf"], list: "allow" })),
+      )
+      assert.include(String(wrong), "is not a rule")
+      await place("Bash(git push:*)", "allow")
+      await place(" Bash(git push:*) ", "deny")
+      assert.deepStrictEqual(await ask(url, automations, (client) => client.ListToolRules()), {
+        allow: [],
+        ask: [],
+        deny: ["Bash(git push:*)"],
+      })
+    }))
+
   it("keeps asking when Claude Code has no auto mode", async () => {
     await write("agents/answer.md", AGENT)
     await withDaive(
@@ -232,7 +279,7 @@ describe("an agent", () => {
       CONFIG,
       async (url) => {
         await ask(url, automations, (client) =>
-          client.SetPermission({ action: "notes.add", permission: "allow" }),
+          client.SetPermission({ actions: ["notes.add"], permission: "allow" }),
         )
         await turnOn(url)
         await addNote(url, "one")

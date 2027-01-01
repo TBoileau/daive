@@ -13,6 +13,7 @@ import { Quotas } from "./quotas.ts"
 /** A plugin of `daive.config.ts`: it runs when it is on and has no problem. */
 export const PluginStatus = Schema.Struct({
   id: Schema.String,
+  kind: Schema.Literals(["plugin", "connector"]),
   name: Text,
   description: Text,
   /** Whether I want it in this project, on this computer. */
@@ -43,6 +44,8 @@ export const PluginSettings = Schema.Struct({
   settings: SettingsSpec,
   values: Schema.Record(Schema.String, SettingValue),
   fixed: Schema.Array(Schema.String),
+  /** The secrets that are set: what they are stays on the server side. */
+  secrets: Schema.Array(Schema.String),
 })
 export type PluginSettings = typeof PluginSettings.Type
 
@@ -54,6 +57,16 @@ export const ReadSettings = Rpc.make("ReadSettings", {
 
 export const SaveSettings = Rpc.make("SaveSettings", {
   payload: { plugin: Schema.String, values: Schema.Record(Schema.String, SettingValue) },
+  error: Failure,
+})
+
+/** Keeps a secret out of the project, or forgets it with `null`. */
+export const SaveSecret = Rpc.make("SaveSecret", {
+  payload: {
+    plugin: Schema.String,
+    name: Schema.String,
+    value: Schema.NullOr(Schema.RedactedFromValue(Schema.NonEmptyString)),
+  },
   error: Failure,
 })
 
@@ -112,6 +125,7 @@ export const core = definePlugin("core", {
     SaveClaudeSettings,
     ReadSettings,
     SaveSettings,
+    SaveSecret,
     ListWaiting,
     ReadQuotas,
     WatchChanges,

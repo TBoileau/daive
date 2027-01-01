@@ -1,66 +1,45 @@
 import { useLoadable } from "@daive/sdk/web"
 import { Menu, type MenuEntry, StatusDot } from "@daive/ui"
-import { useT, useText } from "@daive/ui/i18n/react"
-import { ChevronsUpDown, Puzzle, Settings, Settings2 } from "lucide-react"
+import { useT } from "@daive/ui/i18n/react"
+import { ChevronsUpDown, Palette, Settings, Settings2 } from "lucide-react"
 import { CoreMessages } from "../../shared/messages.ts"
-import { byId, pluginHref, pluginsAtom } from "../plugins/plugins.ts"
+import { pluginsAtom } from "../plugins/plugins.ts"
+import type { CoreValues } from "../settings/settings.ts"
 import { THEMES } from "../settings/theme.ts"
 import { useCoreValues } from "../settings/useCoreValues.ts"
-import { useApp } from "./app.ts"
 
 /**
- * At the very foot of the navigation, named after the project: Settings, the plugins and how they
- * are, the theme. A dot says that one of them does not run.
+ * At the very foot of the navigation, named after the project: Settings and the theme. A dot says
+ * that a plugin does not run.
  */
 export const FootMenu = ({ rail, path }: { readonly rail: boolean; readonly path: string }) => {
   const t = useT(CoreMessages)
-  const text = useText()
-  const { icons } = useApp()
   const { value } = useLoadable(pluginsAtom)
   const { values, save } = useCoreValues()
-  const plugins = byId(value?.plugins ?? [])
   const wrong =
-    value?.configProblem != null || plugins.some(({ problem }) => problem !== null)
+    value?.configProblem != null || value?.plugins.some(({ problem }) => problem !== null)
       ? t("somethingWrong")
       : null
   const lit = path === "/settings" || path.startsWith("/settings/")
   const name = value?.project ?? t("menu")
   const items: ReadonlyArray<MenuEntry> = [
     { key: "settings", label: t("settings"), icon: Settings, href: "/settings" },
-    { type: "separator", key: "plugins-line" },
-    { type: "label", key: "plugins", label: t("plugins") },
-    ...plugins.map(
-      ({ id, name, on, problem }): MenuEntry => ({
-        key: id,
-        label: text(name),
-        icon: icons.get(id) ?? Puzzle,
-        href: pluginHref(id),
-        description: (
-          <span className="flex items-center gap-1.5">
-            <StatusDot
-              size={6}
-              tone={problem !== null ? "danger" : on ? "success" : "neutral"}
-              label=""
-            />
-            {t(problem !== null ? "pluginFailed" : on ? "pluginRuns" : "pluginOff")}
-          </span>
-        ),
-      }),
-    ),
-    { type: "separator", key: "theme-line" },
-    { type: "label", key: "theme", label: t("theme") },
-    ...THEMES.map(
-      ({ value: theme, label }): MenuEntry => ({
-        key: `theme-${theme}`,
-        label: t(label),
-        checked: theme === (values?.theme ?? "system"),
-        onSelect: () => void save({ theme }),
-      }),
-    ),
+    { type: "separator", key: "line" },
+    {
+      type: "choice",
+      key: "theme",
+      label: t("theme"),
+      icon: Palette,
+      value: values?.theme ?? "system",
+      // What the menu gives back is one of `THEMES`.
+      onChange: (theme) => void save({ theme: theme as CoreValues["theme"] }),
+      options: THEMES.map((theme) => ({ ...theme, label: t(theme.label) })),
+    },
   ]
   return (
     <Menu
-      items={plugins.length === 0 ? items.filter(({ key }) => !key.startsWith("plugins")) : items}
+      width="actions"
+      items={items}
       side={rail ? "right" : "top"}
       align={rail ? "end" : "start"}
       aria-label={t("menu")}

@@ -3,6 +3,8 @@ import { definePlugin, Failure } from "@daive/sdk/plugin"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { AutomationsMessages } from "./automationsMessages.ts"
+import { Permission } from "./permission.ts"
+import { ToolRules } from "./toolRules.ts"
 
 export const AutomationKind = Schema.Literals(["agent", "script"])
 export type AutomationKind = typeof AutomationKind.Type
@@ -41,9 +43,6 @@ export type Trigger = typeof Trigger.Type
 
 export const ListedAutomation = Schema.Struct({ ...Automation.fields, trigger: Trigger })
 export type ListedAutomation = typeof ListedAutomation.Type
-
-export const Permission = Schema.Literals(["allow", "ask", "deny"])
-export type Permission = typeof Permission.Type
 
 /** Something a plugin lets scripts and agents do, and whether I am asked. */
 export const OfferedAction = Schema.Struct({
@@ -116,6 +115,8 @@ export const Run = Schema.Struct({
   problem: Schema.NullOr(Text),
   /** Claude Code judges what it does, and asks me only when it cannot decide. */
   auto: Schema.optionalKey(Schema.Boolean),
+  /** Why it could not, though I want it to. */
+  autoProblem: Schema.optionalKey(Text),
   entries: Schema.Array(RunEntry),
 })
 export type Run = typeof Run.Type
@@ -154,6 +155,80 @@ const words = AutomationsMessages.text
 export const automations = definePlugin("automations", {
   name: words("automations"),
   description: words("description"),
+  settings: {
+    mode: {
+      kind: "choice",
+      label: words("mode"),
+      help: words("modeHint"),
+      initial: "ask",
+      options: [
+        { value: "ask", label: words("modeAsk"), help: words("modeAskHint") },
+        { value: "auto", label: words("autoMode"), help: words("modeAutoHint") },
+        { value: "refuse", label: words("modeRefuse"), help: words("modeRefuseHint") },
+      ],
+    },
+    readOutside: {
+      kind: "choice",
+      label: words("readOutside"),
+      help: words("readOutsideHint"),
+      initial: "ask",
+      options: [
+        { value: "allow", label: words("allowed") },
+        { value: "ask", label: words("asked") },
+        { value: "deny", label: words("denied") },
+      ],
+    },
+    model: {
+      kind: "choice",
+      group: words("agents"),
+      label: words("model"),
+      help: words("modelHint"),
+      initial: "default",
+      options: [
+        { value: "default", label: words("modelDefault") },
+        { value: "opus", label: { literal: "Opus" } },
+        { value: "sonnet", label: { literal: "Sonnet" } },
+        { value: "haiku", label: { literal: "Haiku" } },
+      ],
+    },
+    turns: {
+      kind: "number",
+      group: words("agents"),
+      label: words("turns"),
+      help: words("turnsHint"),
+      initial: 50,
+      min: 1,
+      max: 500,
+    },
+    startsAnHour: {
+      kind: "number",
+      group: words("startAlone"),
+      label: words("startsAnHour"),
+      help: words("startsAnHourHint"),
+      unit: words("anHour"),
+      initial: 10,
+      min: 1,
+      max: 200,
+    },
+    runsKept: {
+      kind: "number",
+      group: words("history"),
+      label: words("runsKept"),
+      help: words("runsKeptHint"),
+      initial: 50,
+      min: 10,
+      max: 500,
+    },
+    eventsKept: {
+      kind: "number",
+      group: words("history"),
+      label: words("eventsKept"),
+      help: words("eventsKeptHint"),
+      initial: 200,
+      min: 20,
+      max: 1000,
+    },
+  },
   rpcs: RpcGroup.make(
     Rpc.make("ListAutomations", {
       success: Schema.Struct({
@@ -178,12 +253,15 @@ export const automations = definePlugin("automations", {
     }),
     Rpc.make("ListActions", { success: Schema.Array(OfferedAction) }),
     Rpc.make("SetPermission", {
-      payload: { action: Schema.String, permission: Permission },
+      payload: { actions: Schema.Array(Schema.String), permission: Permission },
       error: Failure,
     }),
-    /** The uses of the tools of Claude Code I always allow: `Bash(git status:*)`. */
-    Rpc.make("ListToolRules", { success: Schema.Array(Schema.String) }),
-    Rpc.make("ForgetToolRule", { payload: { rule: Schema.String }, error: Failure }),
+    Rpc.make("ListToolRules", { success: ToolRules }),
+    /** Puts rules in a list, out of the others; `null` forgets them. */
+    Rpc.make("PlaceToolRules", {
+      payload: { rules: Schema.Array(Schema.String), list: Schema.NullOr(Permission) },
+      error: Failure,
+    }),
     Rpc.make("ListEvents", {
       success: Schema.Struct({
         events: Schema.Array(ShownHappening),

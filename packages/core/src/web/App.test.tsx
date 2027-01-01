@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { assert, describe, it, vi } from "vitest"
 import { AutomationsMessages } from "../shared/automationsMessages.ts"
 import { CoreMessages } from "../shared/messages.ts"
+import { ToolMessages } from "../shared/tools.ts"
 import notes from "../testing/notes/web.tsx"
 import { App } from "./App.tsx"
 import { ClaudeMessages } from "./settings/claude/messages.ts"
@@ -32,7 +33,8 @@ describe("the app", () => {
     for (const [path, title] of [
       ["/settings", "General"],
       ["/settings/claude/hooks", "Claude Code"],
-      ["/settings/permissions", "Permissions of agents"],
+      ["/settings/permissions", "Permissions"],
+      ["/settings/automations", "Agents and scripts"],
       ["/settings/limits", "Limits of my plan"],
     ] as const) {
       const html = at(path)
@@ -56,5 +58,6 @@ describe("the app", () => {
     assert.deepStrictEqual(copyIssues(CoreMessages), [])
     assert.deepStrictEqual(copyIssues(AutomationsMessages), [])
     assert.deepStrictEqual(copyIssues(ClaudeMessages), [])
+    assert.deepStrictEqual(copyIssues(ToolMessages), [])
   })
 })

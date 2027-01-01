@@ -43,6 +43,8 @@ export interface Mirrored<Item> {
   readonly list: Effect.Effect<ReadonlyArray<Item>, Failure | PartlyListed<Item>>
   /** Says when to read it again, for a source that knows; it is read from time to time anyway. */
   readonly changes?: Stream.Stream<unknown>
+  /** How often that is, when it is not for the plugin to say. Asked again at each change. */
+  readonly every?: Effect.Effect<Duration.Input>
 }
 
 /** What was last read from a source, and why it is not fresher. */
@@ -222,8 +224,10 @@ export const makeMirror = Effect.fn("makeMirror")(function* <
       if (readers.has(source.id)) continue
       const reader = { source, lock: yield* Semaphore.make(1), puts: 0, problem: null }
       readers.set(source.id, reader)
-      yield* Stream.tick(options.every).pipe(
-        Stream.merge(source.changes ?? Stream.empty),
+      const every = source.every ?? Effect.succeed(options.every)
+      yield* Stream.make(null).pipe(
+        Stream.concat(source.changes ?? Stream.empty),
+        Stream.switchMap(() => Stream.unwrap(Effect.map(every, Stream.tick))),
         Stream.runForEach(() => read(reader)),
         FiberMap.run(fibers, source.id),
       )

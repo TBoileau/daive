@@ -1,5 +1,5 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
-import { Comments, SourceProblems, useLoadable, useRun } from "@daive/sdk/web"
+import { Comments, SourceMark, SourceProblems, useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
   Avatar,
@@ -61,7 +61,12 @@ export const IssuePage = ({ params }: PageProps) => {
               size="detail"
               breadcrumb={[{ label: t("issues"), href: "/issues" }]}
               title={issue.title}
-              description={issue.key}
+              description={
+                <span className="inline-flex items-center gap-1.5">
+                  <SourceMark source={issue.source} />
+                  {issue.key}
+                </span>
+              }
               documentTitle={titleOf(issue)}
               status={<IssueStateBadge state={issue.state} />}
               actions={

@@ -1,11 +1,12 @@
 import type { UiContribution } from "@daive/sdk/contracts/ui"
-import { SdkMessages } from "@daive/sdk/web"
+import { countBadge, SdkMessages } from "@daive/sdk/web"
 import { House } from "lucide-react"
 import { CoreMessages } from "../shared/messages.ts"
 import { PermissionsPage } from "./automations/PermissionsPage.tsx"
-import { HomePage } from "./home/HomePage.tsx"
+import { HomePage, waitingAtom } from "./home/HomePage.tsx"
 import { PluginPage } from "./plugins/PluginPage.tsx"
 import { LimitsPage } from "./quotas/LimitsPage.tsx"
+import { AutomationSettingsPage } from "./settings/AutomationSettingsPage.tsx"
 import { ClaudePage } from "./settings/claude/ClaudePage.tsx"
 import { ClaudeMessages } from "./settings/claude/messages.ts"
 import { GeneralPage } from "./settings/GeneralPage.tsx"
@@ -26,7 +27,24 @@ export const coreContribution = {
     })),
     { path: "/settings/permissions", component: PermissionsPage, title: words("agentPermissions") },
     { path: "/settings/limits", component: LimitsPage, title: words("quotas") },
+    {
+      path: "/settings/automations",
+      component: AutomationSettingsPage,
+      title: words("runSettings"),
+    },
     { path: "/settings/plugins/:id", component: PluginPage, title: words("plugins") },
+    { path: "/settings/connectors/:id", component: PluginPage, title: words("connectors") },
   ],
-  navigation: [{ label: words("home"), icon: House, path: "/" }],
+  navigation: [
+    {
+      label: words("home"),
+      icon: House,
+      path: "/",
+      badge: countBadge(
+        waitingAtom,
+        (waiting) => waiting.reduce((sum, { items }) => sum + items.length, 0),
+        "waiting",
+      ),
+    },
+  ],
 } satisfies UiContribution

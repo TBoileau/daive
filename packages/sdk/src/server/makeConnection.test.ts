@@ -8,17 +8,21 @@ import { type Grant, makeConnection } from "./makeConnection.ts"
 
 const grant: Grant = {
   account: { id: "u1", name: "Ada", space: "Acme" },
+  from: "https://one.test",
   kind: "oauth",
   token: "first",
   refresh: "r1",
   expiresAt: 3_600_000,
 }
 
+const address = Effect.succeed(grant.from)
+
 describe("a connection", () => {
   it.effect("renews its token once, just before it ends", () =>
     Effect.gen(function* () {
       const renewals: Array<string> = []
       const connection = yield* makeConnection({
+        address,
         renew: (refresh) =>
           Effect.sync(() => {
             renewals.push(refresh)
@@ -40,10 +44,29 @@ describe("a connection", () => {
     }).pipe(Effect.scoped, Effect.provide(pluginServices("test"))),
   )
 
+  it.effect("gives nothing to another address than the one that gave it", () =>
+    Effect.gen(function* () {
+      let now = grant.from
+      const connection = yield* makeConnection({
+        address: Effect.sync(() => now),
+        renew: () => Effect.die("It must not ask."),
+        whileConnected: () => Effect.void,
+      })
+      yield* connection.connect({ ...grant, expiresAt: 0 })
+      now = "https://two.test"
+      assert.isNull(yield* connection.account)
+      assert.deepStrictEqual(
+        (yield* Effect.flip(connection.grant)).reason,
+        literal("Not connected."),
+      )
+    }).pipe(Effect.scoped, Effect.provide(pluginServices("test"))),
+  )
+
   it.live("keeps a renewed token even when nobody waits for it any more", () =>
     Effect.gen(function* () {
       const renewed = { token: "second", refresh: "r2", expiresAt: Number.MAX_SAFE_INTEGER }
       const connection = yield* makeConnection({
+        address,
         renew: () => Effect.as(Effect.sleep("50 millis"), renewed),
         whileConnected: () => Effect.void,
       })
@@ -57,6 +80,7 @@ describe("a connection", () => {
     Effect.gen(function* () {
       const seen: Array<string> = []
       const connection = yield* makeConnection({
+        address,
         renew: () => Effect.fail(Failure.of("No.")),
         whileConnected: (_connection, { name }) =>
           Effect.acquireRelease(

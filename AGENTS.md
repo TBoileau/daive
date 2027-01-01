@@ -11,9 +11,10 @@ UI work: read `packages/ui/AGENTS.md` first.
 ## Code
 
 - layers, lint enforces: `src/shared` both sides, `src/server` Node, `src/web` page
-- plugin: copy `packages/core/src/testing/notes`. Domain plugin owns contract, connector fills it
+- plugin, in `plugins`: copy `packages/core/src/testing/notes`. Domain plugin owns contract, connector fills it
 - domain plugin: `makeMirror` reads sources, `Actions` and `Events` open it to agents and scripts
-- connector: `makeConnection`, `makeSend`, `ConnectionSetup`. Tests and demos run on its `./fake`, never on real service
+- connector, in `connectors`: copy `connectors/linear`. `defineConnector`, `makeConnection`, `makeSend`, `defineWebConnector`. Tests and demos run on its `./fake`, never on real service
+- what person may choose: a setting of plugin (`settings`), kind `secret` for what page must never read
 - rule or address both sides need: once, in `src/shared`
 - Effect: service = `Context.Service` + layer, function = `Effect.fn("name")`, outside data = Schema, error shown to person = `Failure`
 - React: server data = `useLoadable`, change = `useRun`. No fetch in `useEffect`

@@ -1,47 +1,60 @@
 import { AsyncContent, ListSkeleton } from "@daive/ui"
-import { useT } from "@daive/ui/i18n/react"
-import type { AsyncResult, Atom } from "effect/reactivity"
-import type { ReactNode } from "react"
-import type { ConnectionStatus } from "../plugin/index.ts"
-import { ConnectionPanel, type ConnectionPanelProps } from "./ConnectionPanel.tsx"
+import { useT, useText } from "@daive/ui/i18n/react"
+import type { SetupProps } from "../contracts/ui/index.ts"
+import { type AnyPlugin, callbackOf } from "../plugin/index.ts"
+import { ConnectionPanel } from "./ConnectionPanel.tsx"
+import type { ConnectorAtoms, ConnectorLook } from "./connector.ts"
 import { SdkMessages } from "./messages.ts"
 import { useLoadable, useRun } from "./query.ts"
 
-type Change<W> = Atom.Writable<AsyncResult.AsyncResult<unknown, unknown>, W>
-
-export interface ConnectionSetupProps<Status extends ConnectionStatus>
-  extends Pick<ConnectionPanelProps, "service" | "onSignIn" | "signingIn" | "tokenHelp"> {
-  readonly connection: Atom.Atom<AsyncResult.AsyncResult<Status, unknown>>
-  readonly connectWithToken: Change<{ readonly payload: { readonly token: string } }>
-  readonly disconnect: Change<{ readonly payload: undefined }>
-  /** While the person signs in on the service: a code to type there. */
-  readonly signInStep?: (status: Status) => ReactNode
+export interface ConnectionSetupProps extends SetupProps, Omit<ConnectorLook, "catalogs"> {
+  readonly connector: AnyPlugin
+  readonly atoms: ConnectorAtoms
 }
 
-/** The page where a connector is connected: only how to sign in is its own. */
-export const ConnectionSetup = <Status extends ConnectionStatus>({
-  connection,
-  connectWithToken,
-  disconnect,
-  signInStep,
+/** In the settings of a connector: how it is connected, wired to its server side. */
+export const ConnectionSetup = ({
+  connector,
+  atoms,
+  values,
+  appPage,
+  appHelp,
+  tokenPage,
+  tokenHelp,
   ...panel
-}: ConnectionSetupProps<Status>) => {
+}: ConnectionSetupProps) => {
   const t = useT(SdkMessages)
-  const { state, retry } = useLoadable(connection)
-  const withToken = useRun(connectWithToken)
-  const leave = useRun(disconnect)
+  const text = useText()
+  const { state, retry } = useLoadable(atoms.connection)
+  const start = useRun(atoms.startSignIn)
+  const withToken = useRun(atoms.connectWithToken)
+  const leave = useRun(atoms.disconnect)
+  const port = Number(location.port)
+  const callback = callbackOf(connector.id, port)
+  const site = String(values.url)
+  const signIn = async () => {
+    const page = await start.run({ payload: { port } })
+    if (page !== null && page.value !== null) location.assign(page.value)
+  }
   return (
     <AsyncContent
       state={state}
-      skeleton={<ListSkeleton rows={1} />}
+      skeleton={<ListSkeleton rows={2} />}
       errorTitle={t("connectionUnreadable")}
       onRetry={retry}
     >
       {(status) => (
         <ConnectionPanel
           {...panel}
+          service={text(connector.name)}
           status={status}
-          signInStep={signInStep?.(status)}
+          callback={callback}
+          appHref={appPage(site, callback)}
+          appHelp={text(appHelp)}
+          tokenHref={tokenPage(site)}
+          tokenHelp={text(tokenHelp)}
+          onSignIn={signIn}
+          signingIn={start.pending}
           onToken={async (token) => (await withToken.run({ payload: { token } })) !== null}
           onDisconnect={async () => void (await leave.run({ payload: undefined }))}
         />

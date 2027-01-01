@@ -2,7 +2,7 @@
  * The contracts of the interface (`@daive/sdk/contracts/ui`): what the core, a plugin or a
  * connector declares to the shell, as data and types. The components are `@daive/ui`.
  */
-export type { UiContribution } from "./contribution.ts"
+export type { SetupProps, UiContribution } from "./contribution.ts"
 export {
   type ButtonColorName,
   ButtonDisplay,

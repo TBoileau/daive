@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { literal, type Text } from "@daive/sdk/i18n"
-import { Failure, type WaitingItem } from "@daive/sdk/plugin"
-import { Changes, Documents, PluginContext, Waiting } from "@daive/sdk/server"
+import { Failure, type ValuesOf, type WaitingItem } from "@daive/sdk/plugin"
+import { Changes, type Document, Documents, PluginContext, Waiting } from "@daive/sdk/server"
 import { Cause, Clock, Deferred, Effect, Exit, FiberMap, Schema } from "effect"
 import {
   type ActionEntry,
   type Answer,
   type Automation,
+  type automations,
   type Happening,
-  type Permission,
   Run,
   type RunEntry,
   type RunSummary,
@@ -17,14 +17,14 @@ import {
   waitingIn,
 } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
+import type { Permission } from "../../shared/permission.ts"
+import type { ToolRules } from "../../shared/toolRules.ts"
 import type { ClaudeCode } from "../claude/ClaudeCode.ts"
 import type { AutomationHub, Offered } from "./AutomationHub.ts"
 import { runScript } from "./runScript.ts"
 
 const words = AutomationsMessages.text
 
-/** How many runs are kept, beside those that run. */
-const KEPT = 50
 /** How much of a run is kept: its end says more than its middle. */
 const ENTRIES_KEPT = 500
 const TEXT_KEPT = 4000
@@ -35,11 +35,11 @@ interface RunParts {
   readonly permissionOf: (offered: Offered) => Effect.Effect<Permission>
   /** From now on, this action is done without asking me. */
   readonly alwaysAct: (action: string) => Effect.Effect<void>
-  /** What I always allow of the tools of Claude Code. */
-  readonly rules: {
-    readonly get: Effect.Effect<ReadonlyArray<string>>
-    readonly add: (rules: ReadonlyArray<string>) => Effect.Effect<void>
+  /** What I said of the tools of Claude Code. */
+  readonly rules: Pick<Document<ToolRules>, "get" | "changes"> & {
+    readonly allow: (rules: ReadonlyArray<string>) => Effect.Effect<void>
   }
+  readonly settings: Effect.Effect<ValuesOf<typeof automations.settings>>
 }
 
 /** What the runs wait for, as the home page shows it. */
@@ -79,6 +79,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
   permissionOf,
   alwaysAct,
   rules,
+  settings,
 }: RunParts) {
   const { projectFolder } = yield* PluginContext
   const changes = yield* Changes
@@ -159,6 +160,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
     always: Effect.Effect<void>,
   ) {
     const entry = randomUUID()
+    const unasked = permission === "ask" && (yield* settings).mode === "refuse"
     const refuse = (problem: Text) => settle(run, entry, { outcome: "refused", problem })
     yield* add(run, [
       {
@@ -167,12 +169,16 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
         at: yield* Clock.currentTimeMillis,
         problem: null,
         ...what,
-        outcome: permission === "allow" ? "running" : "waiting",
+        outcome: permission === "ask" && !unasked ? "waiting" : "running",
       },
     ])
     if (permission === "deny") {
       yield* refuse(words("neverAllowed"))
       return yield* new Failure({ reason: literal("The person never allows this.") })
+    }
+    if (unasked) {
+      yield* refuse(words("refusedByMode"))
+      return yield* new Failure({ reason: literal("The person does not allow this.") })
     }
     if (permission === "ask") {
       const answer = yield* Deferred.make<Answer>()
@@ -246,6 +252,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
       return yield* runScript({ ...shared, file, log: say(run) })
     }
     const offered = yield* Effect.forEach(automation.actions, hub.action)
+    const { mode, model, turns } = yield* settings
     const use = (tool: string, input: unknown) => ({
       action: tool,
       about: words("usesClaude", { tool }),
@@ -253,17 +260,33 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
     })
     yield* claude.run({
       ...shared,
-      started: (auto) => Effect.sync(() => void autos.set(run, auto)),
+      started: Effect.fnUntraced(function* (auto) {
+        autos.set(run, auto)
+        if (mode !== "auto") return
+        yield* auto.pipe(
+          Effect.andThen(edit(run, (one) => ({ ...one, auto: true }))),
+          Effect.catch(({ message }) =>
+            edit(run, (one) => ({
+              ...one,
+              autoProblem: words("autoUnavailable", { reason: message }),
+            })),
+          ),
+        )
+      }),
+      auto: mode === "auto",
+      turns,
+      rules,
+      readOutside: Effect.map(settings, ({ readOutside }) => readOutside),
       instructions: automation.source,
-      model: automation.model,
+      model: automation.model ?? (model === "default" ? null : model),
       tools: automation.tools,
       actions: offered.map(({ id, action: { help, input } }) => {
         const { schema, definitions } = Schema.toJsonSchemaDocument(input)
         return { id, help, input: { ...schema, $defs: definitions } }
       }),
       allow: Effect.fnUntraced(function* (tool, input, { rules: suggested, unchecked }) {
-        const allowed = yield* rules.get
-        const known = suggested.length > 0 && suggested.every((rule) => allowed.includes(rule))
+        const { allow } = yield* rules.get
+        const known = suggested.length > 0 && suggested.every((rule) => allow.includes(rule))
         return yield* asked(
           run,
           known ? "allow" : "ask",
@@ -272,7 +295,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
             ...(suggested.length === 0 ? {} : { always: suggested }),
             ...(unchecked ? { problem: words("unchecked") } : {}),
           },
-          rules.add(suggested),
+          rules.allow(suggested),
         ).pipe(
           // How it ends is not followed.
           Effect.tap((entry) => settle(run, entry, { outcome: "done", problem: null })),
@@ -309,9 +332,10 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
       ...{ id: randomUUID(), automation, kind, name, event, startedAt },
       ...{ endedAt: null, status: "running", problem: null, entries: [] },
     }
+    const { runsKept } = yield* settings
     yield* update((runs) => [
       run,
-      ...runs.filter(({ status }, index) => status === "running" || index < KEPT - 1),
+      ...runs.filter(({ status }, index) => status === "running" || index < runsKept - 1),
     ])
     return run.id
   })

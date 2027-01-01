@@ -11,9 +11,10 @@ import {
 } from "lucide-react"
 import { useId } from "react"
 import { SETTINGS } from "./claudeCatalog.ts"
+import { movedRule, type RuleLists, withoutRule, withRule } from "./claudeRules.ts"
 import { CLAUDE_DEFAULT, permissionsOf, permissionsPatch } from "./claudeSettings.ts"
 import { ClaudeMessages } from "./messages.ts"
-import { RulesManager } from "./RulesManager.tsx"
+import { RulesEditor } from "./RulesEditor.tsx"
 import { SettingGroups } from "./SettingGroups.tsx"
 import { type Saved, useImmediatePatch } from "./useClaudeSave.ts"
 
@@ -91,6 +92,29 @@ const ModePicker = ({ saved }: { readonly saved: Saved }) => {
   )
 }
 
+/** The rules of `permissions`, as the file has them. */
+const Rules = ({ saved }: { readonly saved: Saved }) => {
+  const { state, send } = useImmediatePatch(saved)
+  const { allow, ask, deny } = permissionsOf(saved.document)
+  const lists: RuleLists = { allow, ask, deny }
+  const apply = (next: RuleLists) => send(permissionsPatch(saved.document, next))
+  return (
+    <RulesEditor
+      lists={lists}
+      state={state}
+      onAdd={(rule, list) => apply(withRule(lists, list, rule) ?? lists)}
+      onMove={(rule, from, to) => apply(movedRule(lists, rule, from, to))}
+      onRemove={async (rule, list) => {
+        const patch = permissionsPatch(saved.document, withoutRule(lists, list, rule))
+        if (!(await send(patch))) return null
+        // Its toast outlives this page: what it puts back, it puts on what was just saved.
+        const after = { ...saved.document, ...patch }
+        return () => void send(permissionsPatch(after, lists), after)
+      }}
+    />
+  )
+}
+
 /** Permissions: the mode at start, the rules, then what goes with them. */
 export const PermissionsSection = ({ saved }: { readonly saved: Saved }) => {
   const t = useT(ClaudeMessages)
@@ -102,7 +126,7 @@ export const PermissionsSection = ({ saved }: { readonly saved: Saved }) => {
         <GroupLabel as="h3" id={id} hint={t("rulesHelp")}>
           {t("rules")}
         </GroupLabel>
-        <RulesManager saved={saved} />
+        <Rules saved={saved} />
       </section>
       <SettingGroups
         saved={saved}
