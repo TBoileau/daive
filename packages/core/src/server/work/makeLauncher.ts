@@ -1,11 +1,7 @@
+import { isLiteral } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
 import { readValue } from "@daive/sdk/schema"
-import {
-  type Contracts,
-  ruleKindContract,
-  runnableContract,
-  type WorkItem,
-} from "@daive/sdk/server"
+import { type Contracts, ruleKindContract, type WorkItem } from "@daive/sdk/server"
 import {
   type ItemRef,
   type LaunchPlan,
@@ -17,18 +13,43 @@ import {
   type Workspace,
   type WorkspaceRule,
 } from "@daive/sdk/work"
-import { Effect, Redacted, Result } from "effect"
-import { runHref } from "../../shared/automations.ts"
+import { Effect, Option, Redacted, Result, type Schema } from "effect"
+import { type Run, runHref } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
-import { sessionHref } from "../../shared/sessions.ts"
+import { sessionHref, type Told } from "../../shared/sessions.ts"
 import { Caller, type Station } from "../automations/Caller.ts"
 import type { Permissions } from "../automations/makePermissions.ts"
-import type { Runs } from "../automations/makeRuns.ts"
+import type { Job, Runs } from "../automations/makeRuns.ts"
 import { startsOf } from "../automations/makeTools.ts"
+import { runnableAt } from "../automations/runnablesIn.ts"
+import { cut } from "../cut.ts"
 import type { Data } from "../data/makeData.ts"
 import type { Sessions } from "../sessions/makeSessions.ts"
+import { shortOf } from "../shortOf.ts"
 import type { Stores } from "./makeStores.ts"
 import { branchIn, type Workspaces } from "./Workspaces.ts"
+
+/** How much of what a run gave is told: the rest is read with its reference. */
+const TOLD = 20_000
+
+/** What a run gave, for the session that started it. */
+const resultOf = ({ id, name, status, outputs, problem, entries }: Run): Told => {
+  const said = entries.findLast(({ kind }) => kind === "text")
+  const text = JSON.stringify(
+    {
+      outputs,
+      ...(problem === null ? {} : { problem: isLiteral(problem) ? problem.literal : problem }),
+      ...(said?.kind === "text" ? { said: said.text } : {}),
+    },
+    null,
+    2,
+  )
+  return {
+    from: { type: "run", id: shortOf(id), name },
+    ended: status === "running" ? "stopped" : status,
+    text: cut(text, TOLD),
+  }
+}
 
 /** What a person starts, and where: the rules of the workspaces say it, or they do. */
 export const makeLauncher = (parts: {
@@ -94,7 +115,67 @@ export const makeLauncher = (parts: {
     }
   })
 
+  /** What is asked, once it may start. */
+  const check = Effect.fnUntraced(function* (asked: {
+    readonly kind: string
+    readonly id: string
+    readonly inputs: Readonly<Record<string, Schema.Json>>
+    readonly item: WorkItem | null
+    /** The mark of what was allowed: nothing else starts in its place. */
+    readonly digest?: string | undefined
+  }) {
+    const { item } = asked
+    const { kind, runnable } = yield* runnableAt(contracts, asked.kind, asked.id)
+    if ("digest" in asked && asked.digest !== runnable.digest) {
+      return yield* Failure.of(`${runnable.name} changed since it was allowed: ask for it again.`)
+    }
+    if (item !== null && !runnable.on.includes(item.store)) {
+      return yield* Failure.of(`${runnable.name} does not work on this.`)
+    }
+    const caller = yield* Caller
+    // Dave asks for it in my name, and is not me.
+    if (caller !== null && runnable.neverAlone !== null) {
+      return yield* new Failure({ reason: runnable.neverAlone })
+    }
+    // What I never let it call as a tool is the same by another way.
+    if (caller !== null && (yield* permissions.isNever(startsOf(kind.id, runnable.id)))) {
+      return yield* new Failure({ reason: AutomationsMessages.text("neverAllowed") })
+    }
+    const inputs = readValue(runnable.inputs, asked.inputs, yield* data.named)
+    if (Result.isFailure(inputs)) return yield* inputs.failure
+    return { kind, runnable, inputs: inputs.success }
+  })
+
+  /** Starts it. A session that did goes on when it ends. */
+  const begin = Effect.fnUntraced(function* (job: Omit<Job, "by" | "event">) {
+    const caller = yield* Caller
+    const { id, outputs } = yield* runs.start({
+      ...{ ...job, event: null },
+      by: caller?.by ?? { type: "me" },
+    })
+    if (caller?.by.type === "session") {
+      yield* sessions.follow(
+        caller.by.id,
+        id,
+        Effect.exit(outputs).pipe(Effect.andThen(runs.find(id)), Effect.map(resultOf)),
+      )
+    }
+    return id
+  })
+
   return {
+    /** Tells the sessions what became of the runs they waited for, when Daive stopped meanwhile. */
+    catchUp: Effect.flatMap(sessions.awaited, (all) =>
+      Effect.forEach(
+        all,
+        // One that is not kept any more has nothing to tell.
+        ({ session, run }) =>
+          Effect.option(Effect.map(runs.find(run), resultOf)).pipe(
+            Effect.flatMap((told) => sessions.missed(session, run, Option.getOrNull(told))),
+          ),
+        { discard: true },
+      ),
+    ),
     plan,
     launch: Effect.fn("launcher.launch")(function* (asked: {
       readonly target: LaunchTarget
@@ -121,32 +202,37 @@ export const makeLauncher = (parts: {
         })
         return sessionHref(id)
       }
-      const kind = (yield* contracts.sources(runnableContract)).find(({ id }) => id === target.kind)
-      if (kind === undefined) return yield* Failure.of(`Nothing of the kind "${target.kind}" runs.`)
-      const { runnables } = yield* kind.list
-      const runnable = runnables.find(({ id }) => id === target.id)
-      if (runnable === undefined) return yield* Failure.of(`There is no ${kind.id} "${target.id}".`)
-      if (item !== null && !runnable.on.includes(item.store)) {
-        return yield* Failure.of(`${runnable.name} does not work on this.`)
-      }
+      const ready = yield* check({ ...target, item })
+      return runHref(
+        yield* begin({ ...ready, item, at: yield* enter(ready.runnable.name), depth: 0 }),
+      )
+    }),
+    /**
+     * Starts what a session asks for, where that session works: on an item, a session in no
+     * workspace has it where the rules say. Gives the id of the run.
+     */
+    launchFor: Effect.fn("launcher.launchFor")(function* (asked: {
+      readonly kind: string
+      readonly id: string
+      readonly inputs: Readonly<Record<string, Schema.Json>>
+      readonly item: ItemRef | null
+      readonly digest: string | undefined
+    }) {
       const caller = yield* Caller
-      // Dave asks for it in my name, and is not me.
-      if (caller !== null && runnable.neverAlone !== null) {
-        return yield* new Failure({ reason: runnable.neverAlone })
-      }
-      // What I never let it call as a tool is the same by another way.
-      if (caller !== null && (yield* permissions.isNever(startsOf(kind.id, runnable.id)))) {
-        return yield* new Failure({ reason: AutomationsMessages.text("neverAllowed") })
-      }
-      const inputs = readValue(runnable.inputs, target.inputs, yield* data.named)
-      if (Result.isFailure(inputs)) return yield* inputs.failure
-      const { id } = yield* runs.start({
-        ...{ kind, runnable, item, event: null },
-        by: caller?.by ?? { type: "me" },
-        inputs: inputs.success,
-        at: yield* enter(runnable.name),
-      })
-      return runHref(id)
+      if (caller === null) return yield* Failure.of("No session asks for it.")
+      const item = asked.item === null ? null : yield* stores.find(asked.item)
+      const ready = yield* check({ ...asked, item })
+      const ruled =
+        asked.item === null || caller.workspace !== null ? null : yield* plan(asked.item, null)
+      const { name } = ready.runnable
+      return yield* ruled?.workspace == null
+        ? begin({ ...ready, item, at: caller, depth: caller.depth + 1 })
+        : begin({
+            ...{ ...ready, item, depth: 0 },
+            at: yield* workspaces.enter(yield* workspaces.find(ruled.workspace), ruled.place, {
+              ...{ name, item },
+            }),
+          })
     }),
   }
 }

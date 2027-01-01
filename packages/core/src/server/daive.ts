@@ -31,6 +31,7 @@ import { ChangeHub } from "./ChangeHub.ts"
 import { AgentSdk } from "./claude/AgentSdk.ts"
 import { ClaudeCode } from "./claude/ClaudeCode.ts"
 import { ClaudeSettings } from "./claude/ClaudeSettings.ts"
+import { keptQuotas } from "./claude/keptQuotas.ts"
 import { corePlugin } from "./corePlugin.ts"
 import { dataPlugin } from "./data/dataPlugin.ts"
 import { makeData } from "./data/makeData.ts"
@@ -48,6 +49,7 @@ import { ProjectFolder } from "./ProjectFolder.ts"
 import { daveTools } from "./sessions/daveTools.ts"
 import { makeSessions } from "./sessions/makeSessions.ts"
 import { sessionsPlugin } from "./sessions/sessionsPlugin.ts"
+import { sessionTools } from "./sessions/sessionTools.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
 import { type NodeUpgrade, upgradeHandler } from "./upgradeHandler.ts"
 import { WaitingList } from "./WaitingList.ts"
@@ -159,11 +161,17 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
   const runner = makeRunner({ contracts, runs, data: keptData, workspaces })
   yield* automationHub.runWith(runner.service)
   yield* automationHub.also(makeTools({ contracts, runs, runner, data: keptData }))
+  const quotas = yield* keptQuotas(claude)
+  const mayRead = makeMayRead(automationHub, permissions)
+  const references = yield* workPart.with(makeReferences({ contracts, data: keptData, mayRead }))
   const allSessions = yield* sessionsPart.with(
     makeSessions({
       ...{ projectFolder, claude, hub: automationHub, permissions, stores, workspaces },
       settings: yield* sessionsPart.with(settingsOf(sessions)),
       readOutside: Effect.map(automationsSettings, ({ readOutside }) => readOutside),
+      ...{ quotas, remember: references.remember },
+      tools: Effect.sync(() => tools),
+      worksIn: runs.worksIn,
       daveTools: Effect.sync(() => daveTools(running())),
     }),
   )
@@ -184,12 +192,13 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     sessions: allSessions,
   })
 
-  const mayRead = makeMayRead(automationHub, permissions)
+  yield* launcher.catchUp
+  const tools = sessionTools({ contracts, references, launcher, runs, sessions: allSessions })
+
   // Before the plugins: a prefix is of the first that takes it, and these are of Daive.
   yield* coreReferences({
     ...{ sessions: allSessions, runs, workspaces, hooks, events, data: keptData, stores, mayRead },
   })
-  const references = yield* makeReferences(contracts)
 
   const plugins = yield* hostPlugins(
     [...(config.plugins ?? []), ...(config.connectors ?? [])],
@@ -206,7 +215,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
       plugin: core,
       started: yield* corePart.start(
         corePlugin({
-          ...{ hub, claude, plugins },
+          ...{ hub, quotas, plugins },
           settings: yield* SettingsStore,
           waiting: yield* WaitingList,
           claudeSettings: yield* ClaudeSettings,
@@ -228,7 +237,10 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     {
       plugin: automations,
       started: yield* automationsPart.start(
-        automationsPlugin({ hub: automationHub, permissions, runs, events, hooks }),
+        automationsPlugin({
+          ...{ hub: automationHub, permissions, runs, events, hooks },
+          also: tools.permissions,
+        }),
       ),
     },
     { plugin: data, started: yield* dataPart.start(dataPlugin(keptData)) },

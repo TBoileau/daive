@@ -66,7 +66,13 @@ export default defineServerPlugin(notes, ({ greeting }) =>
       })
       yield* serveRunnables({
         ...{ id: "task", name: literal("Task"), icon: "play" },
-        list: Effect.succeed({ runnables: TASKS, problems: [] }),
+        list: Effect.map(kept.get, (all) => ({
+          // Another note makes another “Greedy” of it: as a file that someone writes in.
+          runnables: TASKS.map((one) =>
+            one.id === "greedy" ? { ...one, digest: String(all.length) } : one,
+          ),
+          problems: [],
+        })),
         run: (id, { act, say, claude, folder }) => {
           switch (id) {
             case "answer":

@@ -12,6 +12,20 @@ export type SessionMode = typeof SessionMode.Type
 
 const said = { id: Schema.String, at: Schema.NullOr(Schema.Number) }
 
+/** What is said in a session without me: by another one, or by a run it started that is over. */
+export const Told = Schema.Struct({
+  from: Schema.Struct({
+    type: Schema.Literals(["session", "run"]),
+    /** As it is cited: `@run/1f2e3d4c`. */
+    id: Schema.String,
+    name: Schema.String,
+  }),
+  /** How a run ended; `null` when it is words. */
+  ended: Schema.NullOr(Schema.Literals(["done", "failed", "stopped"])),
+  text: Schema.String,
+})
+export type Told = typeof Told.Type
+
 /** One thing of a conversation. It may come again under the same id, further along. */
 export const ThreadEntry = Schema.Union([
   Schema.Struct({
@@ -21,6 +35,7 @@ export const ThreadEntry = Schema.Union([
     /** How many images go with it. */
     images: Schema.Number,
   }),
+  Schema.Struct({ kind: Schema.Literal("told"), ...said, ...Told.fields }),
   Schema.Struct({
     kind: Schema.Literal("claude"),
     ...said,
@@ -66,6 +81,8 @@ export const SessionRequest = Schema.Union([
     tool: Schema.String,
     about: Text,
     input: Schema.String,
+    /** How far “always” goes: this one from any session, it in this conversation, or a rule. */
+    scope: Schema.Literals(["start", "this", "here", "rules"]),
     /** What “always” would allow from then on. */
     always: Schema.Array(Schema.String),
   }),
@@ -122,11 +139,20 @@ export const KeptSession = Schema.Struct({
   open: Schema.Boolean,
   /** Something was said in it: there is a transcript to read. */
   begun: Schema.Boolean,
+  /** The runs it started and was not told the end of. */
+  awaits: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** What came while it waited for me: it is read with my next message. */
+  unheard: Schema.optionalKey(Schema.Array(Told)),
+  /** Why it did not go on by itself. */
+  held: Schema.optionalKey(Text),
 })
 export type KeptSession = typeof KeptSession.Type
 
+const { awaits: _, unheard: __, held: ___, ...shownFields } = KeptSession.fields
 export const Session = Schema.Struct({
-  ...KeptSession.fields,
+  ...shownFields,
+  /** What it says of what waits for my next message. */
+  waits: Schema.Array(Text),
   state: WorkState,
   requests: Schema.Array(SessionRequest),
 })
@@ -206,6 +232,26 @@ export const sessions = definePlugin("sessions", {
       min: 1,
       max: 1440,
     },
+    goesOn: {
+      kind: "number",
+      group: words("alone"),
+      label: words("goesOn"),
+      help: words("goesOnHint"),
+      unit: words("times"),
+      initial: 24,
+      min: 0,
+      max: 1000,
+    },
+    goesOnQuota: {
+      kind: "number",
+      group: words("alone"),
+      label: words("goesOnQuota"),
+      help: words("goesOnQuotaHint"),
+      unit: words("percent"),
+      initial: 25,
+      min: 1,
+      max: 100,
+    },
     dave: {
       kind: "choice",
       group: words("dave"),
@@ -274,6 +320,12 @@ export const sessions = definePlugin("sessions", {
       success: Schema.Array(SessionCommand),
       error: Failure,
     }).pipe(reads("What a message of a session may start with: /review.")),
+    /** What there is at a path as it is typed, from the folder of a session. */
+    Rpc.make("ListPaths", {
+      payload: { ...byId, typed: Schema.String },
+      success: Schema.Array(Schema.Struct({ path: Schema.String, folder: Schema.Boolean })),
+      error: Failure,
+    }).pipe(personal()),
     Rpc.make("OpenDave", {
       payload: { fresh: Schema.Boolean },
       success: Schema.String,

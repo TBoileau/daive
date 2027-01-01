@@ -1,7 +1,7 @@
 import { defineServerPlugin } from "@daive/sdk/server"
 import { Effect } from "effect"
 import { automations } from "../../shared/automations.ts"
-import type { AutomationHub } from "./AutomationHub.ts"
+import { type AutomationHub, type Offered, offeredIn } from "./AutomationHub.ts"
 import type { EventsOf } from "./makeEvents.ts"
 import type { Hooks } from "./makeHooks.ts"
 import type { Permissions } from "./makePermissions.ts"
@@ -13,11 +13,21 @@ interface AutomationsParts {
   readonly runs: Runs
   readonly events: EventsOf
   readonly hooks: Hooks
+  /** What is permitted besides the actions: what a session starts. */
+  readonly also: Effect.Effect<ReadonlyArray<Offered>>
 }
 
 /** What answers the pages of the runs, the hooks, the events and the permissions. */
-export const automationsPlugin = ({ hub, permissions, runs, events, hooks }: AutomationsParts) =>
-  defineServerPlugin(automations, () =>
+export const automationsPlugin = ({
+  hub,
+  permissions,
+  runs,
+  events,
+  hooks,
+  also,
+}: AutomationsParts) => {
+  const offered = Effect.zipWith(hub.actions, also, (actions, more) => [...actions, ...more])
+  return defineServerPlugin(automations, () =>
     automations.rpcs.toLayer({
       ListHooks: () => hooks.list,
       SaveHook: ({ id, was, hook }) => hooks.save(id, was, hook),
@@ -29,7 +39,7 @@ export const automationsPlugin = ({ hub, permissions, runs, events, hooks }: Aut
       StopRun: ({ id }) => runs.stop(id),
       AnswerRun: ({ entry, answer }) => runs.answer(entry, answer),
       ListActions: () =>
-        Effect.flatMap(hub.actions, (all) =>
+        Effect.flatMap(offered, (all) =>
           Effect.forEach(all, (offered) =>
             Effect.map(permissions.of(offered), (permission) => ({
               id: offered.id,
@@ -41,7 +51,9 @@ export const automationsPlugin = ({ hub, permissions, runs, events, hooks }: Aut
           ),
         ),
       SetPermission: Effect.fnUntraced(function* ({ actions, permission }) {
-        yield* permissions.permit(yield* Effect.forEach(actions, hub.action), permission)
+        const all = yield* offered
+        const named = yield* Effect.forEach(actions, (id) => offeredIn(all, id))
+        yield* permissions.permit(named, permission)
       }),
       ListToolRules: () => permissions.rules.get,
       PlaceToolRules: ({ rules, list }) => permissions.place(rules, list),
@@ -55,3 +67,4 @@ export const automationsPlugin = ({ hub, permissions, runs, events, hooks }: Aut
       EmitEvent: ({ name, data }) => events.emit(name, data),
     }),
   )
+}

@@ -1,6 +1,7 @@
 import { Clock, Effect, Exit, Fiber, Layer } from "effect"
 import { type AgentJob, ClaudeCode, type TalkJob } from "../server/claude/ClaudeCode.ts"
-import type { ThreadEntry } from "../shared/sessions.ts"
+import { toldIn } from "../server/claude/tagged.ts"
+import type { ThreadEntry, Told } from "../shared/sessions.ts"
 
 const HOUR = 60 * 60 * 1000
 
@@ -121,21 +122,37 @@ const talk = (transcripts: Transcripts) =>
           )
       }
     })
+    const hearTold = ({ from, ended }: Told) =>
+      write(
+        ended === null
+          ? `I heard @session/${from.id}.`
+          : `@run/${from.id} ended: I read its result, and go on.`,
+      )
     return {
       say: ({ id, text, images }) =>
         Effect.gen(function* () {
           const at = yield* Clock.currentTimeMillis
-          said.set(id, { kind: "me", id, at, text, images: images.length })
+          const told = toldIn(text)
+          said.set(
+            id,
+            told === null
+              ? { kind: "me", id, at, text, images: images.length }
+              : { kind: "told", id, at, ...told },
+          )
           const before = turn
           turn = yield* Effect.gen(function* () {
             if (before !== null) yield* Fiber.await(before)
-            yield* answer(text)
+            yield* told === null ? answer(text) : hearTold(told)
           }).pipe(
             Effect.ensuring(Effect.suspend(() => job.heard({ type: "ended", problem: null }))),
             Effect.forkIn(scope),
           )
         }),
-      interrupt: Effect.suspend(() => (turn === null ? Effect.void : Fiber.interrupt(turn))),
+      interrupt: () =>
+        Effect.as(
+          Effect.suspend(() => (turn === null ? Effect.void : Fiber.interrupt(turn))),
+          [],
+        ),
       setModel: () => Effect.void,
       setMode: () => Effect.void,
       commands: Effect.succeed([

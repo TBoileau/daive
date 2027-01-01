@@ -8,7 +8,7 @@ import type { Data } from "../data/makeData.ts"
 import type { Workspaces } from "../work/Workspaces.ts"
 import { Caller } from "./Caller.ts"
 import type { Runs } from "./makeRuns.ts"
-import { runnablesIn } from "./runnablesIn.ts"
+import { runnableAt } from "./runnablesIn.ts"
 
 /** One may start another, which may start the first: it must end somewhere. */
 const DEEPEST = 4
@@ -51,14 +51,10 @@ export const makeRunner = ({
     start,
     service: Runner.of({
       start: Effect.fnUntraced(function* (asked) {
-        const found = (yield* runnablesIn(contracts)).find(({ kind }) => kind.id === asked.kind)
-        const runnable = found?.runnables.find(({ id }) => id === asked.id)
-        if (found === undefined || runnable === undefined) {
-          return yield* Failure.of(`There is no ${asked.kind} "${asked.id}".`)
-        }
+        const { kind, runnable } = yield* runnableAt(contracts, asked.kind, asked.id)
         const inputs = readValue(runnable.inputs, asked.inputs, yield* data.named)
         if (Result.isFailure(inputs)) return yield* inputs.failure
-        const { id, outputs } = yield* start(found.kind, runnable, inputs.success)
+        const { id, outputs } = yield* start(kind, runnable, inputs.success)
         return { href: runHref(id), outputs }
       }),
     }),

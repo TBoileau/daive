@@ -188,13 +188,13 @@ describe("startDaive", () => {
         answers: (await statusOf(url, "/api/rpc/notes", { host: new URL(url).host })) !== 404,
         pages: pages.includes("runs: true"),
         // The core has its own, which stay.
-        actions: offered.filter(({ id }) => !id.startsWith("automations.")).length,
+        actions: offered.filter(({ id }) => !/^(automations|sessions)\./.test(id)).length,
         events: events.types.length,
       }
     }
     const turn = (url: string, on: boolean) =>
       ask(url, core, (client) => client.TurnPlugin({ plugin: "notes", on }))
-    const running = { on: true, answers: true, pages: true, actions: 4, events: 1 }
+    const running = { on: true, answers: true, pages: true, actions: 8, events: 1 }
     const stopped = { on: false, answers: false, pages: false, actions: 0, events: 0 }
     await withDaive(config, async (url) => {
       assert.deepStrictEqual(await state(url), running)

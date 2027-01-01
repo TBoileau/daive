@@ -19,6 +19,7 @@ export const sessionsPlugin = (all: Sessions) =>
       RemoveSession: ({ id }) => all.remove(id),
       OrderSessions: ({ ids }) => all.order(ids),
       ListCommands: ({ id }) => all.commands(id),
+      ListPaths: ({ id, typed }) => all.paths(id, typed),
       OpenDave: ({ fresh }) => all.dave(fresh),
     }),
   )

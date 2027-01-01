@@ -1,5 +1,5 @@
 import { type Contracts, defineServerPlugin, ruleKindContract } from "@daive/sdk/server"
-import { type ItemRef, searchReferences, type WorkEntry } from "@daive/sdk/work"
+import type { ItemRef, WorkEntry } from "@daive/sdk/work"
 import { Effect, type Schema } from "effect"
 import { runHref, stateOf } from "../../shared/automations.ts"
 import { MODELS } from "../../shared/models.ts"
@@ -24,9 +24,6 @@ const GIVEN_TOOLS = TOOL_GROUPS.flatMap((group) =>
     .filter((name) => !READING.includes(name))
     .map((name) => ({ name, title: ToolMessages.text(name), group: ToolMessages.text(group) })),
 )
-
-/** How many references a list shows: I type more to find another. */
-const REFERENCES_SHOWN = 50
 
 /** How much of what ran a page shows. */
 const WORK_SHOWN = 50
@@ -91,21 +88,10 @@ export const workPlugin = (parts: {
           models: MODELS,
         })),
       ListSchemas: () => data.named,
-      ListReferenceKinds: () =>
-        Effect.map(references.kinds, (all) =>
-          all.map(({ prefix, name, icon }) => ({ prefix, name, icon })),
-        ),
-      SearchReferences: Effect.fnUntraced(function* ({ prefix, typed }) {
-        const kind = yield* references.kind(prefix)
-        if (kind.plugin !== undefined) yield* mayRead(kind.plugin, "list")
-        const all = (yield* kind.all).map((one) => ({ prefix, ...one }))
-        return searchReferences(all, typed, REFERENCES_SHOWN)
-      }),
-      ReadReference: Effect.fnUntraced(function* ({ prefix, id }) {
-        const kind = yield* references.kind(prefix)
-        if (kind.plugin !== undefined) yield* mayRead(kind.plugin, "read")
-        return yield* kind.read(id, yield* data.named)
-      }),
+      ListReferenceKinds: () => references.kinds,
+      SearchReferences: ({ prefix, typed }) => references.search(prefix, typed),
+      ReadReference: ({ prefix, id }) => references.read(prefix, id),
+      ResolveReferences: ({ references: asked }) => references.resolve(asked),
       PlanLaunch: ({ item, workspace }) => launcher.plan(item, workspace),
       Launch: (asked) => launcher.launch(asked),
       ListWork: ({ item, runnable }) =>

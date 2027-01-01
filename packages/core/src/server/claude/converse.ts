@@ -44,6 +44,11 @@ const sourcesOf = ({ folder, trusted }: Pick<TalkJob, "folder" | "trusted">) =>
         ...(trusted === folder ? {} : { projectConfigRoot: trusted }),
       }
 
+/** The Agent SDK has it, and its types do not say so. */
+interface Cancelling {
+  readonly cancelAsyncMessage?: (id: string) => Promise<boolean>
+}
+
 /** A conversation with Claude Code, through its Agent SDK: its process lives as long as the scope. */
 export const converse = Effect.fn("converse")(function* (job: TalkJob) {
   const run = Effect.runPromiseWith(yield* Effect.context<never>())
@@ -226,9 +231,9 @@ export const converse = Effect.fn("converse")(function* (job: TalkJob) {
   )
 
   return {
-    say: ({ id, text, images, page, item }) =>
+    say: ({ id, text, images, ...context }) =>
       Effect.sync(() => {
-        const words = withContext(text, { page, item })
+        const words = withContext(text, context)
         Queue.offerUnsafe(told, {
           type: "user",
           // The SDK types it as a UUID, which it is.
@@ -249,7 +254,20 @@ export const converse = Effect.fn("converse")(function* (job: TalkJob) {
           },
         })
       }),
-    interrupt: Effect.asVoid(attempt(() => claude.interrupt())),
+    interrupt: Effect.fnUntraced(function* (queued) {
+      const { cancelAsyncMessage: cancel } = claude as Cancelling
+      // What waits is read once the turn is stopped, and starts another one.
+      const cancelled = yield* Effect.filter(queued, (id) =>
+        cancel === undefined
+          ? Effect.succeed(false)
+          : Effect.orElseSucceed(
+              attempt(() => cancel.call(claude, id)),
+              () => false,
+            ),
+      )
+      yield* attempt(() => claude.interrupt())
+      return cancelled
+    }),
     setModel: (model) => attempt(() => claude.setModel(model ?? undefined)),
     setMode: Effect.fnUntraced(function* (next) {
       if (next === "auto") yield* turnAuto(claude)

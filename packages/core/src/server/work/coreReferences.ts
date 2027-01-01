@@ -14,12 +14,10 @@ import type { Hooks } from "../automations/makeHooks.ts"
 import type { Runs } from "../automations/makeRuns.ts"
 import type { Data } from "../data/makeData.ts"
 import type { Sessions } from "../sessions/makeSessions.ts"
+import { shortOf } from "../shortOf.ts"
 import type { Stores } from "../work/makeStores.ts"
 import type { Workspaces } from "../work/Workspaces.ts"
 import type { MayRead } from "./mayRead.ts"
-
-/** Enough of a `randomUUID` to be the only one that starts so, and to be read in a sentence. */
-const shortOf = (id: string) => id.slice(0, 8)
 
 /** How much of what was said or done is told: the end says where it is at. */
 const TOLD = 20_000
@@ -188,6 +186,8 @@ const saidIn = (entry: ThreadEntry): ReadonlyArray<string> => {
   switch (entry.kind) {
     case "me":
       return [`## The person\n\n${quoted(entry.text)}`]
+    case "told":
+      return [`## From @${entry.from.type}/${entry.from.id}\n\n${quoted(entry.text)}`]
     case "claude":
       return [`## Claude\n\n${quoted(entry.text)}`]
     case "tool":

@@ -32,12 +32,12 @@ export const followed = (known: Followed, news: SessionNews): Followed => {
 /** What someone says or does until another speaks. */
 export interface Turn {
   readonly id: string
-  readonly from: "me" | "claude" | "note"
+  readonly from: "me" | "told" | "claude" | "note"
   readonly entries: ReadonlyArray<ThreadEntry>
 }
 
 const speakerOf = ({ kind }: ThreadEntry): Turn["from"] =>
-  kind === "me" || kind === "note" ? kind : "claude"
+  kind === "me" || kind === "told" || kind === "note" ? kind : "claude"
 
 export const turnsOf = (entries: ReadonlyArray<ThreadEntry>): ReadonlyArray<Turn> => {
   const turns: Array<Turn & { readonly entries: Array<ThreadEntry> }> = []

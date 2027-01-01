@@ -1,5 +1,14 @@
+import { Text } from "@daive/sdk/i18n"
 import { definePlugin, Failure, personal, reads, writes } from "@daive/sdk/plugin"
-import { Condition, StoreItem, WORK, Workspace, WorkspaceRule, workRpcs } from "@daive/sdk/work"
+import {
+  Condition,
+  Reference,
+  StoreItem,
+  WORK,
+  Workspace,
+  WorkspaceRule,
+  workRpcs,
+} from "@daive/sdk/work"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { WorkMessages } from "./workMessages.ts"
@@ -17,6 +26,16 @@ export const Worktree = Schema.Struct({
 export type Worktree = typeof Worktree.Type
 
 export const workspaceHref = (id: string) => `/workspaces/${encodeURIComponent(id)}`
+
+/** What a text points at, as it is shown there. */
+export const Cited = Schema.Struct({
+  ...Reference.fields,
+  /** "Agent" */
+  kind: Text,
+  /** `false` once it was deleted, or its plugin is off. */
+  available: Schema.Boolean,
+})
+export type Cited = typeof Cited.Type
 
 /** Workspaces, views and launches: part of the core, built as any plugin. */
 export const work = definePlugin(WORK, {
@@ -84,6 +103,13 @@ export const work = definePlugin(WORK, {
           folders: Schema.Array(Schema.Struct({ name: Schema.String, repository: Schema.Boolean })),
         }),
         error: Failure,
+      }).pipe(personal()),
+      /** Without those that never were. */
+      Rpc.make("ResolveReferences", {
+        payload: {
+          references: Schema.Array(Schema.Struct({ prefix: Schema.String, id: Schema.String })),
+        },
+        success: Schema.Array(Cited),
       }).pipe(personal()),
       Rpc.make("ListItems", {
         payload: {
