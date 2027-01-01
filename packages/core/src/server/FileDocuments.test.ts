@@ -1,15 +1,15 @@
 import { Documents } from "@daive/sdk/server"
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, FileSystem, Path, Schema } from "effect"
-import { fileDocuments } from "./FileDocuments.ts"
+import { Effect, FileSystem, Layer, Path, Schema } from "effect"
+import { makeFileDocuments } from "./FileDocuments.ts"
 
 const Visit = Schema.Struct({ at: Schema.Date })
 
 /** Opens the document of a plugin, in a folder that outlives the plugin. */
-const openIn = (stateFolder: string) =>
+const openIn = (stateFolder: string, access?: "private") =>
   Documents.use((documents) => documents.open("visits", Schema.Array(Visit), [])).pipe(
-    Effect.provide(fileDocuments(stateFolder, "notes")),
+    Effect.provide(Layer.effect(Documents, makeFileDocuments(stateFolder, "notes", access))),
   )
 
 describe("the documents of a plugin", () => {
@@ -34,6 +34,17 @@ describe("the documents of a plugin", () => {
       yield* fs.writeFileString(file, "{ torn")
       assert.deepStrictEqual(yield* (yield* openIn(folder)).get, [])
       assert.strictEqual(yield* fs.readFileString(`${file}.unreadable`), "{ torn")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect("are for the person alone when they are private", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const folder = yield* fs.makeTempDirectoryScoped()
+      const document = yield* openIn(folder, "private")
+      yield* document.update((visits) => visits)
+      const { mode } = yield* fs.stat(`${folder}/notes/visits.json`)
+      assert.strictEqual(mode & 0o777, 0o600)
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

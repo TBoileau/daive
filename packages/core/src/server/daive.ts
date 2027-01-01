@@ -1,3 +1,4 @@
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { DaiveConfig } from "@daive/sdk/config"
 import { RPC_PATH } from "@daive/sdk/plugin"
@@ -12,7 +13,7 @@ import { ClaudeCode } from "./claude/ClaudeCode.ts"
 import { corePlugin } from "./corePlugin.ts"
 import { isLocal } from "./LocalOnly.ts"
 import { CONFIG_FILE, loadConfig } from "./loadConfig.ts"
-import { startPlugins, startServerPlugin } from "./Plugins.ts"
+import { type Folders, startPlugins, startServerPlugin } from "./Plugins.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
 import { WaitingList } from "./WaitingList.ts"
 import { serveWeb } from "./web.ts"
@@ -35,10 +36,7 @@ const guarded =
     response.writeHead(403).end("Forbidden")
   }
 
-export interface DaiveOptions {
-  readonly projectFolder: string
-  /** Where Daive keeps what follows the person from one project to another. */
-  readonly homeFolder: string
+export interface DaiveOptions extends Folders {
   readonly port?: number
   /** Another Claude Code than the one of this computer: a simulated one, for a demo or a test. */
   readonly claude?: Layer.Layer<ClaudeCode>
@@ -54,7 +52,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
       ),
     ),
   )
-  const plugins = yield* startPlugins(config.plugins ?? [], projectFolder)
+  const plugins = yield* startPlugins(config.plugins ?? [], options)
   const parts = {
     hub: yield* ChangeHub,
     settings: yield* SettingsStore,
@@ -66,6 +64,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
   const coreApp = yield* startServerPlugin(core, corePlugin(parts), {
     projectFolder,
     stateFolder: options.homeFolder,
+    secretFolder: join(options.homeFolder, "credentials"),
     options: {},
     fixed: {},
   })
