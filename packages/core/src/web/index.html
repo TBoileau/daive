@@ -13,14 +13,18 @@
     <!-- Both here, and not from `main.tsx`: the first frame already has its colors. -->
     <link rel="stylesheet" href="/index.css" />
     <script>
-      // The system's theme, followed live.
+      // The theme that was chosen (`theme.ts` keeps it), else the system's, both followed live.
       ;(() => {
         const dark = matchMedia("(prefers-color-scheme: dark)")
         const apply = () => {
-          document.documentElement.dataset.theme = dark.matches ? "dark" : "light"
+          const chosen = localStorage.getItem("daive.theme")
+          const theme = chosen === "light" || chosen === "dark" ? chosen : null
+          document.documentElement.dataset.theme = theme ?? (dark.matches ? "dark" : "light")
         }
         apply()
         dark.addEventListener("change", apply)
+        addEventListener("storage", apply)
+        addEventListener("daive:theme", apply)
       })()
     </script>
   </head>

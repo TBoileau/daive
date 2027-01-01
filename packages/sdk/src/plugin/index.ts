@@ -8,3 +8,11 @@ export {
   RPC_PATH,
 } from "./definePlugin.ts"
 export { Failure } from "./Failure.ts"
+export {
+  accepts,
+  Setting,
+  SettingsSpec,
+  SettingValue,
+  type ValueOf,
+  type ValuesOf,
+} from "./settings.ts"

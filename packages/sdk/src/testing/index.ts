@@ -1,6 +1,7 @@
-import { Effect, Layer, SubscriptionRef } from "effect"
+import { Effect, Layer, Stream, SubscriptionRef } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { Changes, Contracts, Documents, PluginContext } from "../server/index.ts"
+import type { SettingsSpec, ValuesOf } from "../plugin/index.ts"
+import { Changes, Contracts, Documents, PluginContext, Settings } from "../server/index.ts"
 
 /** Documents kept nowhere: each test starts from nothing. */
 export const MemoryDocuments = Layer.succeed(
@@ -17,12 +18,27 @@ export const MemoryDocuments = Layer.succeed(
   }),
 )
 
+/** Settings nobody changes: each one is at `chosen`, or at its initial value. */
+export const fixedSettings = (chosen: Readonly<Record<string, unknown>> = {}) =>
+  Layer.succeed(
+    Settings,
+    Settings.of({
+      of: <S extends SettingsSpec>({ settings }: { readonly settings: S }) => {
+        const values = Object.fromEntries(
+          Object.entries(settings).map(([name, { initial }]) => [name, chosen[name] ?? initial]),
+        ) as ValuesOf<S>
+        return { get: Effect.succeed(values), changes: Stream.make(values) }
+      },
+    }),
+  )
+
 /** What the core gives the plugin `id`, in memory: no file, and a `fetch` that is the real one. */
 export const pluginServices = (id: string) =>
   Layer.mergeAll(
     Layer.succeed(PluginContext, PluginContext.of({ id, projectFolder: "/project" })),
     Layer.succeed(Changes, Changes.of({ publish: Effect.void })),
     MemoryDocuments,
+    fixedSettings(),
     Contracts.layer,
     FetchHttpClient.layer,
   )

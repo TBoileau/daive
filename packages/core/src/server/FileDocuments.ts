@@ -5,14 +5,13 @@ import { Effect, FileSystem, Layer, Path, Schema, SubscriptionRef } from "effect
 /** Where Daive keeps what it knows of a project: this machine's, so never committed. */
 export const STATE_FOLDER = ".daive"
 
-/** The documents of one plugin, under `<project>/.daive/<plugin>`. */
-export const fileDocuments = (projectFolder: string, plugin: string) =>
+/** The documents of one plugin, under `<stateFolder>/<plugin>`. */
+export const fileDocuments = (stateFolder: string, plugin: string) =>
   Layer.effect(
     Documents,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
-      const stateFolder = path.join(projectFolder, STATE_FOLDER)
       const folder = path.join(stateFolder, plugin)
 
       /** Whole or not at all: a file is never left half written. */

@@ -2,6 +2,7 @@ import type { Text } from "@daive/ui/i18n"
 import { Schema } from "effect"
 import { type Rpc, RpcGroup } from "effect/rpc"
 import type { ServerPlugin } from "../server/defineServerPlugin.ts"
+import type { SettingsSpec, ValuesOf } from "./settings.ts"
 
 /**
  * What a plugin is, for its server side and its web side alike: it holds data and schemas, no code
@@ -11,6 +12,7 @@ export interface Plugin<
   Id extends string = string,
   Options extends Schema.Top = Schema.Top,
   Rpcs extends Rpc.Any = Rpc.Any,
+  Settings extends SettingsSpec = SettingsSpec,
 > {
   /** In its addresses, its files and its requests: `issues`. */
   readonly id: Id
@@ -18,12 +20,14 @@ export interface Plugin<
   readonly description: Text
   /** What `daive.config.ts` may say to it. */
   readonly options: Options
+  /** What a person may choose, on its page. */
+  readonly settings: Settings
   /** What its web side asks its server side. */
   readonly rpcs: RpcGroup.RpcGroup<Rpcs>
 }
 
 /** Any plugin, where only its words and its id matter. */
-export type AnyPlugin = Pick<Plugin, "id" | "name" | "description">
+export type AnyPlugin = Pick<Plugin, "id" | "name" | "description" | "settings">
 
 /** Where the server side of a plugin answers: `/api/rpc/issues`. */
 export const RPC_PATH = "/api/rpc"
@@ -35,22 +39,25 @@ export const definePlugin = <
   const Id extends string,
   Options extends Schema.Top = Schema.Struct<Record<never, never>>,
   Rpcs extends Rpc.Any = never,
+  const Settings extends SettingsSpec = Record<never, never>,
 >(
   id: Id,
   given: {
     readonly name: Text
     readonly description: Text
     readonly options?: Options
+    readonly settings?: Settings
     readonly rpcs?: RpcGroup.RpcGroup<Rpcs>
   },
-): Plugin<Id, Options, Rpcs> => {
+): Plugin<Id, Options, Rpcs, Settings> => {
   if (!ID.test(id)) throw new Error(`"${id}" is not a plugin id: lowercase letters, digits, "-"`)
   return {
     id,
     name: given.name,
     description: given.description,
-    // The defaults of `Options` and `Rpcs`, which are what they are when nothing is given.
+    // The defaults of `Options`, `Settings` and `Rpcs`, which are what they are when nothing is given.
     options: given.options ?? (Schema.Struct({}) as Schema.Top as Options),
+    settings: given.settings ?? ({} as Settings),
     rpcs: given.rpcs ?? (RpcGroup.make() as RpcGroup.Any as RpcGroup.RpcGroup<Rpcs>),
   }
 }
@@ -59,23 +66,33 @@ export const definePlugin = <
 export interface PluginEntry {
   readonly plugin: AnyPlugin
   readonly options: unknown
+  /** The settings it fixes: nobody changes them on the page. */
+  readonly fixed: Readonly<Record<string, unknown>>
   readonly server?: (() => Promise<{ readonly default: ServerPlugin }>) | undefined
   /** The module of its web side, as a `file:` address. */
   readonly web?: URL | undefined
 }
 
-type OptionsArgs<Options extends Schema.Top> =
+/** The options of a plugin, and `settings` for those the project fixes for everyone. */
+type Given<Options extends Schema.Top, Settings extends SettingsSpec> = Options["Encoded"] & {
+  readonly settings?: Partial<ValuesOf<Settings>>
+}
+
+type GivenArgs<Options extends Schema.Top, Settings extends SettingsSpec> =
   Record<never, never> extends Options["Encoded"]
-    ? [options?: Options["Encoded"]]
-    : [options: Options["Encoded"]]
+    ? [given?: Given<Options, Settings>]
+    : [given: Given<Options, Settings>]
 
 /**
  * What a plugin's package exports by default: called in `daive.config.ts` with the options of the
  * plugin. Each side is loaded by whoever runs it, and only then.
  */
 export const configurable =
-  <Options extends Schema.Top>(
-    plugin: AnyPlugin & { readonly options: Options },
+  <Options extends Schema.Top, Settings extends SettingsSpec>(
+    plugin: AnyPlugin & { readonly options: Options; readonly settings: Settings },
     sides: Pick<PluginEntry, "server" | "web">,
   ) =>
-  (...[options = {}]: OptionsArgs<Options>): PluginEntry => ({ plugin, options, ...sides })
+  (...args: GivenArgs<Options, Settings>): PluginEntry => {
+    const { settings = {}, ...options } = (args[0] ?? {}) as Given<Options, Settings>
+    return { plugin, options, fixed: settings, ...sides }
+  }

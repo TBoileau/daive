@@ -1,5 +1,6 @@
 import type { UiContribution } from "@daive/sdk/contracts/ui"
 import type { WebPlugin } from "@daive/sdk/web"
+import { createContext, use } from "react"
 import { badgesAtom, navGroups } from "./navigation.ts"
 import { placed } from "./routes.ts"
 
@@ -24,7 +25,25 @@ export const assemble = (core: UiContribution, plugins: ReadonlyArray<WebPlugin>
     backgrounds: contributions.flatMap((one) =>
       one.background === undefined ? [] : [one.background],
     ),
+    /** By plugin: how it is connected, and whether it has settings. */
+    setups: new Map(
+      plugins.flatMap(({ plugin, contribution: { setup } }) =>
+        setup === undefined ? [] : [[plugin.id, setup] as const],
+      ),
+    ),
+    settings: new Set(
+      plugins.flatMap(({ plugin }) => (Object.keys(plugin.settings).length > 0 ? [plugin.id] : [])),
+    ),
     catalogs: contributions.flatMap((one) => one.catalogs ?? []),
   }
 }
 export type AssembledApp = ReturnType<typeof assemble>
+
+/** What was put together, for the pages of the core that list it. */
+export const AppContext = createContext<AssembledApp | null>(null)
+
+export const useApp = () => {
+  const app = use(AppContext)
+  if (app === null) throw new Error("useApp is called outside the app")
+  return app
+}

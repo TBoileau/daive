@@ -8,6 +8,10 @@ export const notes = definePlugin("notes", {
   name: literal("Notes"),
   description: literal("What the tests write down."),
   options: Schema.Struct({ greeting: Schema.String }),
+  settings: {
+    loud: { kind: "toggle", label: literal("Loud"), initial: false },
+    most: { kind: "number", label: literal("At most"), initial: 10, min: 1, max: 50 },
+  },
   rpcs: RpcGroup.make(
     Rpc.make("ListNotes", { success: Schema.Array(Schema.String) }),
     Rpc.make("AddNote", { payload: { note: Schema.String } }),
