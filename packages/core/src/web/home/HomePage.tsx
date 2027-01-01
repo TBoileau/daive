@@ -1,6 +1,6 @@
 import { Aurora, BrandMark } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
-import { CoreMessages } from "../messages.ts"
+import { CoreMessages } from "../../shared/messages.ts"
 
 /** What waits for me. Nothing can bring anything here yet, so nothing does. */
 export const HomePage = () => {
