@@ -14,7 +14,7 @@ import {
   type WorkspaceRule,
 } from "../../work/index.ts"
 import { SdkMessages } from "../messages.ts"
-import { navigate } from "../navigation.ts"
+import { navigate, stayed } from "../navigation.ts"
 import { useLoadable, useRun } from "../query.ts"
 import {
   launchAtom,
@@ -24,7 +24,7 @@ import {
   storesAtom,
   workspacesAtom,
 } from "./client.ts"
-import { descriptorsOf, filledIn } from "./descriptors.ts"
+import { descriptorsOf, filledIn, unfinishedIn } from "./descriptors.ts"
 import { RuleEditor } from "./RuleEditor.tsx"
 
 /** For who works in no workspace: no id is empty. */
@@ -57,7 +57,7 @@ export interface LauncherProps {
 export const Launcher = ({ request, onClose }: LauncherProps) => {
   const plan = useRun(planLaunchAtom)
   const launch = useLaunch()
-  const current = useRef(request)
+  const current = useRef<LaunchRequest | null>(null)
   // Another may have been asked for while this one was starting.
   const finish = (asked: LaunchRequest) => {
     if (current.current === asked) onClose()
@@ -66,7 +66,8 @@ export const Launcher = ({ request, onClose }: LauncherProps) => {
     readonly request: LaunchRequest
     readonly plan: LaunchPlan
   } | null>(null)
-  const begin = useEffectEvent(async (asked: LaunchRequest, isLast: () => boolean) => {
+  const begin = useEffectEvent(async (asked: LaunchRequest) => {
+    const isLast = () => current.current === asked
     const done = await plan.run({ payload: { item: refOf(asked.item), workspace: null } })
     if (!isLast()) return
     if (done === null) return onClose()
@@ -79,13 +80,10 @@ export const Launcher = ({ request, onClose }: LauncherProps) => {
     if (isLast()) setPlanned({ request: asked, plan: done.value })
   })
   useEffect(() => {
+    if (current.current === request) return
     current.current = request
-    if (request === null) return
-    let last = true
-    void begin(request, () => last)
-    return () => {
-      last = false
-    }
+    // It goes on when I leave the page: I asked for it.
+    if (request !== null) void begin(request)
   }, [request])
   return planned === null || planned.request !== request ? null : (
     <LaunchForm {...planned} launch={launch} onClose={() => finish(planned.request)} />
@@ -118,6 +116,7 @@ const useLaunch = () => {
     pending,
     run: async ({ target, name, item }: LaunchRequest, chosen: Chosen) => {
       const { inputs, prompt = "", ...where } = chosen
+      const here = stayed()
       const done = await run({
         payload: {
           ...where,
@@ -131,7 +130,7 @@ const useLaunch = () => {
       })
       if (done === null) return false
       // One talks in a session: it is opened. A run is followed from where it was started.
-      if (target.type === "session") navigate(done.value)
+      if (target.type === "session" && here()) navigate(done.value)
       else toast({ tone: "success", title: t("started", { name }), href: done.value })
       return true
     },
@@ -170,14 +169,16 @@ const LaunchForm = ({
     rule?.type === "kind" ? work?.ruleKinds.find(({ id }) => id === rule.kind) : undefined
   const store = stores?.find(({ id }) => id === item?.store)
 
+  const last = useRef(workspace)
   const pick = async (id: string | null) => {
+    last.current = id
     setWorkspace(id)
     // What was planned is about the one before.
     setPlan({ ...plan, because: null, branch: null })
     setRule(null)
     if (id === null || id === NOWHERE) return
     const done = await replan.run({ payload: { item: refOf(item), workspace: id } })
-    if (done === null) return
+    if (done === null || last.current !== id) return
     setPlan(done.value)
     setPlace(done.value.place)
     setRule(done.value.suggested)
@@ -186,12 +187,17 @@ const LaunchForm = ({
   const given = filledIn(inputs, values, schemas)
   const read = readValue(inputs, given, schemas)
   const missing = inputs.find((field) => field.required && given[field.name] === undefined)
+  const unfinished = unfinishedIn(inputs, given)
   const disabledReason =
-    missing !== undefined
-      ? t("inputMissing", { field: missing.label ?? missing.name })
-      : Result.isFailure(read)
-        ? t("inputWrong", { reason: text(read.failure.reason) })
-        : undefined
+    workspace !== null && workspace !== NOWHERE && picked === undefined
+      ? t("workspaceUnknown")
+      : missing !== undefined
+        ? t("inputMissing", { field: missing.label ?? missing.name })
+        : unfinished !== undefined
+          ? t("inputNotJson", { field: unfinished.label ?? unfinished.name })
+          : Result.isFailure(read)
+            ? t("inputWrong", { reason: text(read.failure.reason) })
+            : undefined
   const shownPlace =
     picked === undefined
       ? "none"

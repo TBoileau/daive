@@ -55,6 +55,8 @@ export const SdkMessages = defineMessages("sdk", {
     firstMessage: "First message",
     firstMessageHint: "Claude waits for me without one.",
     notRepository: "This folder is not a git repository.",
+    workspaceUnknown: "This workspace is not read yet.",
+    inputNotJson: (p: { field: string }) => `"${p.field}" is not finished: it is not JSON yet.`,
     nowhere: "No workspace",
     nowhereHint: "It works in an empty folder.",
     inputMissing: (p: { field: string }) => `"${p.field}" is missing.`,

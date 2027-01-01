@@ -71,9 +71,12 @@ export const RuleEditor = ({ rule, onChange, store, kinds }: RuleEditorProps) =>
           <SchemaFields
             fields={descriptorsOfForm(kind.form)}
             values={rule.values}
-            onChange={(name, value) =>
-              onChange({ ...rule, values: { ...rule.values, [name]: value as SettingValue } })
-            }
+            onChange={(name, value) => {
+              const { [name]: _, ...others } = rule.values
+              // Emptied, it is as it started.
+              const values = value === null ? others : { ...others, [name]: value as SettingValue }
+              onChange({ ...rule, values })
+            }}
           />
         </>
       )}

@@ -38,6 +38,7 @@ describe("a value described by a person", () => {
     assert.isFalse(reads({ ...VALUE, severity: "none" }))
     assert.isFalse(reads({ ...VALUE, steps: [{ link: "javascript:alert(1)" }] }))
     assert.isFalse(reads({ ...VALUE, due: "tomorrow" }))
+    assert.isFalse(reads({ ...VALUE, due: "2026-02-31" }))
     assert.isFalse(reads({ severity: "low", steps: [] }))
   })
 
@@ -69,6 +70,8 @@ describe("its JSON Schema", () => {
       3,
       { type: "string", pattern: "a" },
       { type: "integer" },
+      { enum: [] },
+      { type: "object", required: ["a"] },
       { type: "string", format: "date-time" },
     ]) {
       try {

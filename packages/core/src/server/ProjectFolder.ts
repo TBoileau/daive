@@ -44,6 +44,8 @@ export class ProjectFolder extends Context.Service<
               // Without a name, anything may have changed.
               PubSub.publishUnsafe(changed, file ?? "")
             })
+            // What came with the folder came before the watch.
+            PubSub.publishUnsafe(changed, "")
             watcher.on("error", (error) => resume(Effect.fail(error)))
             return Effect.sync(() => watcher.close())
           } catch (error) {
@@ -62,11 +64,20 @@ export class ProjectFolder extends Context.Service<
             NAME.test(name)
               ? Effect.void
               : Effect.fail(Failure.of(`"${name}" is not a name: letters, digits, ".", "_", "-".`))
+          /** `null` when there is none: one that cannot be read is there, and must not be lost. */
           const contentOf = (name: string) =>
-            Effect.orElseSucceed(fs.readFileString(whole(name)), () => null)
+            fs.readFileString(whole(name)).pipe(
+              Effect.catchIf(
+                ({ reason }) => reason._tag === "NotFound",
+                () => Effect.succeed(null),
+              ),
+              Effect.mapError(Failure.from),
+            )
 
           yield* Stream.fromPubSub(changed).pipe(
-            Stream.filter((file) => file === "" || file.startsWith(`${folder}${path.sep}`)),
+            Stream.filter(
+              (file) => file === "" || file === folder || file.startsWith(`${folder}${path.sep}`),
+            ),
             // An editor writes a file in several times.
             Stream.debounce("100 millis"),
             Stream.runForEach(() => onChange),
@@ -85,7 +96,10 @@ export class ProjectFolder extends Context.Service<
                 .filter((name) => NAME.test(name))
                 .toSorted((a, b) => a.localeCompare(b))
               const read = yield* Effect.forEach(names, (name) =>
-                Effect.map(contentOf(name), (content) => ({ name, file: fileOf(name), content })),
+                contentOf(name).pipe(
+                  Effect.orElseSucceed(() => null),
+                  Effect.map((content) => ({ name, file: fileOf(name), content })),
+                ),
               )
               // One may go between the list and its reading.
               return read.flatMap(({ content, ...one }) =>

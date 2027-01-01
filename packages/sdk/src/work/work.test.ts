@@ -106,6 +106,8 @@ describe("a workspace", () => {
       ["ssh://git@ssh.github.com:443/acme/api.git", "https://github.com/acme/api/"],
       ["https://user@github.com/acme/api", "git@github.com:acme/api.git"],
       ["git@github-work:acme/api.git", "https://github.com/acme/api"],
+      ["git@github.com-work:acme/api.git", "https://github.com/acme/api"],
+      ["https://dev.azure.com/acme/_git/api", "git@ssh.dev.azure.com:v3/acme/api/api"],
       ["https://me:p@ss@github.com/acme/api", "git@github.com:acme/api"],
       ["https://dev.azure.com/acme/web/_git/api", "git@ssh.dev.azure.com:v3/acme/web/api"],
       ["/srv/git/acme/api.git", "https://github.com/acme/api"],

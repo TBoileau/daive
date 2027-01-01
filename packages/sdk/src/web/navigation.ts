@@ -30,6 +30,12 @@ export const usePath = () => useSyncExternalStore(subscribe, readPath, readPath)
 export const useSearch = () =>
   new URLSearchParams(useSyncExternalStore(subscribe, readSearch, readSearch))
 
+/** Whether I am still where I was: an answer that comes late must not take me back. */
+export const stayed = () => {
+  const { pathname, search } = location
+  return () => location.pathname === pathname && location.search === search
+}
+
 /** One of `known`, as an address gives it. */
 export const oneOf = <V extends string>(
   known: ReadonlyArray<V>,

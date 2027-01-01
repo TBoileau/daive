@@ -12,7 +12,7 @@ import {
   type View,
   viewsOf,
 } from "../../work/index.ts"
-import { useFilters } from "../navigation.ts"
+import { stayed, useFilters } from "../navigation.ts"
 import { useLoadable, useRun } from "../query.ts"
 import { REACTIVITY, removeViewAtom, saveViewAtom, viewsAtom } from "./client.ts"
 import { useDrawnFields } from "./useDrawnFields.ts"
@@ -21,12 +21,6 @@ const Kept = Schema.fromJsonString(Conditions)
 const readKept = Schema.decodeUnknownOption(Kept)
 const writeKept = Schema.encodeSync(Kept)
 const NONE: ReadonlyArray<View> = []
-
-/** Whether I am still where I was: an answer that comes late must not take me back. */
-const stayed = () => {
-  const { pathname, search } = location
-  return () => location.pathname === pathname && location.search === search
-}
 
 const inAddress = (query: URLSearchParams) => ({
   view: query.get("view") ?? "",

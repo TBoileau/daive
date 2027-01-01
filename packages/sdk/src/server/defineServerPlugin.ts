@@ -103,6 +103,8 @@ const requestsOf = (
               } as unknown as Parameters<typeof handler>[1]),
             ) as Effect.Effect<unknown, unknown>,
         ).pipe(
+          // As the server does for each request.
+          Effect.scoped,
           Effect.provide(context),
           Effect.catchDefect((defect) => Effect.fail(defect)),
           Effect.mapError(toFailure),
@@ -126,9 +128,11 @@ const toFailure = (error: unknown) =>
 /** Written as JSON, a secret would be in clear. */
 const holdsSecret = (value: unknown): boolean =>
   Redacted.isRedacted(value) ||
-  (Array.isArray(value)
-    ? value.some(holdsSecret)
-    : typeof value === "object" && value !== null && Object.values(value).some(holdsSecret))
+  (typeof value === "object" &&
+    value !== null &&
+    (Symbol.iterator in value ? [...(value as Iterable<unknown>)] : Object.values(value)).some(
+      holdsSecret,
+    ))
 
 /**
  * The server side of a plugin: a layer that answers its requests, and whatever else it runs. A

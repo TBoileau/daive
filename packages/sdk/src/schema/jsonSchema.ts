@@ -1,4 +1,4 @@
-import { isFieldName } from "@daive/ui/model"
+import { isFieldName, SCHEMA_MAX_DEPTH } from "@daive/ui/model"
 import type { NamedSchemas, SchemaField, SchemaFields, SchemaType } from "./fields.ts"
 import { refsOf } from "./fields.ts"
 
@@ -98,7 +98,7 @@ const checkWords = (schema: Readonly<Record<string, unknown>>, at: string) => {
   }
 }
 
-const typeFrom = (schema: unknown, at: string): SchemaType => {
+const typeFrom = (schema: unknown, at: string, depth: number): SchemaType => {
   if (!isRecord(schema)) throw new Unreadable(at, "It is not a JSON Schema.")
   checkWords(schema, at)
   const { $ref: ref, enum: options, type, items, format } = schema
@@ -110,6 +110,7 @@ const typeFrom = (schema: unknown, at: string): SchemaType => {
     if (!options.every((one) => typeof one === "string")) {
       throw new Unreadable(at, "The values of a choice are texts.")
     }
+    if (options.length === 0) throw new Unreadable(at, "A choice needs something to choose.")
     return { kind: "choice", options }
   }
   switch (type) {
@@ -122,11 +123,20 @@ const typeFrom = (schema: unknown, at: string): SchemaType => {
     case "boolean":
       return { kind: "boolean" }
     case "array":
-      return { kind: "list", of: typeFrom(items, `${at}[]`) }
+      if (isRecord(items) && items.type === "array") {
+        throw new Unreadable(`${at}[]`, "A list cannot hold a list.")
+      }
+      return { kind: "list", of: typeFrom(items, `${at}[]`, depth) }
     case "object":
-      return isRecord(schema.properties)
-        ? { kind: "object", fields: fieldsFrom(schema, at) }
-        : { kind: "json" }
+      if (
+        !("properties" in schema) &&
+        !("required" in schema) &&
+        !("additionalProperties" in schema)
+      ) {
+        return { kind: "json" }
+      }
+      if (depth >= SCHEMA_MAX_DEPTH) throw new Unreadable(at, "It is too deep for a form.")
+      return { kind: "object", fields: fieldsFrom(schema, at, depth + 1) }
     case undefined:
       return { kind: "json" }
     default:
@@ -134,7 +144,11 @@ const typeFrom = (schema: unknown, at: string): SchemaType => {
   }
 }
 
-const fieldsFrom = (schema: Readonly<Record<string, unknown>>, at: string): SchemaFields => {
+const fieldsFrom = (
+  schema: Readonly<Record<string, unknown>>,
+  at: string,
+  depth: number,
+): SchemaFields => {
   const { properties, required } = schema
   if (!isRecord(properties)) throw new Unreadable(at, 'It has no "properties".')
   return Object.entries(properties).map(([name, of]): SchemaField => {
@@ -142,7 +156,7 @@ const fieldsFrom = (schema: Readonly<Record<string, unknown>>, at: string): Sche
     if (!isFieldName(name)) {
       throw new Unreadable(where, "A name is letters, digits and _.")
     }
-    const type = typeFrom(of, where)
+    const type = typeFrom(of, where, depth)
     const { title, description } = of as Readonly<Record<string, unknown>>
     return {
       name,
@@ -158,5 +172,5 @@ const fieldsFrom = (schema: Readonly<Record<string, unknown>>, at: string): Sche
 export const fieldsOfJsonSchema = (schema: unknown): SchemaFields => {
   if (!isRecord(schema)) throw new Unreadable("", "It is not a JSON Schema.")
   checkWords({ type: "object", ...schema }, "")
-  return fieldsFrom(schema, "")
+  return fieldsFrom(schema, "", 0)
 }

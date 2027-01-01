@@ -89,7 +89,20 @@ export const filledIn = (
         .filter(({ required }) => required)
         .map((field) => [field.name, emptyValueOf(field)]),
     ),
-    ...values,
+    ...Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null)),
+  })
+
+/** The field whose JSON is not finished: its text is what is given until it can be read. */
+export const unfinishedIn = (fields: SchemaFields, values: Readonly<Record<string, unknown>>) =>
+  fields.find(({ name, type }) => {
+    const value = values[name]
+    if (type.kind !== "json" || typeof value !== "string" || !/^\s*[[{"]/.test(value)) return false
+    try {
+      JSON.parse(value)
+      return false
+    } catch {
+      return true
+    }
   })
 
 const given = (

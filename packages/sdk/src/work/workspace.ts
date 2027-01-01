@@ -112,19 +112,24 @@ const repositoryOf = (remote: string): { readonly host: string | null; readonly 
       .replace(/\.git$/, "")
       // Azure DevOps writes the same repository in two ways.
       .replace(/^v3\/([^/]+\/[^/]+\/[^/]+)$/, "$1")
+      .replace(/^([^/]+)\/_git\/([^/]+)$/, "$1/$2/$2")
       .replace("/_git/", "/")
       .toLowerCase(),
   }
 }
+
+/** An SSH config names a host as it likes: `github-work`, `github.com-work`. */
+const isAlias = (host: string, of: string) =>
+  host === of || !host.includes(".") || host.startsWith(`${of}-`)
 
 /** Whether two addresses are of one repository, by HTTPS or by SSH. */
 export const isSameRepository = (a: string, b: string): boolean => {
   const [one, other] = [repositoryOf(a), repositoryOf(b)]
   if (one.path === "" || other.path === "") return false
   if (one.host !== null && other.host !== null) {
-    // Without a dot, it is the name an SSH config gives to a host: `github-work`.
-    const known = one.host.includes(".") && other.host.includes(".")
-    return one.path === other.path && (one.host === other.host || !known)
+    return (
+      one.path === other.path && (isAlias(one.host, other.host) || isAlias(other.host, one.host))
+    )
   }
   if (one.path === other.path) return true
   // One on a disk names no host, and its path starts before the repository's.

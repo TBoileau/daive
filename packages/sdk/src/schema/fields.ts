@@ -51,7 +51,15 @@ export const SchemaFields: Schema.Codec<SchemaFields> = Schema.Array(SchemaField
 /** The schemas of a project, by name: what a `ref` points at. */
 export type NamedSchemas = Readonly<Record<string, SchemaFields>>
 
-const DAY = /^\d{4}-\d{2}-\d{2}(T.*)?$/
+/** `Date.parse` takes the 31st of February for the 3rd of March. */
+const isDate = (text: string) => {
+  const day = /^(\d{4}-\d{2}-\d{2})(T.*)?$/.exec(text)?.[1]
+  return (
+    day !== undefined &&
+    !Number.isNaN(Date.parse(text)) &&
+    new Date(Date.parse(day)).toISOString().startsWith(day)
+  )
+}
 
 const codecOfType = (type: SchemaType, named: NamedSchemas): Schema.Codec<unknown, unknown> => {
   switch (type.kind) {
@@ -64,7 +72,7 @@ const codecOfType = (type: SchemaType, named: NamedSchemas): Schema.Codec<unknow
       return Schema.Boolean
     case "date":
       return Schema.String.check(
-        Schema.makeFilter((text) => DAY.test(text) && !Number.isNaN(Date.parse(text)), {
+        Schema.makeFilter(isDate, {
           expected: "a date: 2026-01-31",
         }),
       )
