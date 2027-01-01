@@ -18,7 +18,7 @@ import {
 import { Markdown } from "@daive/ui/content"
 import { useT, useText } from "@daive/ui/i18n/react"
 import { Square } from "lucide-react"
-import type { ActionEntry, Run, RunEntry } from "../../shared/automations.ts"
+import { type ActionEntry, type Run, type RunEntry, waitingIn } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
 import { automationHref, client, runAtom } from "./client.ts"
 import { Link, RunBadge } from "./look.tsx"
@@ -45,7 +45,7 @@ export const RunPage = ({ params }: PageProps) => {
               title={run.name}
               documentTitle={run.name}
               description={run.event === null ? t("startedByMe") : run.event.title}
-              status={<RunBadge run={run} />}
+              status={<RunBadge status={run.status} waits={waitingIn(run).length > 0} />}
               actions={
                 run.status !== "running" ? null : (
                   <Button
@@ -84,7 +84,7 @@ export const RunPage = ({ params }: PageProps) => {
 }
 
 const Entry = ({ run, entry }: { readonly run: Run; readonly entry: RunEntry }) => {
-  if (entry.kind === "action") return <Act run={run.id} entry={entry} />
+  if (entry.kind === "action") return <Act entry={entry} />
   return run.kind === "agent" ? (
     <Markdown source={entry.text} variant="docs" />
   ) : (
@@ -102,12 +102,12 @@ const STATUS = {
 } as const
 
 /** Something it did or wants to do: whole in sight while it waits for my answer. */
-const Act = ({ run, entry }: { readonly run: string; readonly entry: ActionEntry }) => {
+const Act = ({ entry }: { readonly entry: ActionEntry }) => {
   const t = useT(AutomationsMessages)
   const text = useText()
   const answer = useRun(client.mutation("AnswerRun"))
   const waits = entry.outcome === "waiting"
-  const say = (allow: boolean) => void answer.run({ payload: { id: run, entry: entry.id, allow } })
+  const say = (allow: boolean) => void answer.run({ payload: { entry: entry.id, allow } })
   return (
     <ToolCall
       // Folded again once I answered.

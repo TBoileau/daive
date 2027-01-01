@@ -9,7 +9,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js"
 import { Effect, Stream } from "effect"
 import type { AgentJob } from "./ClaudeCode.ts"
-import { childEnv } from "./childEnv.ts"
+import { isolated } from "./isolated.ts"
 
 const SERVER = "daive"
 
@@ -78,12 +78,9 @@ export const runAgent = Effect.fn("runAgent")(function* (job: AgentJob) {
       : { behavior: "deny", message: "The person refused." }
   }
   const options: Options = {
+    ...isolated(),
     cwd: job.projectFolder,
-    env: { ...childEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: "false" },
     systemPrompt: `${FRAME}\n\n${job.instructions}`,
-    // The rules of the person's own sessions would allow what they never allowed here.
-    settingSources: [],
-    strictMcpConfig: true,
     mcpServers: {
       [SERVER]: {
         type: "sdk",
@@ -95,7 +92,6 @@ export const runAgent = Effect.fn("runAgent")(function* (job: AgentJob) {
     permissionMode: "default",
     canUseTool,
     maxTurns: 50,
-    persistSession: false,
     ...(job.model === null ? {} : { model: job.model }),
   }
   const claude = yield* Effect.acquireRelease(

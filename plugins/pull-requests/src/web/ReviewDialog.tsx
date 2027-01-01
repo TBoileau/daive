@@ -4,6 +4,7 @@ import { useT } from "@daive/ui/i18n/react"
 import { useState } from "react"
 import { PullRequestsMessages } from "../shared/messages.ts"
 import type { PullRequest, Verdict } from "../shared/pullRequest.ts"
+import { needsWords } from "../shared/rules.ts"
 import { client } from "./client.ts"
 
 export const ReviewDialog = ({
@@ -17,7 +18,7 @@ export const ReviewDialog = ({
   const review = useRun(client.mutation("ReviewPullRequest"))
   const [verdict, setVerdict] = useState<Verdict>("approve")
   const [body, setBody] = useState("")
-  const ready = verdict === "approve" || body.trim() !== ""
+  const ready = !needsWords(verdict) || body.trim() !== ""
   const submit = async () => {
     if (ready && (await review.run({ payload: { id, verdict, body } })) !== null) onClose()
   }
@@ -48,7 +49,7 @@ export const ReviewDialog = ({
             { value: "comment", label: t("onlyComment") },
           ]}
         />
-        <Field label={t("reviewBody")} required={verdict !== "approve"}>
+        <Field label={t("reviewBody")} required={needsWords(verdict)}>
           {(ids) => (
             <Textarea
               id={ids.id}

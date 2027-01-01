@@ -93,19 +93,23 @@ describe("a mirror", () => {
       const asked = yield* Deferred.make<void>()
       const go = yield* Deferred.make<void>()
       let held: ReadonlyArray<Item> = [{ id: "1", title: "Before" }]
+      let waits = false
       const mirror = yield* setup(
         Effect.gen(function* () {
           const seen = held
+          if (!waits) return seen
           yield* Deferred.succeed(asked, undefined)
           yield* Deferred.await(go)
           return seen
         }),
       )
+      yield* mirror.refresh
+      waits = true
       const reading = yield* Effect.forkChild(mirror.refresh)
       yield* Deferred.await(asked)
       const after = { id: "1", title: "After" }
       held = [after]
-      yield* mirror.put("acme", after)
+      yield* mirror.change("1", () => Effect.succeed(after))
       yield* Deferred.succeed(go, undefined)
       yield* Fiber.join(reading)
       assert.deepStrictEqual((yield* mirror.find("1")).item, after)

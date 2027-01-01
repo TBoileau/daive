@@ -18,4 +18,3 @@ const FOLDERS = { agent: "agents", script: "scripts" } as const satisfies Record
 export const listHref = (kind: AutomationKind) => `/automations/${FOLDERS[kind]}`
 export const automationHref = (kind: AutomationKind, name: string) =>
   `${listHref(kind)}/${encodeURIComponent(name)}`
-export const runHref = (id: string) => `/automations/runs/${id}`

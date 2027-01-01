@@ -26,7 +26,7 @@ export const IssuePriority = ({ priority }: Pick<Issue, "priority">) => {
   return <PriorityIcon priority={priority} label={t(`priority${priority}`)} />
 }
 
-export const PRIORITIES: ReadonlyArray<Priority> = [1, 2, 3, 4, 0]
+const PRIORITIES: ReadonlyArray<Priority> = [1, 2, 3, 4, 0]
 
 /** The priorities, to choose one. */
 export const usePriorityOptions = () => {

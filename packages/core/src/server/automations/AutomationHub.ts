@@ -55,7 +55,7 @@ export class AutomationHub extends Context.Service<
               }),
             ),
             Layer.sync(Events, () => {
-              for (const [event, title] of Object.entries(plugin.events ?? {})) {
+              for (const [event, title] of Object.entries(plugin.events)) {
                 types.set(`${plugin.id}.${event}`, title)
               }
               return Events.of({

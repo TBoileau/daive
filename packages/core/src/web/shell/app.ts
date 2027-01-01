@@ -7,10 +7,8 @@ import { placed } from "./routes.ts"
 
 /** Everything the core and the plugins bring to the interface, put together once. */
 export const assemble = (core: UiContribution, plugins: ReadonlyArray<WebPlugin>) => {
-  const own = placed("core", "", core)
-  const theirs = plugins.map(({ plugin: { id }, contribution }) =>
-    placed(id, `/${id}`, contribution),
-  )
+  const own = placed("", core)
+  const theirs = plugins.map(({ plugin: { id }, contribution }) => placed(`/${id}`, contribution))
   const navigation = [...own.navigation, ...theirs.flatMap((one) => one.navigation)]
   const contributions = [core, ...plugins.map((one) => one.contribution)]
   return {

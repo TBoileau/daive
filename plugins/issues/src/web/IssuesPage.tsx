@@ -1,4 +1,4 @@
-import { SourceProblems, SourcesFreshness, useLoadable, useRun } from "@daive/sdk/web"
+import { SourceProblems, SourcesFreshness, useFilters, useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
   Button,
@@ -18,9 +18,10 @@ import { useT, useText } from "@daive/ui/i18n/react"
 import { CircleDot, Columns3, List as ListIcon, Plus, SearchX } from "lucide-react"
 import { useState } from "react"
 import type { Issue } from "../shared/issue.ts"
+import { issueHref } from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
-import { client, issueHref, issuesAtom } from "./client.ts"
-import { filtered, useFilters } from "./filters.ts"
+import { client, issuesAtom } from "./client.ts"
+import { filtered, filtersIn } from "./filters.ts"
 import { IssuesBoard } from "./IssuesBoard.tsx"
 import { IssuePriority, IssueStateBadge } from "./look.tsx"
 import { NewIssueDialog } from "./NewIssueDialog.tsx"
@@ -31,7 +32,7 @@ const EVERY = "*"
 export const IssuesPage = () => {
   const t = useT(IssuesMessages)
   const text = useText()
-  const [filters, change] = useFilters()
+  const [filters, change] = useFilters(filtersIn)
   const [creating, setCreating] = useState(false)
   const { state, value, retry } = useLoadable(issuesAtom)
   const refresh = useRun(client.mutation("RefreshIssues"))

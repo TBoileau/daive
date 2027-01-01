@@ -97,6 +97,10 @@ export const Happening = Schema.Struct({
 })
 export type Happening = typeof Happening.Type
 
+/** One as its page lists it: what it is about is for who starts on it. */
+const { data: _, ...shown } = Happening.fields
+const ShownHappening = Schema.Struct(shown)
+
 export const Run = Schema.Struct({
   id: Schema.String,
   automation: Schema.String,
@@ -111,6 +115,23 @@ export const Run = Schema.Struct({
   entries: Schema.Array(RunEntry),
 })
 export type Run = typeof Run.Type
+
+/** A run in a list: without what it did, which may be long. */
+export const RunSummary = Schema.Struct({
+  id: Schema.String,
+  automation: Schema.String,
+  kind: AutomationKind,
+  name: Schema.String,
+  /** The title of what started it; `null` when I did. */
+  event: Schema.NullOr(Schema.String),
+  startedAt: Schema.Number,
+  status: Run.fields.status,
+  /** Something waits for my yes. */
+  waits: Schema.Boolean,
+})
+export type RunSummary = typeof RunSummary.Type
+
+export const runHref = (id: string) => `/automations/runs/${id}`
 
 /** What of a run waits for my yes. */
 export const waitingIn = ({ entries }: Run): ReadonlyArray<ActionEntry> =>
@@ -140,11 +161,11 @@ export const automations = definePlugin("automations", {
       error: Failure,
     }),
     Rpc.make("TurnOff", { payload: byId, error: Failure }),
-    Rpc.make("ListRuns", { success: Schema.Array(Run) }),
+    Rpc.make("ListRuns", { success: Schema.Array(RunSummary) }),
     Rpc.make("ReadRun", { payload: byId, success: Run, error: Failure }),
     Rpc.make("StopRun", { payload: byId }),
     Rpc.make("AnswerRun", {
-      payload: { ...byId, entry: Schema.String, allow: Schema.Boolean },
+      payload: { entry: Schema.String, allow: Schema.Boolean },
       error: Failure,
     }),
     Rpc.make("ListActions", { success: Schema.Array(OfferedAction) }),
@@ -154,7 +175,7 @@ export const automations = definePlugin("automations", {
     }),
     Rpc.make("ListEvents", {
       success: Schema.Struct({
-        events: Schema.Array(Happening),
+        events: Schema.Array(ShownHappening),
         types: Schema.Array(Schema.Struct({ type: Schema.String, title: Text })),
       }),
     }),

@@ -1,4 +1,4 @@
-import type { PullRequest } from "./pullRequest.ts"
+import type { PullRequest, Verdict } from "./pullRequest.ts"
 
 /** What keeps a pull request from being merged, the first to deal with first. */
 export const BLOCKS = [
@@ -57,12 +57,14 @@ export const stackOf = (pull: PullRequest, all: All): All => {
   return [...stack]
 }
 
+export const hasFailed = ({ checks }: PullRequest) => checks.some(({ state }) => state === "failed")
+
 export const blocksOf = (pull: PullRequest, all: All): ReadonlyArray<Block> => {
   const holds: Readonly<Record<Block, boolean>> = {
     closed: pull.state !== "open",
     draft: pull.draft,
     conflicts: pull.conflicts === true,
-    checksFailed: pull.checks.some(({ state }) => state === "failed"),
+    checksFailed: hasFailed(pull),
     changesAsked: pull.review === "changes",
     openThreads: pull.openThreads > 0,
     reviewMissing: pull.review === "required",
@@ -96,3 +98,9 @@ export const askOf = (pull: PullRequest, all: All): Ask | null => {
   if (stage === "toFix") return "fix"
   return stage === "ready" ? "merge" : null
 }
+
+/** Nobody reviews their own. */
+export const mayReview = ({ mine, state }: PullRequest) => !mine && state === "open"
+
+/** Only an approval may say nothing. */
+export const needsWords = (verdict: Verdict) => verdict !== "approve"

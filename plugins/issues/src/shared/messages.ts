@@ -22,8 +22,6 @@ export const IssuesMessages = defineMessages("issues", {
     noneHint: "Write down what there is to do, or connect a service on the Plugins page.",
     noMatch: "No issue matches",
     noMatchHint: "Change the search or the filters.",
-    sourceFails: (p: { source: string; reason: string }) =>
-      `${p.source} could not be read: ${p.reason}`,
     backlog: "Backlog",
     todo: "To do",
     started: "In progress",

@@ -16,8 +16,6 @@ export const PullRequestsMessages = defineMessages("pullRequests", {
     noneHint: "Connect a service on the Plugins page to see its pull requests here.",
     noneShown: "No pull request here",
     noneShownHint: "Change the search or the filter.",
-    sourceFails: (p: { source: string; reason: string }) =>
-      `${p.source} could not be read: ${p.reason}`,
     toFix: "To fix",
     inReview: "In review",
     checking: "Checks running",

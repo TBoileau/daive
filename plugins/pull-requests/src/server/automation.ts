@@ -1,5 +1,5 @@
 import type { Failure } from "@daive/sdk/plugin"
-import { Actions, Events, type Renewal } from "@daive/sdk/server"
+import { Actions, Events, isNews, type Renewal } from "@daive/sdk/server"
 import { Effect, Schema } from "effect"
 import { PullRequestsMessages } from "../shared/messages.ts"
 import { pullRequests } from "../shared/plugin.ts"
@@ -8,13 +8,12 @@ import {
   type PullRequest,
   type PullRequestComment,
   PullRequestDraft,
+  pullHref,
+  titleOf,
   type Unmoved,
   Verdict,
 } from "../shared/pullRequest.ts"
-import { stageOf } from "../shared/rules.ts"
-
-export const hrefOf = ({ id }: PullRequest) => `/pull-requests/${encodeURIComponent(id)}`
-export const titleOf = ({ key, title }: PullRequest) => `${key} ${title}`
+import { hasFailed, stageOf } from "../shared/rules.ts"
 
 /** A pull request as scripts and agents get it, with where it stands among `all`. */
 const told = (pull: PullRequest, all: ReadonlyArray<PullRequest>) => {
@@ -27,21 +26,22 @@ const told = (pull: PullRequest, all: ReadonlyArray<PullRequest>) => {
   }
 }
 
-/** Clocks differ a little, and a list may have been asked just before one was opened. */
-const MARGIN = 5 * 60 * 1000
-const hasFailed = ({ checks }: PullRequest) => checks.some(({ state }) => state === "failed")
-
 /** What happened to the pull requests of a source between two reads. */
-const eventsOf = ({ before, after, since }: Renewal<PullRequest>) => {
-  const known = new Map(before.map((pull) => [pull.id, pull]))
-  return after.flatMap((pull) => {
+const eventsOf = (renewal: Renewal<PullRequest>) => {
+  const known = new Map(renewal.before.map((pull) => [pull.id, pull]))
+  return renewal.after.flatMap((pull) => {
     const was = known.get(pull.id)
-    // One that is old may only now be listed, with its repository for instance: nothing happened.
-    const isNews = pull.state === "open" && (was !== undefined || pull.updatedAt > since - MARGIN)
+    const isNew = was === undefined && isNews(pull.createdAt, renewal)
+    const changed = was !== undefined || isNews(pull.updatedAt, renewal)
     const holds = {
-      opened: was === undefined && pull.state === "open" && pull.createdAt > since - MARGIN,
-      reviewAsked: isNews && pull.reviewAsked && was?.reviewAsked !== true,
-      checksFailed: isNews && hasFailed(pull) && !(was !== undefined && hasFailed(was)),
+      opened: isNew && pull.state === "open",
+      reviewAsked:
+        changed && pull.state === "open" && pull.reviewAsked && was?.reviewAsked !== true,
+      checksFailed:
+        changed &&
+        pull.state === "open" &&
+        hasFailed(pull) &&
+        !(was !== undefined && hasFailed(was)),
       merged: pull.state === "merged" && was?.state === "open",
     } satisfies Record<keyof typeof pullRequests.events, boolean>
     return (["opened", "reviewAsked", "checksFailed", "merged"] as const)
@@ -59,7 +59,7 @@ export const makeTell = Effect.map(Events, (events) => {
       ([event, pull]) =>
         emit(event, {
           title: titleOf(pull),
-          href: hrefOf(pull),
+          href: pullHref(pull.id),
           data: told(pull, renewal.after),
         }),
       { discard: true },

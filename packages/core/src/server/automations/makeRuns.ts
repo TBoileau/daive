@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { literal, type Text } from "@daive/sdk/i18n"
-import { Failure } from "@daive/sdk/plugin"
+import { Failure, type WaitingItem } from "@daive/sdk/plugin"
 import { Changes, Documents, PluginContext, Waiting } from "@daive/sdk/server"
 import { Cause, Clock, Deferred, Effect, Exit, FiberMap, Schema } from "effect"
 import {
@@ -11,6 +11,8 @@ import {
   type Permission,
   Run,
   type RunEntry,
+  type RunSummary,
+  runHref,
   waitingIn,
 } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
@@ -22,11 +24,37 @@ const words = AutomationsMessages.text
 
 /** How many runs are kept, beside those that run. */
 const KEPT = 50
+/** How much of a run is kept: its end says more than its middle. */
+const ENTRIES_KEPT = 500
+const TEXT_KEPT = 4000
 
 interface RunParts {
   readonly hub: AutomationHub["Service"]
   readonly claude: ClaudeCode["Service"]
   readonly permissionOf: (offered: Offered) => Effect.Effect<Permission>
+}
+
+/** What the runs wait for, as the home page shows it. */
+const asksOf = (runs: ReadonlyArray<Run>): ReadonlyArray<WaitingItem> =>
+  runs.flatMap((run) =>
+    waitingIn(run).map(({ id, about, at }) => ({
+      id,
+      title: run.name,
+      reason: about,
+      href: runHref(run.id),
+      at,
+    })),
+  )
+
+const isPending = ({ outcome }: ActionEntry) => outcome === "waiting" || outcome === "running"
+
+const summaryOf = (run: Run): RunSummary => {
+  const { id, automation, kind, name, event, startedAt, status } = run
+  return {
+    ...{ id, automation, kind, name, startedAt, status },
+    event: event?.title ?? null,
+    waits: waitingIn(run).length > 0,
+  }
 }
 
 /** The runs of the agents and the scripts: what each one does, and what it asks me. */
@@ -43,24 +71,28 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
   // A run that cannot be kept is stopped: nobody could say what it did.
   const update = (change: (runs: ReadonlyArray<Run>) => ReadonlyArray<Run>) =>
     Effect.gen(function* () {
+      const before = yield* kept.get
       const runs = yield* Effect.orDie(kept.update(change))
-      yield* waiting.show(
-        runs.flatMap((run) =>
-          waitingIn(run).map(({ id, about, at }) => ({
-            id,
-            title: run.name,
-            reason: about,
-            href: `/automations/runs/${run.id}`,
-            at,
-          })),
-        ),
-      )
+      const [asked, asks] = [asksOf(before), asksOf(runs)]
+      if (asks.map(({ id }) => id).join() !== asked.map(({ id }) => id).join()) {
+        yield* waiting.show(asks)
+      }
       yield* changes.publish
     })
   const edit = (id: string, change: (run: Run) => Run) =>
     update((runs) => runs.map((run) => (run.id === id ? change(run) : run)))
-  const add = (id: string, entry: RunEntry) =>
-    edit(id, (run) => ({ ...run, entries: [...run.entries, entry] }))
+  const add = (id: string, added: ReadonlyArray<RunEntry>) =>
+    edit(id, (run) => {
+      const entries = [...run.entries, ...added]
+      const from = entries.length - ENTRIES_KEPT
+      return {
+        ...run,
+        // One that is not over stays: I may have to answer it.
+        entries: entries.filter(
+          (entry, index) => index >= from || (entry.kind === "action" && isPending(entry)),
+        ),
+      }
+    })
   const settle = (id: string, entry: string, next: Pick<ActionEntry, "outcome" | "problem">) =>
     edit(id, (run) => ({
       ...run,
@@ -103,14 +135,16 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
   ) {
     const entry = randomUUID()
     const refuse = (problem: Text) => settle(run, entry, { outcome: "refused", problem })
-    yield* add(run, {
-      kind: "action",
-      id: entry,
-      at: yield* Clock.currentTimeMillis,
-      ...what,
-      outcome: permission === "allow" ? "running" : "waiting",
-      problem: null,
-    })
+    yield* add(run, [
+      {
+        kind: "action",
+        id: entry,
+        at: yield* Clock.currentTimeMillis,
+        ...what,
+        outcome: permission === "allow" ? "running" : "waiting",
+        problem: null,
+      },
+    ])
     if (permission === "deny") {
       yield* refuse(words("neverAllowed"))
       return yield* new Failure({ reason: literal("The person never allows this.") })
@@ -150,9 +184,17 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
     })
 
   const say = (run: string) =>
-    Effect.fnUntraced(function* (text: string) {
+    Effect.fnUntraced(function* (...texts: ReadonlyArray<string>) {
       const at = yield* Clock.currentTimeMillis
-      yield* add(run, { kind: "text", id: randomUUID(), at, text })
+      yield* add(
+        run,
+        texts.map((text) => ({
+          kind: "text",
+          id: randomUUID(),
+          at,
+          text: text.length > TEXT_KEPT ? `${text.slice(0, TEXT_KEPT)}…` : text,
+        })),
+      )
     })
 
   const execute = Effect.fnUntraced(function* (
@@ -206,7 +248,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
   })
 
   return {
-    all: kept.get,
+    all: Effect.map(kept.get, (runs) => runs.map(summaryOf)),
     find: Effect.fnUntraced(function* (id: string) {
       const run = (yield* kept.get).find((one) => one.id === id)
       return run ?? (yield* Failure.of("This run is not kept any more."))

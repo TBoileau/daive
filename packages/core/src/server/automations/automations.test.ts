@@ -38,8 +38,9 @@ const addNote = (url: string, note: string) => ask(url, notes, (client) => clien
 const lastRun = async (url: string, ready: "waiting" | "over") => {
   for (let tries = 0; tries < 100; tries += 1) {
     const [run] = await ask(url, automations, (client) => client.ListRuns())
-    const is = run && (ready === "waiting" ? waitingIn(run).length > 0 : run.status !== "running")
-    if (run && is) return run
+    if (run && (ready === "waiting" ? run.waits : run.status !== "running")) {
+      return ask(url, automations, (client) => client.ReadRun({ id: run.id }))
+    }
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   return assert.fail(`No run is ${ready}.`)
@@ -76,7 +77,7 @@ describe("an agent", () => {
         await ask(url, automations, (client) =>
           client
             .TurnOff({ id: run.automation })
-            .pipe(Effect.andThen(client.AnswerRun({ id: run.id, entry, allow: true }))),
+            .pipe(Effect.andThen(client.AnswerRun({ entry, allow: true }))),
         )
         assert.strictEqual((await lastRun(url, "over")).status, "done")
         assert.deepStrictEqual(await notesOf(url), ["Hello", "one", "two", "About two"])
@@ -119,7 +120,7 @@ describe("an agent", () => {
         }
         const runs = await ask(url, automations, (client) => client.ListRuns())
         assert.lengthOf(runs, 11)
-        assert.deepInclude(runs[0]?.problem, { key: "automations.tooMany" })
+        assert.deepInclude((await lastRun(url, "over")).problem, { key: "automations.tooMany" })
       },
       Answering,
     )

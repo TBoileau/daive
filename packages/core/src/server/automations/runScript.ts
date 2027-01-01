@@ -13,7 +13,7 @@ export interface ScriptJob {
   readonly projectFolder: string
   readonly event: ScriptContext["event"]
   readonly act: (action: string, input: unknown) => Effect.Effect<unknown, Failure>
-  readonly log: (text: string) => Effect.Effect<void>
+  readonly log: (...texts: ReadonlyArray<string>) => Effect.Effect<void>
 }
 
 /** Runs a script in a process of its own, which ends with the effect whatever happens. */
@@ -55,11 +55,19 @@ export const runScript = Effect.fn("runScript")(function* (job: ScriptJob) {
 
   yield* tell({ kind: "start", file: pathToFileURL(job.file).href, event: job.event })
   while (true) {
-    const message = yield* Queue.take(said)
-    if (message.kind === "log") yield* job.log(message.text)
-    else if (message.kind === "end") {
-      return message.problem === null ? undefined : yield* Failure.of(message.problem)
-    } else {
+    // All it said since: a script that logs in a loop is written in few times.
+    const messages = yield* Queue.takeAll(said)
+    let logs: Array<string> = []
+    for (const message of messages) {
+      if (message.kind === "log") {
+        logs.push(message.text)
+        continue
+      }
+      if (logs.length > 0) yield* job.log(...logs)
+      logs = []
+      if (message.kind === "end") {
+        return message.problem === null ? undefined : yield* Failure.of(message.problem)
+      }
       // A script may ask for several things at once.
       yield* job.act(message.action, message.input).pipe(
         Effect.matchEffect({
@@ -71,5 +79,6 @@ export const runScript = Effect.fn("runScript")(function* (job: ScriptJob) {
         Effect.forkScoped,
       )
     }
+    if (logs.length > 0) yield* job.log(...logs)
   }
 }, Effect.scoped)

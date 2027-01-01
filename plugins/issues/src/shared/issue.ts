@@ -91,8 +91,10 @@ export const IssuePatch = Schema.Struct({
 })
 export type IssuePatch = typeof IssuePatch.Type
 
-export const isOpen = ({ state }: Pick<Issue, "state">) =>
-  state.type !== "done" && state.type !== "canceled"
+export const isOpen = (type: StateType) => type !== "done" && type !== "canceled"
+
+export const issueHref = (id: string) => `/issues/${encodeURIComponent(id)}`
+export const titleOf = ({ key, title }: Pick<Issue, "key" | "title">) => `${key} ${title}`
 
 /** Urgent first and no priority last; then the one that moved last. */
 export const byPriority = (a: Issue, b: Issue) =>

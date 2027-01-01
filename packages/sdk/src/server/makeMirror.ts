@@ -1,8 +1,8 @@
 import { Clock, Data, type Duration, Effect, FiberMap, Schema, Semaphore, Stream } from "effect"
 import { literal, type Text } from "../i18n/index.ts"
-import { Failure, type SourceStatus } from "../plugin/index.ts"
+import { Failure, type SourceStatus, type WaitingItem } from "../plugin/index.ts"
 import { type Contract, Contracts } from "./Contracts.ts"
-import { Changes, Documents } from "./services.ts"
+import { Changes, Documents, Waiting } from "./services.ts"
 
 /** What a source could read of its list, when some of it did not answer. */
 export class PartlyListed<Item> extends Data.TaggedError("PartlyListed")<{
@@ -21,14 +21,12 @@ export const listParts = Effect.fnUntraced(function* <Part, Item>(
     readonly isOf: (item: Item, part: Part) => boolean
   },
 ) {
-  const read = yield* Effect.forEach(parts, (part) => Effect.result(options.list(part)), {
-    concurrency: 4,
-  })
-  const items = read.flatMap((one) => (one._tag === "Success" ? one.success : []))
-  const failed = read.flatMap((one, index) => {
-    const part = parts[index]
-    return one._tag === "Failure" && part !== undefined ? [{ part, failure: one.failure }] : []
-  })
+  const [read, failed] = yield* Effect.partition(
+    parts,
+    (part) => Effect.mapError(options.list(part), (failure) => ({ part, failure })),
+    { concurrency: 4 },
+  )
+  const items = read.flat()
   const [first] = failed
   if (first === undefined) return items
   return yield* new PartlyListed<Item>({
@@ -64,8 +62,16 @@ export interface Mirror<Item, Source> {
   ) => Effect.Effect<{ readonly item: Item; readonly source: Source }, Failure>
   /** Reads every source now. A source that fails keeps what it had. */
   readonly refresh: Effect.Effect<void>
-  /** What a source answered to a change made here: shown without reading it all again. */
-  readonly put: (source: string, item: Item) => Effect.Effect<void, Failure>
+  /** Changes an item in its source: what came of it is shown without reading it all again. */
+  readonly change: (
+    id: string,
+    run: (item: Item, source: Source) => Effect.Effect<Item, Failure>,
+  ) => Effect.Effect<void, Failure>
+  /** Creates one in `place`, whose id starts with the one of its source. */
+  readonly create: (
+    place: string,
+    run: (source: Source) => Effect.Effect<Item, Failure>,
+  ) => Effect.Effect<Item, Failure>
 }
 
 /** What a source held, and what it holds now. */
@@ -75,6 +81,12 @@ export interface Renewal<Item> {
   /** When `before` was read. */
   readonly since: number
 }
+
+/** Clocks differ a little, and a list may have been asked just before something was created. */
+const MARGIN = 5 * 60 * 1000
+
+/** Whether something of then is news. What is old may only now be listed: nothing happened. */
+export const isNews = (at: number, { since }: { readonly since: number }) => at > since - MARGIN
 
 interface Reader<Source> {
   readonly source: Source
@@ -105,76 +117,90 @@ export const makeMirror = Effect.fn("makeMirror")(function* <
   readonly contract: Contract<Source>
   readonly item: Schema.Codec<Item, Encoded>
   readonly every: Duration.Input
-  /** After each read and each change. */
-  readonly onChange?: (feeds: ReadonlyArray<Feed<Item, Source>>) => Effect.Effect<void>
+  /** What of it waits for me, on the home page, unless I said I do not want it there. */
+  readonly waiting?: {
+    readonly settings: {
+      readonly get: Effect.Effect<{ readonly waiting: boolean }>
+      readonly changes: Stream.Stream<unknown>
+    }
+    readonly among: (feeds: ReadonlyArray<Feed<Item, Source>>) => ReadonlyArray<WaitingItem>
+  }
   /** Each time a source holds something else. Not for its first read: all of it would look new. */
   readonly onRenewal?: (renewal: Renewal<Item>) => Effect.Effect<void>
 }) {
-  type Held = { readonly items: ReadonlyArray<Item>; readonly readAt: number }
   const contracts = yield* Contracts
   const changes = yield* Changes
   const documents = yield* Documents
-  const kept = yield* documents.open(
+  const home = yield* Waiting
+  const held = yield* documents.open(
     options.name,
-    Schema.Record(
-      Schema.String,
-      Schema.Struct({ items: Schema.Array(options.item), readAt: Schema.Number }),
-    ),
+    Schema.Record(Schema.String, Schema.Array(options.item)),
+    {},
+  )
+  // Apart: it changes at each read, and what was read hardly ever does.
+  const readAts = yield* documents.open(
+    `${options.name}-at`,
+    Schema.Record(Schema.String, Schema.Number),
     {},
   )
   const readers = new Map<string, Reader<Source>>()
   const fibers = yield* FiberMap.make<string>()
 
-  const feeds = Effect.map(kept.get, (all) =>
+  const feeds = Effect.map(Effect.all([held.get, readAts.get]), ([items, times]) =>
     [...readers.values()].map(
       ({ source, problem }): Feed<Item, Source> => ({
         source,
-        items: all[source.id]?.items ?? [],
-        readAt: all[source.id]?.readAt ?? null,
+        items: items[source.id] ?? [],
+        readAt: times[source.id] ?? null,
         problem,
       }),
     ),
   )
-  const tell = Effect.gen(function* () {
-    if (options.onChange !== undefined) yield* options.onChange(yield* feeds)
-    yield* changes.publish
+  const showWaiting = Effect.gen(function* () {
+    if (options.waiting === undefined) return
+    const { settings, among } = options.waiting
+    yield* home.show((yield* settings.get).waiting ? among(yield* feeds) : [])
   })
+  const tell = Effect.andThen(showWaiting, changes.publish)
 
-  /** Keeps what a source holds now, and says what came of it. */
-  const keep = Effect.fnUntraced(function* (id: string, next: (held: Held) => Held) {
-    const now = yield* Clock.currentTimeMillis
-    let renewal: Renewal<Item> | null = null
-    yield* kept.update((all) => {
-      const held = all[id]
-      const after = next(held ?? { items: [], readAt: now })
-      renewal =
-        held === undefined ? null : { before: held.items, after: after.items, since: held.readAt }
+  /** Keeps what a source holds now, when it is something else, and says what came of it. */
+  const keep = Effect.fnUntraced(function* (
+    id: string,
+    next: (items: ReadonlyArray<Item>) => ReadonlyArray<Item>,
+  ) {
+    const now = (yield* held.get)[id]
+    if (now !== undefined && JSON.stringify(now) === JSON.stringify(next(now))) return
+    let renewal: Omit<Renewal<Item>, "since"> | null = null
+    yield* held.update((all) => {
+      const before = all[id]
+      const after = next(before ?? [])
+      renewal = before === undefined ? null : { before, after }
       return { ...all, [id]: after }
     })
-    if (renewal !== null && options.onRenewal !== undefined) yield* options.onRenewal(renewal)
+    const since = (yield* readAts.get)[id] ?? (yield* Clock.currentTimeMillis)
+    if (renewal !== null && options.onRenewal !== undefined) {
+      yield* options.onRenewal(Object.assign(renewal, { since }))
+    }
   })
 
   const read = (reader: Reader<Source>) =>
     Effect.gen(function* () {
       const { source } = reader
-      let puts: number
-      let listed: PartlyListed<Item> | ReadonlyArray<Item>
-      do {
+      const list = source.list.pipe(
+        Effect.map((items) => ({ items, misses: (_item: Item) => false, reason: null })),
+        Effect.catchTag("PartlyListed", Effect.succeed),
+      )
+      let puts = reader.puts
+      let listed = yield* list
+      while (puts !== reader.puts) {
         puts = reader.puts
-        listed = yield* source.list.pipe(Effect.catchTag("PartlyListed", Effect.succeed))
-      } while (puts !== reader.puts)
-      const readAt = yield* Clock.currentTimeMillis
-      const now = listed
-      if (now instanceof PartlyListed) {
-        yield* keep(source.id, ({ items }) => ({
-          items: [...now.items, ...items.filter(now.misses)],
-          readAt,
-        }))
-        reader.problem = now.reason
-      } else {
-        yield* keep(source.id, () => ({ items: now, readAt }))
-        reader.problem = null
+        listed = yield* list
       }
+      const { items, misses, reason } = listed
+      yield* keep(source.id, (before) => [...items, ...before.filter(misses)])
+      const readAt = yield* Clock.currentTimeMillis
+      yield* readAts.update((all) => ({ ...all, [source.id]: readAt }))
+      reader.problem = reason
     }).pipe(
       Effect.catch((failure) =>
         Effect.sync(() => {
@@ -207,15 +233,33 @@ export const makeMirror = Effect.fn("makeMirror")(function* <
   yield* followed
   yield* contracts.changes(options.contract).pipe(Stream.runForEach(follow), Effect.forkScoped)
 
+  if (options.waiting !== undefined) {
+    yield* options.waiting.settings.changes.pipe(
+      Stream.runForEach(() => showWaiting),
+      Effect.forkScoped,
+    )
+  }
+
+  const find = Effect.fnUntraced(function* (id: string) {
+    for (const { source, items } of yield* feeds) {
+      const item = items.find((one) => one.id === id)
+      if (item !== undefined) return { item, source }
+    }
+    return yield* Failure.of(`Nothing here is called "${id}".`)
+  })
+  const put = Effect.fnUntraced(function* (source: string, item: Item) {
+    const reader = readers.get(source)
+    if (reader !== undefined) reader.puts += 1
+    yield* keep(source, (items) =>
+      items.some((one) => one.id === item.id)
+        ? items.map((one) => (one.id === item.id ? item : one))
+        : [item, ...items],
+    )
+    yield* tell
+  })
   const mirror: Mirror<Item, Source> = {
     feeds,
-    find: Effect.fnUntraced(function* (id) {
-      for (const { source, items } of yield* feeds) {
-        const item = items.find((one) => one.id === id)
-        if (item !== undefined) return { item, source }
-      }
-      return yield* Failure.of(`Nothing here is called "${id}".`)
-    }),
+    find,
     refresh: followed.pipe(
       Effect.andThen(
         Effect.suspend(() =>
@@ -223,16 +267,17 @@ export const makeMirror = Effect.fn("makeMirror")(function* <
         ),
       ),
     ),
-    put: Effect.fnUntraced(function* (id, item) {
-      const reader = readers.get(id)
-      if (reader !== undefined) reader.puts += 1
-      yield* keep(id, ({ items, readAt }) => ({
-        items: items.some((one) => one.id === item.id)
-          ? items.map((one) => (one.id === item.id ? item : one))
-          : [item, ...items],
-        readAt,
-      }))
-      yield* tell
+    change: Effect.fnUntraced(function* (id, run) {
+      const { item, source } = yield* find(id)
+      yield* put(source.id, yield* run(item, source))
+    }),
+    create: Effect.fnUntraced(function* (place, run) {
+      const sources = yield* contracts.sources(options.contract)
+      const source = sources.find(({ id }) => place.startsWith(`${id}:`))
+      if (source === undefined) return yield* Failure.of(`Nothing holds "${place}" now.`)
+      const item = yield* run(source)
+      yield* put(source.id, item)
+      return item
     }),
   }
   return mirror

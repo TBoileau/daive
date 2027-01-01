@@ -23,12 +23,12 @@ export const corePlugin = ({ hub, settings, waiting, claude, plugins, configProb
   defineServerPlugin(core, () =>
     core.rpcs.toLayer(
       Effect.gen(function* () {
-        // One read serves every page of the same minute; a failed one is tried again when asked.
+        // Each read starts a process: one serves every page that asks again. A failed one is tried again when asked.
         const [quotas] = yield* Effect.cachedInvalidateWithTTL(
           Effect.zip(claude.quotas, Clock.currentTimeMillis).pipe(
             Effect.map(([windows, readAt]) => ({ windows, readAt })),
           ),
-          (exit) => (Exit.isSuccess(exit) ? "1 minute" : 0),
+          (exit) => (Exit.isSuccess(exit) ? "4 minutes" : 0),
         )
         return {
           ListPlugins: () =>

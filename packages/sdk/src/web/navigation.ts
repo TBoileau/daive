@@ -29,3 +29,31 @@ export const usePath = () => useSyncExternalStore(subscribe, readPath, readPath)
 /** The query of the address shown now: `?view=mine`. */
 export const useSearch = () =>
   new URLSearchParams(useSyncExternalStore(subscribe, readSearch, readSearch))
+
+/** One of `known`, as an address gives it. */
+export const oneOf = <V extends string>(
+  known: ReadonlyArray<V>,
+  given: string | null,
+  otherwise: V,
+) => known.find((value) => value === given) ?? otherwise
+
+/** What a list shows, kept in the address of its page: a link opens the same one. */
+export const useFilters = <F extends { readonly [Name in keyof F]: string }>(
+  read: (query: URLSearchParams) => F,
+) => {
+  const filters = read(useSearch())
+  const change = (next: Partial<F>) => {
+    const kept = Object.entries<string>({ ...filters, ...next }).filter(([, value]) => value !== "")
+    navigate(`${location.pathname}?${new URLSearchParams(kept)}`, { replace: true })
+  }
+  return [filters, change] as const
+}
+
+/** Whether every word searched is in one of `parts`. */
+export const hasWords = (parts: ReadonlyArray<string>, search: string) => {
+  const text = parts.join(" ").toLowerCase()
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word))
+}

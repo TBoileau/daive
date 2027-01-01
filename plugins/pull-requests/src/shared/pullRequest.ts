@@ -101,3 +101,6 @@ export type MergeMethod = typeof MergeMethod.Type
 /** One stacked on what was merged, that could not be moved onto its base. */
 export const Unmoved = Schema.Struct({ key: Schema.String, reason: Text })
 export type Unmoved = typeof Unmoved.Type
+
+export const pullHref = (id: string) => `/pull-requests/${encodeURIComponent(id)}`
+export const titleOf = ({ key, title }: Pick<PullRequest, "key" | "title">) => `${key} ${title}`

@@ -11,9 +11,9 @@ import {
 } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { Bot, History, ScrollText } from "lucide-react"
-import type { Run } from "../../shared/automations.ts"
+import { type RunSummary, runHref } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
-import { runHref, runsAtom } from "./client.ts"
+import { runsAtom } from "./client.ts"
 import { RunBadge } from "./look.tsx"
 
 export const RunsPage = () => {
@@ -41,7 +41,7 @@ export const RunsPage = () => {
 
 const ICONS = { agent: Bot, script: ScrollText } as const
 
-export const RunsList = ({ runs }: { readonly runs: ReadonlyArray<Run> }) => {
+export const RunsList = ({ runs }: { readonly runs: ReadonlyArray<RunSummary> }) => {
   const t = useT(AutomationsMessages)
   return (
     <List
@@ -55,8 +55,8 @@ export const RunsList = ({ runs }: { readonly runs: ReadonlyArray<Run> }) => {
             href={runHref(run.id)}
             leading={<Icon aria-hidden className="size-4 text-tertiary" />}
             title={run.name}
-            badges={<RunBadge run={run} />}
-            meta={run.event === null ? t("startedByMe") : run.event.title}
+            badges={<RunBadge status={run.status} waits={run.waits} />}
+            meta={run.event ?? t("startedByMe")}
             trailing={<RelativeTime at={run.startedAt} />}
           />
         )

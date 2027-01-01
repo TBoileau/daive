@@ -9,7 +9,7 @@ import {
   PageHeader,
   Row,
 } from "@daive/ui"
-import { useT, useText } from "@daive/ui/i18n/react"
+import { useT } from "@daive/ui/i18n/react"
 import { Bot, ScrollText } from "lucide-react"
 import type { AutomationKind } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
@@ -33,7 +33,6 @@ export const ScriptsPage = () => <AutomationsPage kind="script" />
 /** The agents of the project, or its scripts. */
 const AutomationsPage = ({ kind }: { readonly kind: AutomationKind }) => {
   const t = useT(AutomationsMessages)
-  const text = useText()
   const { state, retry } = useLoadable(automationsAtom)
   const { icon, title, hint, none, how } = KINDS[kind]
   return (
@@ -65,7 +64,7 @@ const AutomationsPage = ({ kind }: { readonly kind: AutomationKind }) => {
                       href={automationHref(kind, name)}
                       title={name}
                       badges={<TriggerBadge trigger={trigger} />}
-                      meta={description === "" ? text({ literal: on ?? "" }) : description}
+                      meta={description || on}
                     />
                   )}
                 />

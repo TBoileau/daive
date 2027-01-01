@@ -1,9 +1,8 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
-import { Comments, useLoadable, useRun } from "@daive/sdk/web"
+import { Comments, SourceProblems, useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
   Avatar,
-  Banner,
   Button,
   Chip,
   DataList,
@@ -26,9 +25,16 @@ import { CircleAlert, CircleCheck, ExternalLink, GitMerge, ListChecks } from "lu
 import { useState } from "react"
 import { BLOCK_WORDS } from "../shared/blockWords.ts"
 import { PullRequestsMessages } from "../shared/messages.ts"
-import type { ChangedFile, Check, PullRequest, PullRequestComment } from "../shared/pullRequest.ts"
-import { blocksOf, childrenOf, stageOf } from "../shared/rules.ts"
-import { client, pullHref } from "./client.ts"
+import {
+  type ChangedFile,
+  type Check,
+  type PullRequest,
+  type PullRequestComment,
+  pullHref,
+  titleOf,
+} from "../shared/pullRequest.ts"
+import { blocksOf, childrenOf, mayReview, stageOf } from "../shared/rules.ts"
+import { client } from "./client.ts"
 import { CheckBadge, Size, StageBadge } from "./look.tsx"
 import { MergeDialog } from "./MergeDialog.tsx"
 import { ReviewDialog } from "./ReviewDialog.tsx"
@@ -57,7 +63,7 @@ export const PullRequestPage = ({ params }: PageProps) => {
                 size="detail"
                 breadcrumb={[{ label: t("pullRequests"), href: "/pull-requests" }]}
                 title={pull.title}
-                documentTitle={`${pull.key} ${pull.title}`}
+                documentTitle={titleOf(pull)}
                 description={`${pull.key}, ${t("into", { branch: pull.branch, base: pull.base })}`}
                 status={<StageBadge stage={stageOf(pull, stack)} />}
                 actions={
@@ -67,7 +73,7 @@ export const PullRequestPage = ({ params }: PageProps) => {
                     </Button>
                     {pull.state !== "open" ? null : (
                       <>
-                        {pull.mine ? null : (
+                        {!mayReview(pull) ? null : (
                           <Button onClick={() => setDialog("review")}>{t("review")}</Button>
                         )}
                         <Button
@@ -86,11 +92,7 @@ export const PullRequestPage = ({ params }: PageProps) => {
             }
             aside={<Details pull={pull} stack={stack} />}
           >
-            {problem === null ? null : (
-              <Banner tone="warning">
-                {t("sourceFails", { source: text(source), reason: text(problem) })}
-              </Banner>
-            )}
+            <SourceProblems sources={[{ id: pull.source, name: source, problem, readAt: null }]} />
             <PullRequestTabs pull={pull} live={live} />
             {dialog === "review" ? <ReviewDialog pull={pull} onClose={close} /> : null}
             {dialog === "merge" ? (

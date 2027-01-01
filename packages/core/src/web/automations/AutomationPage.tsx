@@ -18,17 +18,9 @@ import {
 import { Markdown } from "@daive/ui/content"
 import { useT, useText } from "@daive/ui/i18n/react"
 import { Play } from "lucide-react"
-import type { AutomationKind, ListedAutomation } from "../../shared/automations.ts"
+import { type AutomationKind, type ListedAutomation, runHref } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
-import {
-  actionsAtom,
-  automationsAtom,
-  client,
-  eventsAtom,
-  listHref,
-  runHref,
-  runsAtom,
-} from "./client.ts"
+import { actionsAtom, automationsAtom, client, eventsAtom, listHref, runsAtom } from "./client.ts"
 import { TriggerBadge } from "./look.tsx"
 import { RunsList } from "./RunsPage.tsx"
 

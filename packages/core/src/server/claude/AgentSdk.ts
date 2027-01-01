@@ -3,7 +3,7 @@ import { query } from "@anthropic-ai/claude-agent-sdk"
 import { Failure } from "@daive/sdk/plugin"
 import { Effect, Layer } from "effect"
 import { ClaudeCode } from "./ClaudeCode.ts"
-import { childEnv } from "./childEnv.ts"
+import { isolated } from "./isolated.ts"
 import { quotasOf } from "./quotasOf.ts"
 import { runAgent } from "./runAgent.ts"
 
@@ -22,15 +22,7 @@ export const AgentSdk = Layer.succeed(
         try: () =>
           query({
             prompt: silence,
-            // None of the person's settings, hooks or servers: only the account is asked.
-            options: {
-              cwd: homedir(),
-              env: { ...childEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: "false" },
-              settingSources: [],
-              strictMcpConfig: true,
-              tools: [],
-              persistSession: false,
-            },
+            options: { ...isolated(), cwd: homedir(), tools: [] },
           }),
         catch: Failure.from,
       }),

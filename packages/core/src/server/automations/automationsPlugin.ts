@@ -80,6 +80,8 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
         const starts = new Map<string, ReadonlyArray<number>>()
         const startOn = Effect.fnUntraced(function* (event: Happening) {
           const digests = yield* turnedOn.get
+          // Reading the files is the long part.
+          if (Object.keys(digests).length === 0) return
           for (const automation of (yield* read).automations) {
             if (automation.on !== event.type || triggerOf(automation, digests) !== "on") continue
             const now = yield* Clock.currentTimeMillis

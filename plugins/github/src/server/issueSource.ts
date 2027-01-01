@@ -11,7 +11,17 @@ import { listParts } from "@daive/sdk/server"
 import { Effect, Schema, type Stream } from "effect"
 import { GitHubMessages } from "../shared/messages.ts"
 import type { Api } from "./api.ts"
-import { nameOf, ownId, placeOf, type Repository, repositoryOf, SOURCE } from "./repositories.ts"
+import {
+  addComment,
+  authorName,
+  Listed,
+  Nodes,
+  placeAndKeyOf,
+  RepositoryNode,
+  repositoryId,
+  Said,
+} from "./nodes.ts"
+import { nameOf, ownId, placeOf, type Repository, SOURCE } from "./repositories.ts"
 
 /** An issue of GitHub is open or closed, for one reason or the other: it knows no other state. */
 const OPEN: IssueState = { id: "OPEN", name: "Open", type: "todo" }
@@ -23,8 +33,6 @@ const FIELDS = `id number title body url state stateReason createdAt updatedAt
   repository { name owner { login } } assignees(first: 10) { nodes { id login avatarUrl } }
   labels(first: 20) { nodes { name } } milestone { title url }`
 
-const Nodes = <S extends Schema.Top>(node: S) => Schema.Struct({ nodes: Schema.Array(node) })
-
 const Node = Schema.Struct({
   id: Schema.String,
   number: Schema.Number,
@@ -35,10 +43,7 @@ const Node = Schema.Struct({
   stateReason: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
   updatedAt: Schema.String,
-  repository: Schema.Struct({
-    name: Schema.String,
-    owner: Schema.Struct({ login: Schema.String }),
-  }),
+  repository: RepositoryNode,
   assignees: Nodes(
     Schema.Struct({ id: Schema.String, login: Schema.String, avatarUrl: Schema.String }),
   ),
@@ -51,13 +56,14 @@ const stateOf = ({ state, stateReason }: Node) =>
   state === "OPEN" ? OPEN : stateReason === "COMPLETED" ? COMPLETED : NOT_PLANNED
 
 const issueOf = (node: Node, me: string): Issue => {
+  const { place: target, key } = placeAndKeyOf(node)
   const mine = node.assignees.nodes.find(({ id }) => id === me)
   const assignee = mine ?? node.assignees.nodes[0]
   return {
     id: `${SOURCE}:${node.id}`,
     source: SOURCE,
-    target: placeOf({ owner: node.repository.owner.login, name: node.repository.name }),
-    key: `${node.repository.name}#${node.number}`,
+    target,
+    key,
     title: node.title,
     body: node.body,
     state: stateOf(node),
@@ -81,22 +87,7 @@ const issueOf = (node: Node, me: string): Issue => {
   }
 }
 
-const Listed = Schema.Struct({
-  repository: Schema.Struct({ open: Nodes(Node), over: Nodes(Node) }),
-})
-
-const Comments = Schema.Struct({
-  node: Schema.Struct({
-    comments: Nodes(
-      Schema.Struct({
-        id: Schema.String,
-        author: Schema.NullOr(Schema.Struct({ login: Schema.String })),
-        body: Schema.String,
-        createdAt: Schema.String,
-      }),
-    ),
-  }),
-})
+const Comments = Schema.Struct({ node: Schema.Struct({ comments: Nodes(Said) }) })
 
 /** The issues of GitHub, as `account` sees and changes them. */
 export const makeIssueSource = ({
@@ -144,7 +135,7 @@ export const makeIssueSource = ({
                 open: issues(states: OPEN, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } }
                 over: issues(states: CLOSED, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } } } }`,
               repository,
-              Listed,
+              Listed(Node),
             ),
             ({ repository: { open, over } }) =>
               [...open.nodes, ...over.nodes].map((node) => issueOf(node, account.id)),
@@ -172,25 +163,19 @@ export const makeIssueSource = ({
           node.comments.nodes.map(
             ({ id: key, author, body, createdAt }): IssueComment => ({
               id: key,
-              author: author?.login ?? "ghost",
+              author: authorName(author),
               body,
               at: Date.parse(createdAt),
             }),
           ),
       ),
     create: Effect.fn("github.createIssue")(function* (target, { title, body, mine }) {
-      const { repository } = yield* api.graphql(
-        "Repository",
-        "query Repository($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id } }",
-        repositoryOf(target),
-        Schema.Struct({ repository: Schema.Struct({ id: Schema.String }) }),
-      )
       const { createIssue } = yield* api.graphql(
         "createIssue",
         `mutation createIssue($input: CreateIssueInput!) { createIssue(input: $input) { issue { ${FIELDS} } } }`,
         {
           input: {
-            repositoryId: repository.id,
+            repositoryId: yield* repositoryId(api, target),
             title,
             body,
             ...(mine ? { assigneeIds: [account.id] } : {}),
@@ -225,7 +210,6 @@ export const makeIssueSource = ({
       }
       return yield* read(id)
     }),
-    comment: ({ id }, body) =>
-      run("addComment", "AddCommentInput", { subjectId: ownId(id), body }).pipe(Effect.asVoid),
+    comment: ({ id }, body) => addComment(api, id, body),
   }
 }

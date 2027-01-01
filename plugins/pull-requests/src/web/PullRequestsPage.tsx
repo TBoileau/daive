@@ -1,4 +1,4 @@
-import { SourceProblems, SourcesFreshness, useLoadable, useRun } from "@daive/sdk/web"
+import { SourceProblems, SourcesFreshness, useFilters, useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
   Button,
@@ -17,15 +17,16 @@ import { GitPullRequest, Plus, SearchX } from "lucide-react"
 import { useState } from "react"
 import { PullRequestsMessages } from "../shared/messages.ts"
 import type { PullRequest } from "../shared/pullRequest.ts"
+import { pullHref } from "../shared/pullRequest.ts"
 import { stageOf } from "../shared/rules.ts"
-import { client, pullHref, pullsAtom } from "./client.ts"
-import { filtered, useFilters } from "./filters.ts"
+import { client, pullsAtom } from "./client.ts"
+import { filtered, filtersIn } from "./filters.ts"
 import { Size, StageBadge } from "./look.tsx"
 import { NewPullRequestDialog } from "./NewPullRequestDialog.tsx"
 
 export const PullRequestsPage = () => {
   const t = useT(PullRequestsMessages)
-  const [filters, change] = useFilters()
+  const [filters, change] = useFilters(filtersIn)
   const [creating, setCreating] = useState(false)
   const { state, value, retry } = useLoadable(pullsAtom)
   const refresh = useRun(client.mutation("RefreshPullRequests"))

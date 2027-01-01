@@ -11,7 +11,7 @@ import {
   TriangleAlert,
   Zap,
 } from "lucide-react"
-import { type Run, type Trigger, waitingIn } from "../../shared/automations.ts"
+import type { RunSummary, Trigger } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
 
 interface Look {
@@ -26,11 +26,11 @@ const RUNS = {
   done: { tone: "success", icon: CircleCheck, words: "runDone" },
   failed: { tone: "danger", icon: CircleX, words: "runFailed" },
   stopped: { tone: "neutral", icon: CircleSlash, words: "runStopped" },
-} as const satisfies Record<Run["status"] | "waiting", Look>
+} as const satisfies Record<RunSummary["status"] | "waiting", Look>
 
-export const RunBadge = ({ run }: { readonly run: Run }) => {
+export const RunBadge = ({ status, waits }: Pick<RunSummary, "status" | "waits">) => {
   const t = useT(AutomationsMessages)
-  const { words, ...look } = RUNS[waitingIn(run).length > 0 ? "waiting" : run.status]
+  const { words, ...look } = RUNS[waits ? "waiting" : status]
   return <StatusBadge {...look} label={t(words)} />
 }
 
