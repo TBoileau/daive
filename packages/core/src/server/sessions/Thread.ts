@@ -19,6 +19,10 @@ export class Thread {
     return this.#watchers > 0
   }
 
+  get entries(): ReadonlyArray<ThreadEntry> {
+    return [...this.#entries.values()]
+  }
+
   /** Adds an entry, or takes the place of the one that has its id. */
   put(entry: ThreadEntry) {
     this.#entries.set(entry.id, entry)
@@ -44,9 +48,7 @@ export class Thread {
             }),
         )
         return Stream.concat(
-          Stream.sync(
-            (): SessionNews => ({ type: "thread", entries: [...this.#entries.values()] }),
-          ),
+          Stream.sync((): SessionNews => ({ type: "thread", entries: this.entries })),
           Stream.fromSubscription(coming),
         )
       }),

@@ -53,8 +53,11 @@ import { type NodeUpgrade, upgradeHandler } from "./upgradeHandler.ts"
 import { WaitingList } from "./WaitingList.ts"
 import { serveWeb } from "./web.ts"
 import { type NodeHandler, webHandler } from "./webHandler.ts"
+import { coreReferences } from "./work/coreReferences.ts"
 import { makeLauncher } from "./work/makeLauncher.ts"
+import { makeReferences } from "./work/makeReferences.ts"
 import { makeStores } from "./work/makeStores.ts"
+import { makeMayRead } from "./work/mayRead.ts"
 import { makeWorkspaces } from "./work/Workspaces.ts"
 import { workPlugin } from "./work/workPlugin.ts"
 
@@ -181,6 +184,13 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     sessions: allSessions,
   })
 
+  const mayRead = makeMayRead(automationHub, permissions)
+  // Before the plugins: a prefix is of the first that takes it, and these are of Daive.
+  yield* coreReferences({
+    ...{ sessions: allSessions, runs, workspaces, hooks, events, data: keptData, stores, mayRead },
+  })
+  const references = yield* makeReferences(contracts)
+
   const plugins = yield* hostPlugins(
     [...(config.plugins ?? []), ...(config.connectors ?? [])],
     options,
@@ -209,8 +219,8 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
       plugin: work,
       started: yield* workPart.start(
         workPlugin({
-          ...{ contracts, hub: automationHub, permissions, workspaces },
-          ...{ stores, launcher, runs },
+          ...{ contracts, hub: automationHub, mayRead, workspaces },
+          ...{ stores, references, launcher, runs },
           ...{ data: keptData, sessions: allSessions },
         }),
       ),

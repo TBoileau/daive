@@ -29,6 +29,7 @@ export const WorkMessages = defineMessages("work", {
       p.count === 0 ? "No rule" : p.count === 1 ? "1 rule" : `${p.count} rules`,
     countSessions: (p: { count: number }) => (p.count === 1 ? "1 session" : `${p.count} sessions`),
     name: "Name",
+    view: "View",
     rules: "Rules",
     rulesHint:
       "An issue, a pull request or any other thing belongs here when one of these is true of it.",
