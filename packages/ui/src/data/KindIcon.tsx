@@ -20,8 +20,8 @@ export interface KindIconProps {
   /** The kind's tint: violet for agents and workspaces, sky for scripts… */
   readonly tint: Tint
   readonly size?: keyof typeof BOXES | undefined
-  /** What kind it is, for screen readers ("Merge request"). */
-  readonly label: string
+  /** What kind it is, for screen readers ("Merge request"); left out beside words that say it. */
+  readonly label?: string | undefined
   /** A hint on hover (the action's description). */
   readonly title?: string | undefined
   readonly className?: string | undefined
@@ -37,8 +37,7 @@ export const KindIcon = ({
   className,
 }: KindIconProps) => (
   <span
-    role="img"
-    aria-label={label}
+    {...(label === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": label })}
     title={title}
     className={cx(
       "inline-flex shrink-0 items-center justify-center",

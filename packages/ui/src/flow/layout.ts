@@ -1,5 +1,5 @@
 import dagre from "@dagrejs/dagre"
-import { foldText } from "../primitives/comboboxOptions.ts"
+import { holdsWords } from "../primitives/comboboxOptions.ts"
 import type { ExitRef, FlowEdge, FlowFrame, FlowNode, XY } from "./model.ts"
 
 /**
@@ -450,8 +450,7 @@ export const matchingItems = <
   items: ReadonlyArray<A>,
   query: string,
 ): ReadonlyArray<A> => {
-  const words = foldText(query).split(/\s+/).filter(Boolean)
-  const holds = (text: string) => words.every((word) => foldText(text).includes(word))
+  const holds = (text: string) => holdsWords(text, query)
   const named = items.filter((item) => holds(`${item.label} ${item.type} ${item.keywords ?? ""}`))
   const found =
     named.length > 0 ? named : items.filter((item) => holds(`${item.label} ${item.description}`))

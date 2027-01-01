@@ -534,4 +534,5 @@ export {
   type StateMarkProps,
   type WorkState,
 } from "./sessions/index.ts"
+export * from "./templates/index.ts"
 export type { LucideIcon, Size, Tint, Tone } from "./types.ts"
