@@ -23,6 +23,7 @@ export interface JsonFieldProps
     | "value"
     | "onChange"
     | "invalid"
+    | "readOnly"
     | "minLines"
     | "filename"
   > {
@@ -83,7 +84,7 @@ export const JsonField = ({
           variant="ghost"
           size="sm"
           icon={WandSparkles}
-          disabled={pretty === null}
+          disabled={pretty === null || field.readOnly}
           onClick={() => {
             if (pretty !== null) field.onChange(pretty)
           }}

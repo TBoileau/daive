@@ -15,6 +15,21 @@ const press = async (trigger: Element, init: KeyboardEventInit) => {
 }
 
 describe("Select", () => {
+  it("shows its placeholder again once nothing is chosen", async () => {
+    const shown = (value: "a" | null) => (
+      <Select
+        value={value}
+        onChange={() => {}}
+        placeholder="Pick one"
+        options={[{ value: "a", label: "A" }]}
+      />
+    )
+    const { container, rerender } = await render(shown("a"))
+    expect(container.textContent).not.toContain("Pick one")
+    await rerender(shown(null))
+    expect(container.textContent).toContain("Pick one")
+  })
+
   it("leaves Mod+Enter to the page, and opens on Enter", async () => {
     const { container } = await render(
       <Select value="a" onChange={() => {}} options={[{ value: "a", label: "A" }]} />,

@@ -4,6 +4,7 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   useEffect,
   useId,
   useRef,
@@ -91,6 +92,8 @@ export interface MenuProps {
   readonly side?: "top" | "right" | "bottom" | "left" | undefined
   readonly open?: boolean | undefined
   readonly onOpenChange?: ((open: boolean) => void) | undefined
+  /** What its choice put on the page and takes the focus once it closes, instead of the trigger. */
+  readonly nextFocus?: RefObject<HTMLElement | null> | undefined
   /** Names the menu when its trigger's name is not enough. */
   readonly "aria-label"?: string | undefined
   /**
@@ -213,6 +216,7 @@ export const Menu = ({
   side = "bottom",
   open,
   onOpenChange,
+  nextFocus,
   filter,
   width = "content",
   title,
@@ -236,6 +240,11 @@ export const Menu = ({
         collisionPadding={8}
         loop
         aria-label={aria["aria-label"]}
+        onCloseAutoFocus={(event) => {
+          if (!nextFocus?.current) return
+          event.preventDefault()
+          nextFocus.current.focus()
+        }}
         onKeyDown={(event) => {
           // A letter typed on an item goes to the filter, not to the typeahead.
           if (filter === undefined || event.key.length !== 1) return

@@ -142,6 +142,8 @@ export const emptyValueOf = (field: FieldDescriptor): unknown => {
       return []
     case "relation":
       return field.many ? [] : null
+    case "pick":
+      return field.many ? [] : null
     case "object":
       return Object.fromEntries(
         field.fields.flatMap((one) => {

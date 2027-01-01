@@ -74,7 +74,8 @@ export const Select = <V extends string>({
   const groups = groupsOf(options)
   return (
     <RadixSelect.Root
-      {...(value === null ? {} : { value })}
+      // Left out, it would show the one picked last.
+      value={value ?? ""}
       onValueChange={(next) => onChange(next as V)}
       disabled={disabled}
     >

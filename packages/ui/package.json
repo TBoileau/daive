@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./content": "./src/content/index.ts",
+    "./model": "./src/model.ts",
     "./types": "./src/types.ts",
     "./i18n": "./src/i18n/index.ts",
     "./i18n/react": "./src/i18n/react.tsx",

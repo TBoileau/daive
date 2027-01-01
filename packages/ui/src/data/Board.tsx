@@ -21,6 +21,7 @@ import {
 } from "react"
 import { cx, focusRing } from "../internal/cx.ts"
 import { useT } from "../internal/i18n.tsx"
+import { SILENT, sortableStyle } from "../internal/sortable.ts"
 import { useReducedMotion } from "../internal/useReducedMotion.ts"
 import { ComponentsMessages } from "../messages.ts"
 import { Pill } from "../primitives/Badge.tsx"
@@ -76,20 +77,13 @@ const Card = ({
 }) => {
   const t = useT(ComponentsMessages)
   const sortable = useSortable({ id, ...(reduced ? { transition: null } : {}) })
-  const { transform } = sortable
   return (
     <li
       ref={sortable.setNodeRef}
       data-card={id}
       data-lifted={lifted ? "" : undefined}
       onPointerDown={sortable.listeners?.onPointerDown as never}
-      style={{
-        transform:
-          transform === null
-            ? undefined
-            : `translate3d(${Math.round(transform.x)}px, ${Math.round(transform.y)}px, 0)`,
-        transition: sortable.transition,
-      }}
+      style={sortableStyle(sortable)}
       className={cx(
         CARD,
         "cursor-grab touch-manipulation shadow-xs hover:border-strong",
@@ -305,12 +299,7 @@ export const Board = <T,>({
       collisionDetection={closestCorners}
       // The board says it in its own words.
       accessibility={{
-        announcements: {
-          onDragStart: () => undefined,
-          onDragOver: () => undefined,
-          onDragEnd: () => undefined,
-          onDragCancel: () => undefined,
-        },
+        announcements: SILENT,
         screenReaderInstructions: { draggable: "" },
       }}
       onDragStart={({ active }) => setLift({ id: String(active.id), via: "pointer", order: given })}

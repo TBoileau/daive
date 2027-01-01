@@ -19,6 +19,7 @@ import {
 import { cx, focusRing, focusRingInset } from "../internal/cx.ts"
 import { type Text, useT, useText } from "../internal/i18n.tsx"
 import { isMac } from "../internal/platform.ts"
+import { SILENT, sortableStyle } from "../internal/sortable.ts"
 import { useReducedMotion } from "../internal/useReducedMotion.ts"
 import { ComponentsMessages } from "../messages.ts"
 import { Dialog } from "../overlay/Dialog.tsx"
@@ -167,29 +168,14 @@ const SortableItem = ({
   readonly children: (bits: SortBits) => ReactNode
 }) => {
   const sortable = useSortable({ id, disabled, ...(reduced ? { transition: null } : {}) })
-  const { transform } = sortable
   return children({
     setNodeRef: sortable.setNodeRef,
     setActivatorNodeRef: sortable.setActivatorNodeRef,
     attributes: sortable.attributes as unknown as Readonly<Record<string, unknown>>,
     listeners: sortable.listeners,
-    style: {
-      transform:
-        transform === null
-          ? undefined
-          : `translate3d(${Math.round(transform.x)}px, ${Math.round(transform.y)}px, 0)`,
-      transition: sortable.transition,
-    },
+    style: sortableStyle(sortable),
     dragging: sortable.isDragging,
   })
-}
-
-/** Nothing for dnd-kit to say: the list says it, in its own words. */
-const SILENT = {
-  onDragStart: () => undefined,
-  onDragOver: () => undefined,
-  onDragEnd: () => undefined,
-  onDragCancel: () => undefined,
 }
 
 const sameOrder = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>

@@ -35,6 +35,21 @@ const bindingOf = (keys: string): number | null => {
   return binding
 }
 
+/** An edit of the page's own: it can be undone, and the caret stays on what it was on. */
+const replaceIn = (
+  editor: monaco.editor.IStandaloneCodeEditor,
+  offset: number,
+  length: number,
+  text: string,
+) => {
+  const model = editor.getModel()
+  if (model === null) return
+  const start = model.getPositionAt(offset)
+  const end = model.getPositionAt(offset + length)
+  const range = new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column)
+  editor.executeEdits("daive.page", [{ range, text }])
+}
+
 /** The editor's font from the theme's `--font-mono`. */
 const monoFont = () =>
   getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() ||
@@ -130,7 +145,9 @@ const MonacoTsEditor = (props: TsEditorProps) => {
       if (uris.some((one) => one.toString() === uri.toString())) tellMarkers()
     })
     tellMarkers()
+    const focus = created.onDidFocusEditorText(() => latest.current.onFocus?.())
     return () => {
+      focus.dispose()
       markers.dispose()
       changes.dispose()
       created.dispose()
@@ -204,20 +221,16 @@ const MonacoTsEditor = (props: TsEditorProps) => {
         if (importing !== undefined) {
           const edit = importEdit(model.getValue(), importing.name, importing.specifier)
           if (edit !== null) {
-            const start = model.getPositionAt(edit.offset)
-            const end = model.getPositionAt(edit.offset + edit.length)
-            current.executeEdits("daive.import", [
-              {
-                range: new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column),
-                text: edit.text,
-              },
-            ])
+            replaceIn(current, edit.offset, edit.length, edit.text)
           }
         }
         const snippets = current.getContribution("snippetController2") as unknown as {
           readonly insert: (template: string) => void
         } | null
         snippets?.insert(snippet)
+      },
+      replace: (offset, length, text) => {
+        if (editor.current !== null) replaceIn(editor.current, offset, length, text)
       },
       reveal: (line, column = 1) => {
         const current = editor.current
