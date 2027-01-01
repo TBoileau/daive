@@ -47,6 +47,7 @@ describe("a stack", () => {
   it("is merged from the lowest", () => {
     assert.deepStrictEqual(blocksOf(low, all), [])
     assert.deepStrictEqual(blocksOf(mid, all), ["notLowest"])
+    assert.strictEqual(stageOf(mid, all), "stacked")
     assert.deepStrictEqual(blocksOf(mid, [mid, { ...low, state: "merged" }]), [])
   })
 

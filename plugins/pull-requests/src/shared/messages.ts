@@ -19,6 +19,7 @@ export const PullRequestsMessages = defineMessages("pullRequests", {
     toFix: "To fix",
     inReview: "In review",
     checking: "Checks running",
+    stacked: "After another",
     ready: "Ready to merge",
     draft: "Draft",
     merged: "Merged",

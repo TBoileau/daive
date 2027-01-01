@@ -15,7 +15,15 @@ export const BLOCKS = [
 export type Block = (typeof BLOCKS)[number]
 
 /** Where it stands: who has the next move. */
-export type Stage = "draft" | "toFix" | "inReview" | "checking" | "ready" | "merged" | "closed"
+export type Stage =
+  | "draft"
+  | "toFix"
+  | "inReview"
+  | "checking"
+  | "stacked"
+  | "ready"
+  | "merged"
+  | "closed"
 
 type All = ReadonlyArray<PullRequest>
 
@@ -73,7 +81,8 @@ export const stageOf = (pull: PullRequest, all: All): Stage => {
   const blocks = blocksOf(pull, all)
   if (blocks.some((block) => TO_FIX.includes(block))) return "toFix"
   if (blocks.includes("reviewMissing")) return "inReview"
-  return blocks.includes("checksPending") ? "checking" : "ready"
+  if (blocks.includes("checksPending")) return "checking"
+  return blocks.includes("notLowest") ? "stacked" : "ready"
 }
 
 /** Why it waits for me; `null` when the next move is someone else's. */
@@ -84,5 +93,5 @@ export const askOf = (pull: PullRequest, all: All): Ask | null => {
   if (stage === "merged" || stage === "closed" || stage === "draft") return null
   if (!pull.mine) return pull.reviewAsked ? "review" : null
   if (stage === "toFix") return "fix"
-  return stage === "ready" && parentOf(pull, all) === undefined ? "merge" : null
+  return stage === "ready" ? "merge" : null
 }

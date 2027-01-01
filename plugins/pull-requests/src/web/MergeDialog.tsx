@@ -20,7 +20,7 @@ export const MergeDialog = ({
   const t = useT(PullRequestsMessages)
   const merge = useRun(client.mutation("MergePullRequest"))
   const [moveChildren, setMoveChildren] = useState(true)
-  const { id, key, head, branch, base } = pull
+  const { id, key, place, head, branch, base } = pull
   const confirm = async () => {
     const payload = { id, head, moveChildren: moveChildren && stacked.length > 0 }
     if ((await merge.run({ payload })) !== null) onClose()
@@ -41,7 +41,7 @@ export const MergeDialog = ({
       }
     >
       <div className="flex flex-col gap-4 text-body text-secondary">
-        <p>{t("mergeBody", { branch, base, place: key.replace(/#.*/, "") })}</p>
+        <p>{t("mergeBody", { branch, base, place: place.slice(place.indexOf(":") + 1) })}</p>
         {stacked.length === 0 ? null : (
           <Switch
             checked={moveChildren}

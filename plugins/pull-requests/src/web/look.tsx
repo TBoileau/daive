@@ -8,6 +8,7 @@ import {
   GitMerge,
   GitPullRequestClosed,
   GitPullRequestDraft,
+  Layers,
   LoaderCircle,
   Wrench,
 } from "lucide-react"
@@ -24,6 +25,7 @@ const STAGES: Readonly<Record<Stage, Look>> = {
   toFix: { tone: "danger", icon: Wrench },
   inReview: { tone: "waiting", icon: Eye },
   checking: { tone: "working", icon: LoaderCircle },
+  stacked: { tone: "neutral", icon: Layers },
   ready: { tone: "success", icon: CircleCheck },
   draft: { tone: "neutral", icon: GitPullRequestDraft },
   merged: { tone: "working", icon: GitMerge },
