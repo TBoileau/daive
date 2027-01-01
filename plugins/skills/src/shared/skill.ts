@@ -74,3 +74,6 @@ export const ReadSkill = Schema.Struct({
 export type ReadSkill = typeof ReadSkill.Type
 
 export const skillHref = (id: string) => `/skills/${encodeURIComponent(id)}`
+
+/** No id starts with a `+`. */
+export const NEW_SKILL = "/skills/+new"

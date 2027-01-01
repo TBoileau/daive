@@ -1,29 +1,27 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
-import { navigate, RemoveButton, useDraft, useLoadable, useRun } from "@daive/sdk/web"
+import { GuidedForm, navigate, RemoveButton, useDraft, useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
   Banner,
   Chip,
   CodeBlock,
-  CodeEditor,
   DataList,
   Disclosure,
-  EditorBar,
-  Field,
-  FormActionBar,
-  GroupLabel,
+  KindIcon,
   ListSkeleton,
   Page,
   PageHeader,
+  PreviewCard,
   Section,
-  Textarea,
 } from "@daive/ui"
 import { Markdown } from "@daive/ui/content"
 import { useT } from "@daive/ui/i18n/react"
+import { Rocket, Sparkles, Tag } from "lucide-react"
 import { SkillsMessages } from "../shared/messages.ts"
 import { isReadOnly, type ReadSkill, SKILL_FILE } from "../shared/skill.ts"
 import { client, skillAtom } from "./client.ts"
 import { PLACE_ICONS, usePlaceName } from "./look.ts"
+import { DescriptionField, useInstructionsStep } from "./SkillFields.tsx"
 import { SkillFiles } from "./SkillFiles.tsx"
 
 /** A skill: what it is for, what it says, and its other files. */
@@ -61,12 +59,34 @@ const Shown = ({
   const save = useRun(client.mutation("SaveSkill"))
   const remove = useRun(client.mutation("RemoveSkill"))
   const { value } = draft
+  const instructionsStep = useInstructionsStep({
+    value: value.instructions,
+    onChange: (text) => draft.change({ ...value, instructions: text }),
+  })
+  const others = <SkillFiles skill={skill} files={files} more={more} />
+  const details = (
+    <PreviewCard title={t("details")} icon={Rocket}>
+      <DataList
+        layout="stacked"
+        items={[
+          { key: t("call"), value: command, mono: true },
+          { key: t("folder"), value: folder, mono: true },
+        ]}
+      />
+      {frontMatter.trim() === "" ? null : (
+        <Disclosure title={t("frontMatter")} persistKey="skills.frontMatter">
+          <CodeBlock code={frontMatter.trimEnd()} language="yaml" wrap />
+        </Disclosure>
+      )}
+    </PreviewCard>
+  )
   return (
     <Page
       header={
         <PageHeader
           size="detail"
           breadcrumb={[{ label: t("skills"), href: "/skills" }]}
+          leading={<KindIcon icon={Sparkles} tint="violet" size={36} label={t("skill")} />}
           title={name}
           documentTitle={name}
           chips={<Chip icon={PLACE_ICONS[place.kind]}>{placeName}</Chip>}
@@ -86,26 +106,9 @@ const Shown = ({
           }
         />
       }
-      aside={
-        <div className="flex flex-col gap-4">
-          <GroupLabel>{t("details")}</GroupLabel>
-          <DataList
-            layout="stacked"
-            items={[
-              { key: t("call"), value: command, mono: true },
-              { key: t("folder"), value: folder, mono: true },
-            ]}
-          />
-          {frontMatter.trim() === "" ? null : (
-            <Disclosure title={t("frontMatter")} persistKey="skills.frontMatter">
-              <CodeBlock code={frontMatter.trimEnd()} language="yaml" wrap />
-            </Disclosure>
-          )}
-        </div>
-      }
     >
       {isFixed ? (
-        <>
+        <div className="flex flex-col gap-6">
           <Banner tone="info">{t("readOnlyHint")}</Banner>
           <Section title={t("whatFor")}>
             <p className="text-body whitespace-pre-wrap text-secondary">
@@ -115,45 +118,21 @@ const Shown = ({
           <Section title={t("instructions")}>
             <Markdown source={instructions} variant="docs" />
           </Section>
-        </>
+          {others}
+          {details}
+        </div>
       ) : (
-        <div className="flex flex-col gap-6">
+        <>
           {draft.dirty && draft.on !== version ? (
             <Banner tone="warning">{t("changedMeanwhile")}</Banner>
           ) : null}
-          <Field
-            label={t("whatFor")}
-            help={description === null ? undefined : t("whatForHint")}
-            warning={description === null ? t("whatForUnread") : undefined}
-          >
-            {({ id: field, describedBy }) => (
-              <Textarea
-                id={field}
-                aria-describedby={describedBy}
-                autosize={{ minRows: 2, maxRows: 12 }}
-                disabled={description === null}
-                value={value.description}
-                onChange={({ target }) => draft.change({ ...value, description: target.value })}
-              />
-            )}
-          </Field>
-          <Field label={t("instructions")}>
-            {({ id: field }) => (
-              <CodeEditor
-                id={field}
-                header={<EditorBar file={SKILL_FILE} hint="Markdown" />}
-                placeholders={[]}
-                placeholderSyntax="dollar"
-                minLines={16}
-                value={value.instructions}
-                onChange={(text) => draft.change({ ...value, instructions: text })}
-              />
-            )}
-          </Field>
-          <FormActionBar
-            width="full"
+          <GuidedForm
+            isNew={false}
+            closeHref="/skills"
             dirty={draft.dirty}
             pending={save.pending}
+            disabledReason={undefined}
+            onDiscard={draft.discard}
             onSave={async () => {
               const written = value
               const done = await save.run({
@@ -164,11 +143,46 @@ const Shown = ({
               })
               if (done !== null) draft.settle(written)
             }}
-            onDiscard={draft.discard}
+            aside={details}
+            steps={[
+              {
+                id: "identity",
+                title: t("stepIdentity"),
+                summary: value.description,
+                sections: [
+                  {
+                    id: "identity",
+                    icon: Tag,
+                    title: t("whatItIs"),
+                    description: t("whatItIsHint"),
+                    status: value.description.trim() === "" ? "empty" : "done",
+                    children: (
+                      <DescriptionField
+                        value={value.description}
+                        isUnread={description === null}
+                        onChange={(next) => draft.change({ ...value, description: next })}
+                      />
+                    ),
+                  },
+                ],
+              },
+              instructionsStep,
+              {
+                id: "files",
+                title: t("files"),
+                summary:
+                  files.length === 0 ? t("noFile") : t("countFiles", { count: files.length }),
+                children: others,
+              },
+              {
+                id: "review",
+                title: t("stepReview"),
+                description: t("stepReviewHint", { file: SKILL_FILE }),
+              },
+            ]}
           />
-        </div>
+        </>
       )}
-      <SkillFiles skill={skill} files={files} more={more} />
     </Page>
   )
 }

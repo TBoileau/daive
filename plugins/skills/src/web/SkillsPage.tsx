@@ -6,6 +6,7 @@ import {
   EmptyState,
   FilterMenu,
   GroupLabel,
+  KindIcon,
   List,
   ListSkeleton,
   Page,
@@ -15,12 +16,10 @@ import {
 } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { Plus, SearchX, Sparkles } from "lucide-react"
-import { useState } from "react"
 import { SkillsMessages } from "../shared/messages.ts"
-import { isReadOnly, PLACE_KINDS, type Skill, skillHref } from "../shared/skill.ts"
+import { isReadOnly, NEW_SKILL, PLACE_KINDS, type Skill, skillHref } from "../shared/skill.ts"
 import { skillsAtom } from "./client.ts"
 import { PLACE_ICONS, usePlaceName } from "./look.ts"
-import { NewSkillDialog } from "./NewSkillDialog.tsx"
 
 const NONE: ReadonlyArray<Skill> = []
 
@@ -43,7 +42,6 @@ export const SkillsPage = () => {
   const t = useT(SkillsMessages)
   const nameOf = usePlaceName()
   const [{ search, from }, change] = useFilters(shownIn)
-  const [creating, setCreating] = useState(false)
   const { state, value, retry } = useLoadable(skillsAtom)
   const all = value?.skills ?? NONE
   const chosen = idsIn(from)
@@ -60,7 +58,7 @@ export const SkillsPage = () => {
         ),
   )
   const add = (
-    <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
+    <Button variant="primary" icon={Plus} href={NEW_SKILL}>
       {t("newSkill")}
     </Button>
   )
@@ -138,7 +136,9 @@ export const SkillsPage = () => {
                 renderRow={(skill) => (
                   <Row
                     href={skillHref(skill.id)}
-                    leading={<Sparkles aria-hidden className="size-4 text-tertiary" />}
+                    leading={
+                      <KindIcon icon={Sparkles} tint="violet" size={28} label={t("skill")} />
+                    }
                     title={skill.command}
                     badges={isReadOnly(skill) ? <Chip>{t("readOnly")}</Chip> : null}
                     meta={
@@ -153,9 +153,6 @@ export const SkillsPage = () => {
           </div>
         )}
       </AsyncContent>
-      {creating ? (
-        <NewSkillDialog places={value?.places ?? []} onClose={() => setCreating(false)} />
-      ) : null}
     </Page>
   )
 }
