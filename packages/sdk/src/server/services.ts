@@ -41,6 +41,11 @@ export class Documents extends Context.Service<
   }
 >()("@daive/sdk/Documents") {}
 
+/** Documents only the person may read, kept out of the project: what a service gave to act for them. */
+export class Credentials extends Context.Service<Credentials, Documents["Service"]>()(
+  "@daive/sdk/Credentials",
+) {}
+
 /** What a person chose for a plugin, its initial value where they chose nothing. */
 export class Settings extends Context.Service<
   Settings,

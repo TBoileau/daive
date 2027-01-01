@@ -3,13 +3,21 @@ import type { HttpClient, HttpServerRequest, HttpServerResponse } from "effect/h
 import { type Rpc, type RpcSerialization, RpcServer } from "effect/rpc"
 import { Failure, type Plugin } from "../plugin/index.ts"
 import type { Contracts } from "./Contracts.ts"
-import type { Changes, Documents, PluginContext, Settings, Waiting } from "./services.ts"
+import type {
+  Changes,
+  Credentials,
+  Documents,
+  PluginContext,
+  Settings,
+  Waiting,
+} from "./services.ts"
 
 /** What the core gives every plugin. */
 export type PluginServices =
   | PluginContext
   | Changes
   | Documents
+  | Credentials
   | Settings
   | Waiting
   | Contracts

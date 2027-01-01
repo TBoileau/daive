@@ -1,0 +1,65 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Effect } from "effect"
+import { TestClock } from "effect/testing"
+import { literal } from "../i18n/index.ts"
+import { Failure } from "../plugin/index.ts"
+import { pluginServices } from "../testing/index.ts"
+import { type Grant, makeConnection } from "./makeConnection.ts"
+
+const grant: Grant = {
+  account: { id: "u1", name: "Ada", space: "Acme" },
+  kind: "oauth",
+  token: "first",
+  refresh: "r1",
+  expiresAt: 3_600_000,
+}
+
+describe("a connection", () => {
+  it.effect("renews its token once, just before it ends", () =>
+    Effect.gen(function* () {
+      const renewals: Array<string> = []
+      const connection = yield* makeConnection({
+        renew: (refresh) =>
+          Effect.sync(() => {
+            renewals.push(refresh)
+            return { token: "second", refresh: "r2", expiresAt: 90_000_000 }
+          }),
+        whileConnected: () => Effect.void,
+      })
+      yield* connection.connect(grant)
+      assert.strictEqual((yield* connection.grant).token, "first")
+      yield* TestClock.adjust("59 minutes")
+      const both = yield* Effect.all([connection.grant, connection.grant], {
+        concurrency: "unbounded",
+      })
+      assert.deepStrictEqual(
+        both.map(({ token }) => token),
+        ["second", "second"],
+      )
+      assert.deepStrictEqual(renewals, ["r1"])
+    }).pipe(Effect.scoped, Effect.provide(pluginServices("test"))),
+  )
+
+  it.live("runs what it brings while connected, and stops it after", () =>
+    Effect.gen(function* () {
+      const seen: Array<string> = []
+      const connection = yield* makeConnection({
+        renew: () => Effect.fail(Failure.of("No.")),
+        whileConnected: (_connection, { name }) =>
+          Effect.acquireRelease(
+            Effect.sync(() => seen.push(`+${name}`)),
+            () => Effect.sync(() => seen.push(`-${name}`)),
+          ).pipe(Effect.asVoid),
+      })
+      yield* connection.connect(grant)
+      yield* Effect.sleep("20 millis")
+      yield* connection.disconnect
+      yield* Effect.sleep("20 millis")
+      assert.deepStrictEqual(seen, ["+Ada", "-Ada"])
+      assert.deepStrictEqual(
+        (yield* Effect.flip(connection.grant)).reason,
+        literal("Not connected."),
+      )
+    }).pipe(Effect.scoped, Effect.provide(pluginServices("test"))),
+  )
+})

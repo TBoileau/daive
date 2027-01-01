@@ -1,4 +1,5 @@
 /** What a plugin declares (`@daive/sdk/plugin`): shared by its server side and its web side. */
+export { Account, ConnectionStatus } from "./connection.ts"
 export {
   type AnyPlugin,
   configurable,

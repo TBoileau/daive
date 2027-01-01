@@ -6,5 +6,14 @@ export {
   type PluginServices,
   type ServerPlugin,
 } from "./defineServerPlugin.ts"
+export { type Connection, Grant, makeConnection, type Renewed } from "./makeConnection.ts"
 export { type Feed, type Mirror, type Mirrored, makeMirror } from "./makeMirror.ts"
-export { Changes, type Document, Documents, PluginContext, Settings, Waiting } from "./services.ts"
+export {
+  Changes,
+  Credentials,
+  type Document,
+  Documents,
+  PluginContext,
+  Settings,
+  Waiting,
+} from "./services.ts"

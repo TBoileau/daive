@@ -1,22 +1,27 @@
 import { Effect, Layer, Stream, SubscriptionRef } from "effect"
 import { FetchHttpClient } from "effect/http"
 import type { SettingsSpec, ValuesOf } from "../plugin/index.ts"
-import { Changes, Contracts, Documents, PluginContext, Settings, Waiting } from "../server/index.ts"
+import {
+  Changes,
+  Contracts,
+  Credentials,
+  Documents,
+  PluginContext,
+  Settings,
+  Waiting,
+} from "../server/index.ts"
 
 /** Documents kept nowhere: each test starts from nothing. */
-export const MemoryDocuments = Layer.succeed(
-  Documents,
-  Documents.of({
-    open: Effect.fnUntraced(function* (_name, _schema, initial) {
-      const value = yield* SubscriptionRef.make(initial)
-      return {
-        get: SubscriptionRef.get(value),
-        changes: SubscriptionRef.changes(value),
-        update: (change) => SubscriptionRef.updateAndGet(value, change),
-      }
-    }),
+const memory: Documents["Service"] = {
+  open: Effect.fnUntraced(function* (_name, _schema, initial) {
+    const value = yield* SubscriptionRef.make(initial)
+    return {
+      get: SubscriptionRef.get(value),
+      changes: SubscriptionRef.changes(value),
+      update: (change) => SubscriptionRef.updateAndGet(value, change),
+    }
   }),
-)
+}
 
 /** Settings nobody changes: each one is at `chosen`, or at its initial value. */
 export const fixedSettings = (chosen: Readonly<Record<string, unknown>> = {}) =>
@@ -38,8 +43,11 @@ export const pluginServices = (id: string) =>
     Layer.succeed(PluginContext, PluginContext.of({ id, projectFolder: "/project" })),
     Layer.succeed(Changes, Changes.of({ publish: Effect.void })),
     Layer.succeed(Waiting, Waiting.of({ show: () => Effect.void })),
-    MemoryDocuments,
+    Layer.succeed(Documents, memory),
+    Layer.succeed(Credentials, memory),
     fixedSettings(),
     Contracts.layer,
     FetchHttpClient.layer,
   )
+
+export { type FakeAnswer, type FakeRequest, fakeService } from "./fakeService.ts"

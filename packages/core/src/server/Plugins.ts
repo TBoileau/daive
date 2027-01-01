@@ -1,16 +1,20 @@
+import { createHash } from "node:crypto"
+import { basename, join } from "node:path"
 import type { Text } from "@daive/sdk/i18n"
 import { type AnyPlugin, Failure, type PluginEntry } from "@daive/sdk/plugin"
 import {
   Changes,
+  Credentials,
+  Documents,
   type PluginApp,
   PluginContext,
   type ServerPlugin,
   Settings,
   Waiting,
 } from "@daive/sdk/server"
-import { Effect, Exit, Layer, Path, Scope } from "effect"
+import { Effect, Exit, Layer, Scope } from "effect"
 import { ChangeHub } from "./ChangeHub.ts"
-import { fileDocuments, STATE_FOLDER } from "./FileDocuments.ts"
+import { makeFileDocuments, STATE_FOLDER } from "./FileDocuments.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
 import { WaitingList } from "./WaitingList.ts"
 
@@ -27,12 +31,17 @@ export interface PluginPlace {
   readonly projectFolder: string
   /** Where its documents are. */
   readonly stateFolder: string
+  /** Where what services gave to act for the person is: never in the project. */
+  readonly secretFolder: string
   readonly options: unknown
   readonly fixed: PluginEntry["fixed"]
 }
 
 /** What `plugin` runs with: each one has its own. */
-const servicesOf = (plugin: AnyPlugin, { projectFolder, stateFolder, fixed }: PluginPlace) =>
+const servicesOf = (
+  plugin: AnyPlugin,
+  { projectFolder, stateFolder, secretFolder, fixed }: PluginPlace,
+) =>
   Layer.effect(
     Settings,
     SettingsStore.use((store) => store.open(plugin, fixed)),
@@ -48,7 +57,8 @@ const servicesOf = (plugin: AnyPlugin, { projectFolder, stateFolder, fixed }: Pl
           Waiting,
           Effect.map(WaitingList, (list) => list.of(plugin.id)),
         ),
-        fileDocuments(stateFolder, plugin.id),
+        Layer.effect(Documents, makeFileDocuments(stateFolder, plugin.id)),
+        Layer.effect(Credentials, makeFileDocuments(secretFolder, plugin.id, "private")),
       ),
     ),
   )
@@ -63,14 +73,26 @@ export const startServerPlugin = Effect.fn("startServerPlugin")(function* (
   return server === null ? null : yield* Effect.provide(server.start(place.options), services)
 })
 
-const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, projectFolder: string) {
+/** Where Daive runs, and where it keeps what it knows of the person. */
+export interface Folders {
+  readonly projectFolder: string
+  readonly homeFolder: string
+}
+
+/** Where the credentials of a project are: two projects may share a name, never a path. */
+const secretFolderOf = ({ projectFolder, homeFolder }: Folders) => {
+  const mark = createHash("sha256").update(projectFolder).digest("hex").slice(0, 12)
+  return join(homeFolder, "credentials", `${basename(projectFolder)}-${mark}`)
+}
+
+const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, folders: Folders) {
   const load = entry.server
   const server =
     load === undefined ? null : yield* Effect.tryPromise({ try: load, catch: Failure.from })
-  const path = yield* Path.Path
   return yield* startServerPlugin(entry.plugin, server?.default ?? null, {
-    projectFolder,
-    stateFolder: path.join(projectFolder, STATE_FOLDER),
+    projectFolder: folders.projectFolder,
+    stateFolder: join(folders.projectFolder, STATE_FOLDER),
+    secretFolder: secretFolderOf(folders),
     options: entry.options,
     fixed: entry.fixed,
   })
@@ -82,7 +104,7 @@ const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, projec
  */
 export const startPlugins = Effect.fn("startPlugins")(function* (
   entries: ReadonlyArray<PluginEntry>,
-  projectFolder: string,
+  folders: Folders,
 ) {
   const seen = new Set<string>()
   return yield* Effect.forEach(
@@ -94,7 +116,7 @@ export const startPlugins = Effect.fn("startPlugins")(function* (
       }
       seen.add(id)
       const scope = yield* Scope.fork(yield* Effect.scope)
-      const exit = yield* startEntry(entry, projectFolder).pipe(Scope.provide(scope), Effect.exit)
+      const exit = yield* startEntry(entry, folders).pipe(Scope.provide(scope), Effect.exit)
       if (Exit.isSuccess(exit)) return { entry, app: exit.value, problem: null }
       yield* Scope.close(scope, exit)
       yield* Effect.logError(`The plugin "${id}" does not run`, exit.cause)
