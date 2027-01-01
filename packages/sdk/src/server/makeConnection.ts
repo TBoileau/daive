@@ -57,9 +57,12 @@ export const makeConnection = Effect.fn("makeConnection")(function* (options: {
       if (grant.refresh === null || grant.expiresAt === null || now < grant.expiresAt - MARGIN) {
         return grant
       }
-      const renewed = { ...grant, ...(yield* options.renew(grant.refresh)) }
-      yield* kept.update(() => renewed)
-      return renewed
+      // To the end once it is asked, even when who needed it left: the service forgets the old one.
+      return yield* options.renew(grant.refresh).pipe(
+        Effect.map((renewed) => ({ ...grant, ...renewed })),
+        Effect.tap((renewed) => kept.update(() => renewed)),
+        Effect.uninterruptible,
+      )
       // One at a time: a refresh token is good once.
     }).pipe(lock.withPermit),
     connect: (grant) =>
