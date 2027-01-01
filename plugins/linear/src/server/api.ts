@@ -1,6 +1,7 @@
-import { Failure } from "@daive/sdk/plugin"
-import { Duration, Effect, Schema } from "effect"
-import { type HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import type { Failure } from "@daive/sdk/plugin"
+import type { Send } from "@daive/sdk/server"
+import { Effect, Option, Schema } from "effect"
+import { HttpClientRequest } from "effect/http"
 
 /** Where Linear answers. `url` replaces all of it, for a simulated one. */
 export const addressesOf = (url: string | undefined) => ({
@@ -25,52 +26,19 @@ const Errors = Schema.Struct({
   ),
 })
 
-/** What Linear says went wrong, for the person. It answers so with any status. */
-const failureOf = ({ errors }: typeof Errors.Type, status: number) => {
-  const error = errors?.[0]
+/** What Linear says went wrong, for the person. It says so with any status. */
+export const problemIn = (status: number, body: unknown): string | null => {
+  const said = Option.getOrNull(Schema.decodeUnknownOption(Errors)(body))
+  const error = said?.errors?.[0]
   const code = error?.extensions?.code
   if (status === 401 || code === "AUTHENTICATION_ERROR") {
-    return Failure.of("Linear refused the sign-in: connect it again on the Plugins page.")
+    return "Linear refused the sign-in: connect it again on the Plugins page."
   }
   if (status === 429 || code === "RATELIMITED") {
-    return Failure.of("Linear was asked too much: it answers again within the hour.")
+    return "Linear was asked too much: it answers again within the hour."
   }
-  return Failure.of(
-    error?.extensions?.userPresentableMessage ?? error?.message ?? `Linear answered ${status}.`,
-  )
+  return error?.extensions?.userPresentableMessage ?? error?.message ?? null
 }
-
-/** A request to Linear, its answer read with `schema`. What fails says why, never what was sent. */
-export const makeSend = (http: HttpClient.HttpClient) =>
-  Effect.fnUntraced(
-    function* <A, I>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Codec<A, I>) {
-      const response = yield* http.execute(request)
-      const said = yield* HttpClientResponse.schemaBodyJson(Errors)(response).pipe(
-        Effect.orElseSucceed(() => ({})),
-      )
-      if (response.status >= 400 || "errors" in said) {
-        return yield* failureOf(said, response.status)
-      }
-      return yield* HttpClientResponse.schemaBodyJson(schema)(response)
-    },
-    (sent) =>
-      sent.pipe(
-        Effect.scoped,
-        Effect.timeoutOrElse({
-          duration: Duration.seconds(20),
-          orElse: () => Effect.fail(Failure.of("Linear did not answer within 20 seconds.")),
-        }),
-        Effect.catchTags({
-          HttpClientError: () => Effect.fail(Failure.of("Linear cannot be reached.")),
-          SchemaError: (error: Schema.SchemaError) =>
-            Effect.logWarning("Linear's answer is not the one expected", error.message).pipe(
-              Effect.andThen(Effect.fail(Failure.of("Linear gave an answer Daive cannot read."))),
-            ),
-        }),
-      ),
-  )
-
-export type Send = ReturnType<typeof makeSend>
 
 /** What authorizes a request: an API key goes alone, a token of an app as a bearer. */
 export interface Authorization {

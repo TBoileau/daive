@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from "node:crypto"
 import { Failure } from "@daive/sdk/plugin"
-import type { Grant, Renewed } from "@daive/sdk/server"
+import type { Grant, Renewed, Send } from "@daive/sdk/server"
 import { Clock, Effect, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { CALLBACK_PATH } from "../shared/plugin.ts"
-import { type Authorization, type addressesOf, makeAsk, type Send } from "./api.ts"
+import { type Authorization, type addressesOf, makeAsk } from "./api.ts"
 
 const Token = Schema.Struct({
   access_token: Schema.String,
