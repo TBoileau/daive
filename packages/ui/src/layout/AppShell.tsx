@@ -1,5 +1,5 @@
 import { Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, PanelRight } from "lucide-react"
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 import { cx } from "../internal/cx.ts"
 import { useT } from "../internal/i18n.tsx"
 import { useControllable } from "../internal/useControllable.ts"
@@ -85,11 +85,16 @@ export const AppShell = ({
   const hasPanel = panel !== undefined && panel !== null && panel !== false
   const beside = hasPanel && roomy && (!folds || panelOpen)
   const behind = hasPanel && !roomy
+  const closePanel = useEffectEvent(() => {
+    if (panelOpen) setPanelOpen(false)
+  })
+  // Its sheet has no place on a wide window, and a narrow one is never covered by itself.
   useEffect(() => {
-    if (roomy && panelOpen && !folds) setPanelOpen(false)
-  }, [roomy, panelOpen, folds, setPanelOpen])
+    if (folds !== roomy) closePanel()
+  }, [folds, roomy])
+  const opener = hasPanel && (folds ? aside === undefined && !panelOpen : !roomy)
   const panelName = panelLabel ?? t("sidePanel")
-  const bar = top !== undefined || topEnd !== undefined || !wide || behind
+  const bar = top !== undefined || topEnd !== undefined || !wide || opener
   return (
     <div
       className={cx(
@@ -151,11 +156,11 @@ export const AppShell = ({
                               {aside.top}
                             </div>
                           )}
-                          {behind && !(folds && aside !== undefined) ? (
+                          {opener ? (
                             <IconButton
                               icon={PanelRight}
                               label={panelName}
-                              aria-haspopup="dialog"
+                              aria-haspopup={roomy ? undefined : "dialog"}
                               onClick={() => setPanelOpen(true)}
                             />
                           ) : null}

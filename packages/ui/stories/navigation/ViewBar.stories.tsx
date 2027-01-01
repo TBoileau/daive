@@ -57,8 +57,8 @@ const meta = preview.meta({
     changed: false,
     onReset: fn(),
     onSave: fn(),
-    onSaveAs: fn(),
-    onRename: fn(),
+    onSaveAs: fn(async () => true),
+    onRename: fn(async () => true),
     onRemove: fn(),
   },
   render: function Render(args: ViewBarProps) {
@@ -147,4 +147,16 @@ Default.test("renames the view it began on", async ({ canvas, args, userEvent })
   await userEvent.click(canvas.getByRole("tab", { name: /All/ }))
   await userEvent.click(canvas.getByRole("button", { name: "Save" }))
   await expect(args.onRename).toHaveBeenCalledWith("review", "To review")
+})
+
+/** Refused, a name is not lost. */
+export const NotSaved = meta.story({ args: { onRename: fn(async () => false) } })
+
+NotSaved.test("keeps the name typed", async ({ canvas, args, userEvent }) => {
+  await userEvent.click(canvas.getByRole("button", { name: "Options of To review" }))
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
+  const field = await canvas.findByRole("textbox", { name: "Name of the view" })
+  await userEvent.type(field, " now{Enter}")
+  await waitFor(() => expect(args.onRename).toHaveBeenCalledOnce())
+  await expect(field).toHaveValue("To review now")
 })

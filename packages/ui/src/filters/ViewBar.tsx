@@ -2,6 +2,7 @@ import { ChevronDown, ListFilter, Pencil, Plus, Trash2 } from "lucide-react"
 import { type ReactNode, useRef, useState } from "react"
 import { cx } from "../internal/cx.ts"
 import { useT } from "../internal/i18n.tsx"
+import { isComposing } from "../internal/isComposing.ts"
 import { present } from "../internal/present.ts"
 import { ComponentsMessages } from "../messages.ts"
 import { Menu } from "../overlay/Menu.tsx"
@@ -33,8 +34,9 @@ export interface ViewBarProps {
   readonly changed: boolean
   readonly onReset: () => void
   readonly onSave: (view: string) => void
-  readonly onSaveAs: (name: string) => void
-  readonly onRename: (view: string, name: string) => void
+  /** Gives whether it is done: until then, and when it is not, the name stays where it is typed. */
+  readonly onSaveAs: (name: string) => Promise<boolean>
+  readonly onRename: (view: string, name: string) => Promise<boolean>
   readonly onRemove: (view: string) => void
   /** At the end of the line: a search, a sort. */
   readonly end?: ReactNode
@@ -68,12 +70,16 @@ export const ViewBar = ({
   const shown = views.find((one) => one.id === view)
   const own = shown?.own === true
   const count = conditions.filter(isWhole).length
-  const confirm = () => {
+  const [saving, setSaving] = useState(false)
+  const confirm = async () => {
     const name = naming?.name.trim() ?? ""
-    if (naming === null || name === "") return
-    if (naming.view === null) onSaveAs(name)
-    else onRename(naming.view, name)
-    setNaming(null)
+    if (naming === null || name === "" || saving) return
+    setSaving(true)
+    const done = await (naming.view === null ? onSaveAs(name) : onRename(naming.view, name))
+      .catch(() => false)
+      .finally(() => setSaving(false))
+    // Another one may have been started meanwhile.
+    if (done) setNaming((now) => (now === naming ? null : now))
   }
   return (
     <div className={cx("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2", className)}>
@@ -141,7 +147,7 @@ export const ViewBar = ({
             className="flex items-center gap-2"
             onSubmit={(event) => {
               event.preventDefault()
-              confirm()
+              void confirm()
             }}
           >
             <Input
@@ -152,13 +158,19 @@ export const ViewBar = ({
               value={naming.name}
               onChange={(event) => setNaming({ ...naming, name: event.target.value })}
               onKeyDown={(event) => {
-                if (event.key === "Escape") setNaming(null)
+                if (event.key === "Escape" && !isComposing(event)) setNaming(null)
               }}
               placeholder={t("viewName")}
               aria-label={t("viewName")}
               className="w-44!"
             />
-            <Button type="submit" size="sm" variant="primary" disabled={naming.name.trim() === ""}>
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              pending={saving}
+              disabled={naming.name.trim() === ""}
+            >
               {t("save")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setNaming(null)}>

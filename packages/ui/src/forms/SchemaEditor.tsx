@@ -113,7 +113,11 @@ export const SchemaEditor = ({
   const problems = read !== null && "problems" in read ? read.problems : []
   const unread = problems.length > 0
   const tell = useEffectEvent((next: boolean) => onUnread?.(next))
-  useEffect(() => tell(unread), [unread])
+  useEffect(() => {
+    if (!unread) return
+    tell(true)
+    return () => tell(false)
+  }, [unread])
   return (
     // biome-ignore lint/a11y/useSemanticElements: a part of a form that has its own fieldsets.
     <div

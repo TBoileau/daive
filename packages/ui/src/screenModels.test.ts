@@ -52,6 +52,7 @@ describe("the command being typed", () => {
   it("keeps what follows it", () => {
     expect(withCommand("/rev main", "review")).toBe("/review main")
     expect(withCommand("/", "review")).toBe("/review ")
+    expect(withCommand("/rev\nsecond line", "review")).toBe("/review \nsecond line")
   })
 })
 
@@ -61,11 +62,19 @@ describe("the reference being typed", () => {
     return mention && withMention(value, mention, { text, more })
   }
   it("starts a word, anywhere in the sentence", () => {
-    expect(mentionTyped("see @agent/re", 13)).toEqual({ start: 4, typed: "agent/re" })
-    expect(mentionTyped("(@", 2)).toEqual({ start: 1, typed: "" })
+    expect(mentionTyped("see @agent/re", 13)).toEqual({
+      start: 4,
+      typed: "agent/re",
+      quoted: false,
+    })
+    expect(mentionTyped("(@", 2)).toMatchObject({ start: 1, typed: "" })
     expect(mentionTyped("ana@example.com", 15)).toBeNull()
     expect(mentionTyped("@agent/review now", 17)).toBeNull()
-    expect(mentionTyped('@"my notes/a', 12)).toEqual({ start: 0, typed: "my notes/a" })
+    expect(mentionTyped('@"my notes/a', 12)).toEqual({
+      start: 0,
+      typed: "my notes/a",
+      quoted: true,
+    })
   })
   it("is replaced whole, and the sentence goes on after it", () => {
     expect(pick("see @ag today", 7, "agent/review")).toEqual({
@@ -73,6 +82,13 @@ describe("the reference being typed", () => {
       caret: 18,
     })
     expect(pick("see @ag", 7, "agent/", true)).toEqual({ value: "see @agent/", caret: 11 })
+  })
+  it("leaves what closes the sentence around it, and what follows a quote", () => {
+    expect(pick("(see @ag), then", 8, "agent/review")?.value).toBe("(see @agent/review), then")
+    expect(pick('use @"my and say "hello"', 8, "my notes/a.md")?.value).toBe(
+      'use @"my notes/a.md" and say "hello"',
+    )
+    expect(pick("see @src/ap.ts today", 11, "src/app.ts")?.value).toBe("see @src/app.ts today")
   })
   it("is between quotes when it has spaces, closed once it leads no further", () => {
     expect(pick("@my", 3, "my notes/", true)).toEqual({ value: '@"my notes/', caret: 11 })
@@ -119,6 +135,10 @@ describe("a schema", () => {
     expect(within({ kind: "list", of: { kind: "ref", to: "" } })).toBe(false)
     expect(within({ kind: "object", fields: [text("")] })).toBe(false)
     expect(within({ kind: "list", of: { kind: "choice", options: ["x"] } })).toBe(true)
+    expect(within({ kind: "list", of: { kind: "list", of: { kind: "text" } } })).toBe(false)
+    const deep = (n: number): SchemaField["type"] =>
+      n === 0 ? { kind: "text" } : { kind: "object", fields: [{ ...text("a"), type: deep(n - 1) }] }
+    expect([3, 4].map((n) => within(deep(n)))).toEqual([true, false])
   })
   it("keeps the fields of an object made a list, and back", () => {
     const object = { kind: "object", fields: [text("a")] } as const

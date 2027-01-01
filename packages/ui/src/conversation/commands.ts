@@ -24,4 +24,4 @@ export const commandsFor = (
 
 /** The message once `name` is picked: what followed what was typed stays. */
 export const withCommand = (value: string, name: string): string =>
-  value.replace(/^\/\S*\s?/, `/${name} `)
+  value.replace(/^\/\S*[ \t]?/, `/${name} `)

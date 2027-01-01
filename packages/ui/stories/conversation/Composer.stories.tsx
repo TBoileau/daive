@@ -187,3 +187,12 @@ WithReferences.test("says when nothing goes with it", async ({ canvas, userEvent
   await userEvent.keyboard("{Escape}")
   await waitFor(() => expect(screen.queryByText("Nothing has this name.")).toBeNull())
 })
+
+WithReferences.test("offers again after it was left", async ({ canvas, userEvent }) => {
+  await userEvent.type(canvas.getByRole("textbox"), "@")
+  await screen.findByRole("listbox")
+  await userEvent.keyboard("{Escape}")
+  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull())
+  await userEvent.keyboard("{Backspace}@")
+  await expect(await screen.findByRole("listbox")).toBeVisible()
+})

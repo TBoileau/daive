@@ -106,7 +106,10 @@ export const Composer = ({
   const mention = caret === null || onReference === undefined ? null : mentionTyped(value, caret)
   const typed = mention?.typed ?? null
   const ask = useEffectEvent((word: string | null) => onReference?.(word))
-  useEffect(() => ask(typed), [typed])
+  // In a block: an `async` one gives a promise, which React would take for a cleanup.
+  useEffect(() => {
+    ask(typed)
+  }, [typed])
 
   const offered: ReadonlyArray<Offer> =
     value === left
@@ -114,7 +117,7 @@ export const Composer = ({
       : mention !== null
         ? (references ?? []).map((reference) => ({
             key: reference.text,
-            whole: reference.more !== true && reference.text === mention.typed,
+            whole: !mention.quoted && !reference.more && reference.text === mention.typed,
             write: () => withMention(value, mention, reference),
             row: <ReferenceRow reference={reference} />,
           }))
@@ -143,7 +146,9 @@ export const Composer = ({
   const choose = (offer: Offer | undefined) => {
     if (offer === undefined) return
     const next = offer.write()
-    place.current = next.caret
+    // The same text is not drawn again: nothing would put the caret there.
+    if (next.value === value) own.current?.setSelectionRange(next.caret, next.caret)
+    else place.current = next.caret
     onChange(next.value)
     setCaret(next.caret)
     setActive(0)
@@ -207,6 +212,7 @@ export const Composer = ({
         onChange={(event) => {
           setCaret(event.target.selectionStart)
           setActive(0)
+          setLeft(null)
           onChange(event.target.value)
         }}
         onSelect={(event) => setCaret(event.currentTarget.selectionStart)}

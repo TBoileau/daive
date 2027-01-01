@@ -8,6 +8,7 @@ import { Combobox } from "../primitives/Combobox.tsx"
 import { IconButton } from "../primitives/IconButton.tsx"
 import { Input } from "../primitives/Input.tsx"
 import { Select } from "../primitives/Select.tsx"
+import { TagsInput } from "../primitives/TagsInput.tsx"
 import {
   type Condition,
   type ConditionField,
@@ -116,6 +117,7 @@ const ConditionRow = ({
   const t = useT(ComponentsMessages)
   const field = fields.find((one) => one.name === condition.field)
   const label = field?.label ?? condition.field
+  const operators = field === undefined ? [] : operatorsOf(field)
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl bg-sunken/60 p-2 @[560px]:flex @[560px]:bg-transparent @[560px]:p-0">
       <span className="hidden w-12 shrink-0 text-small text-tertiary @[560px]:block">
@@ -138,10 +140,12 @@ const ConditionRow = ({
       {field === undefined ? null : (
         <>
           <Select
-            value={condition.operator}
+            value={operators.includes(condition.operator) ? condition.operator : null}
+            placeholder={t(WORDS[condition.operator])}
+            invalid={!operators.includes(condition.operator)}
             disabled={disabled}
             aria-label={t("conditionOperator", { field: label })}
-            options={operatorsOf(field).map((operator) => ({
+            options={operators.map((operator) => ({
               value: operator,
               label: t(WORDS[operator]),
             }))}
@@ -218,6 +222,16 @@ const ConditionValue = ({
         labelOf={(one) => options.find((option) => option.value === one)?.label ?? one}
         // What an item holds is not always known: one may name it.
         creatable={(query) => query.trim() || null}
+        onChange={onChange}
+      />
+    )
+  }
+  if (condition.values.length > 1) {
+    return (
+      <TagsInput
+        value={condition.values}
+        disabled={disabled}
+        aria-label={label}
         onChange={onChange}
       />
     )

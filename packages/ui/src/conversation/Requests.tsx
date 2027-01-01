@@ -50,6 +50,8 @@ const Frame = ({ icon: Icon, title, meta, error, actions, children, className }:
 
 /** What a session's request has whatever it asks. */
 interface RequestProps {
+  /** Which one it is: another one starts without what was typed for this one. */
+  readonly id: string
   /** The answer is on its way. */
   readonly pending?: boolean | undefined
   /** Why the last answer did not go. */
@@ -73,7 +75,11 @@ export interface PermissionRequestProps extends RequestProps {
 }
 
 /** A session asks before it acts: allow it, allow it from now on, or refuse and say what to do. */
-export const PermissionRequest = ({
+export const PermissionRequest = (props: PermissionRequestProps) => (
+  <Permission key={props.id} {...props} />
+)
+
+const Permission = ({
   title,
   reason,
   children,
@@ -164,7 +170,11 @@ export interface QuestionRequestProps extends RequestProps {
 }
 
 /** A session asks one or more questions: pick among the answers it offers, or write another. */
-export const QuestionRequest = ({
+export const QuestionRequest = (props: QuestionRequestProps) => (
+  <Questions key={props.id} {...props} />
+)
+
+const Questions = ({
   title,
   questions,
   onAnswer,
@@ -297,7 +307,9 @@ export interface PlanRequestProps extends RequestProps {
 }
 
 /** A session shows its plan before it starts: approve it, or say what to change. */
-export const PlanRequest = ({
+export const PlanRequest = (props: PlanRequestProps) => <Plan key={props.id} {...props} />
+
+const Plan = ({
   title,
   children,
   approvals,

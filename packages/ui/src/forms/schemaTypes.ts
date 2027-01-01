@@ -26,7 +26,9 @@ export const MAX_DEPTH = 3
 export const typeOfKind = (kind: SchemaKind, before?: SchemaType): SchemaType => {
   switch (kind) {
     case "choice":
-      return { kind, options: [] }
+      return before?.kind === "list" && before.of.kind === "choice"
+        ? before.of
+        : { kind, options: [] }
     case "list":
       return {
         kind,
@@ -58,14 +60,14 @@ export const nameProblems = (
           : null,
   )
 
-const typeIsWhole = (type: SchemaType): boolean => {
+const typeIsWhole = (type: SchemaType, depth: number): boolean => {
   switch (type.kind) {
     case "choice":
       return type.options.length > 0
     case "list":
-      return typeIsWhole(type.of)
+      return type.of.kind !== "list" && typeIsWhole(type.of, depth)
     case "object":
-      return schemaIsWhole(type.fields)
+      return depth < MAX_DEPTH && fieldsAreWhole(type.fields, depth + 1)
     case "ref":
       return type.to !== ""
     default:
@@ -73,10 +75,13 @@ const typeIsWhole = (type: SchemaType): boolean => {
   }
 }
 
-/** Nothing is missing in it, at any depth: it can be saved. */
-export const schemaIsWhole = (fields: ReadonlyArray<SchemaField>): boolean =>
+const fieldsAreWhole = (fields: ReadonlyArray<SchemaField>, depth: number): boolean =>
   nameProblems(fields).every((problem) => problem === null) &&
-  fields.every((field) => typeIsWhole(field.type))
+  fields.every((field) => typeIsWhole(field.type, depth))
+
+/** Nothing is missing in it, at any depth, and nothing is too deep for a form: it can be saved. */
+export const schemaIsWhole = (fields: ReadonlyArray<SchemaField>): boolean =>
+  fieldsAreWhole(fields, 0)
 
 /** A name no field has yet: `field`, `field2`. */
 export const freeName = (fields: ReadonlyArray<SchemaField>, base: string): string => {

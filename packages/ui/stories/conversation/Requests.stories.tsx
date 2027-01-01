@@ -9,6 +9,7 @@ const meta = preview.meta({
   component: PermissionRequest,
   tags: ["new"],
   args: {
+    id: "1",
     title: "Run a command",
     reason: "The tests need the database as it is after the last migration.",
     children: <CodeBlock language="bash" code="pnpm db:reset && pnpm test" />,
@@ -48,6 +49,7 @@ const onAnswer = fn()
 export const Questions = meta.story({
   render: () => (
     <QuestionRequest
+      id="1"
       onAnswer={onAnswer}
       onSkip={fn()}
       questions={[
@@ -98,6 +100,7 @@ const onApprove = fn()
 export const Plan = meta.story({
   render: () => (
     <PlanRequest
+      id="1"
       onRevise={onRevise}
       approvals={[
         { key: "ask", label: "Approve", onApprove },

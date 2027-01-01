@@ -277,6 +277,8 @@ export { SchemaFields, type SchemaFieldsProps, type SecretBinding } from "./form
 export { SecretField, type SecretFieldProps, type SecretStatusLike } from "./forms/SecretField.tsx"
 export { controlOf, type FieldDescriptor, type FieldGroup, groupFields } from "./forms/schema.ts"
 export {
+  MAX_DEPTH as SCHEMA_MAX_DEPTH,
+  nameProblems as schemaNameProblems,
   type SchemaField,
   type SchemaType,
   schemaIsWhole,
