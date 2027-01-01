@@ -41,7 +41,23 @@ export class Documents extends Context.Service<
   }
 >()("@daive/sdk/Documents") {}
 
-/** Documents only the person may read, kept out of the project: what a service gave to act for them. */
+/**
+ * Where secrets are: the keychain of this computer, unless Daive is started with another one. Each
+ * entry is one text, `null` when there is none.
+ */
+export class Vault extends Context.Service<
+  Vault,
+  {
+    readonly read: (entry: string) => Effect.Effect<string | null, Failure>
+    /** Replaces the entry, or removes it with `null`. */
+    readonly write: (entry: string, content: string | null) => Effect.Effect<void, Failure>
+  }
+>()("@daive/sdk/Vault") {}
+
+/**
+ * Documents only the person may read, in the vault and never in a file: what a service gave to act
+ * for them. One that `schema` no longer reads is `initial` again, until something replaces it.
+ */
 export class Credentials extends Context.Service<Credentials, Documents["Service"]>()(
   "@daive/sdk/Credentials",
 ) {}

@@ -9,7 +9,7 @@ export const GitHubMessages = defineMessages("github", {
     clientId: "Client ID",
     clientSecret: "Client secret",
     clientSecretHint:
-      "With it I sign in in one click. Without it GitHub asks me to type a code. It stays on this computer.",
+      "With it I sign in in one click. Without it GitHub asks me to type a code. It is kept in the keychain of this computer.",
     followed: "What it brings",
     pulls: "Pull requests",
     pullsHint: "To Pull Requests.",

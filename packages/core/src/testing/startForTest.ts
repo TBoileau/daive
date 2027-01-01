@@ -14,6 +14,7 @@ import {
 import type { ClaudeCode } from "../server/claude/ClaudeCode.ts"
 import { startDaive } from "../server/daive.ts"
 import { FakeClaude } from "./FakeClaude.ts"
+import { makeFileVault } from "./FileVault.ts"
 
 /** The sample plugin, as a config imports it. */
 export const NOTES = JSON.stringify(new URL("./notes/index.ts", import.meta.url).href)
@@ -38,6 +39,7 @@ export const withDaive = async (
       projectFolder,
       homeFolder: join(projectFolder, "home"),
       claudeFolder: join(projectFolder, "claude"),
+      vault: makeFileVault(join(projectFolder, "home/credentials")),
       port: 0,
       claude,
     }).pipe(Scope.provide(scope), Effect.provide(NodeServices.layer), Effect.runPromise)

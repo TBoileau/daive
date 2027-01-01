@@ -29,5 +29,6 @@ export {
   Documents,
   PluginContext,
   Settings,
+  Vault,
   Waiting,
 } from "./services.ts"

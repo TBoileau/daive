@@ -17,12 +17,19 @@ type Chosen = typeof Chosen.Type
 const Secrets = Schema.Record(Schema.String, Schema.RedactedFromValue(Schema.String))
 type Secrets = typeof Secrets.Type
 
+/** For a plugin that has none: the vault is not opened for it. */
+const NO_SECRETS: Document<Secrets> = {
+  get: Effect.succeed({}),
+  changes: Stream.concat(Stream.make({}), Stream.never),
+  update: () => Effect.succeed({}),
+}
+
 /** The settings of one plugin: what may be chosen, what is, and what its config fixes. */
 interface Section {
   readonly settings: SettingsSpec
   readonly fixed: Chosen
   readonly chosen: Document<Chosen>
-  /** Out of the project, for the person alone. */
+  /** In the vault. */
   readonly secrets: Document<Secrets>
 }
 
@@ -119,13 +126,14 @@ export class SettingsStore extends Context.Service<
         open: Effect.fn("SettingsStore.open")(function* (plugin, given) {
           const documents = yield* Documents
           const credentials = yield* Credentials
+          const names = secretsOf(plugin.settings)
           const section: Section = {
             settings: plugin.settings,
             fixed: yield* fixedBy(plugin, given),
             chosen: yield* documents.open("settings", Chosen, {}),
-            secrets: yield* credentials.open("secrets", Secrets, {}),
+            secrets:
+              names.length === 0 ? NO_SECRETS : yield* credentials.open("secrets", Secrets, {}),
           }
-          const names = secretsOf(plugin.settings)
           sections.set(plugin.id, section)
           return Settings.of({
             of: <S extends SettingsSpec>() => {
