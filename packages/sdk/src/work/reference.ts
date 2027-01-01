@@ -22,6 +22,8 @@ export const Reference = Schema.Struct({
   prefix: Schema.String,
   /** What is written after the prefix: `DAIVE-25`. */
   id: Schema.String,
+  /** The id its page and templates ask it by, when it is not the one it is cited by. */
+  whole: Schema.optionalKey(Schema.String),
   title: Schema.String,
   /** What tells it apart from those that look like it: "In progress". */
   detail: Schema.NullOr(Text),
@@ -80,6 +82,7 @@ export const searchReferences = (
   for (const one of all) {
     const [id, title] = [one.id.toLowerCase(), one.title.toLowerCase()]
     const detail = one.detail !== null && isLiteral(one.detail) ? one.detail.literal : ""
+    if (one.whole?.toLowerCase() === asked) return [one]
     if (id.startsWith(asked) || title.startsWith(asked)) first.push(one)
     else if (hasWords([id, title, detail], asked)) then.push(one)
   }

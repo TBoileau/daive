@@ -16,6 +16,14 @@ import { Runnable, RunnableKindInfo, RunnableRef, WorkState } from "./runnable.t
 import { ItemRef, StoreInfo, StoreItem, View } from "./store.ts"
 import { RuleKindInfo, Workspace, WorkspaceRule } from "./workspace.ts"
 
+/** My home page, wherever Daive opens. */
+export const HOME_HREF = "/home"
+
+const cells = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 }))
+/** Where a template is on the home page, in the cells of a grid of twelve columns. */
+export const HomeCell = Schema.Struct({ x: cells, y: cells, w: cells, h: cells })
+export type HomeCell = typeof HomeCell.Type
+
 /** What starts: something of a plugin, or a conversation with Claude. */
 export const LaunchTarget = Schema.Union([
   Schema.Struct({
@@ -110,6 +118,20 @@ export const workRpcs = RpcGroup.make(
     success: TemplateValues,
     error: Failure,
   }).pipe(reads("Says whether a template can be shown with these inputs, and why not.")),
+  Rpc.make("PlaceOnHome", {
+    payload: {
+      template: Schema.String,
+      inputs: TemplateValues,
+      /** In the first hole that takes it without. */
+      at: Schema.optionalKey(HomeCell),
+    },
+    success: Schema.String,
+    error: Failure,
+  }).pipe(
+    writes(
+      "Adds a template to the home page, where there is room unless `at` says where, in a grid of 12 columns. Gives its id there.",
+    ),
+  ),
   Rpc.make("SaveView", {
     payload: {
       /** `null` for a new one. */

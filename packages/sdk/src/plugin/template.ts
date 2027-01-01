@@ -263,6 +263,13 @@ export const readInputs = (
   return Result.succeed(read)
 }
 
+/** Without what it does not ask for, or not any more: who writes more than it takes is told so. */
+export const askedBy = (
+  { inputs }: Pick<TemplateInfo, "inputs">,
+  values: TemplateValues,
+): TemplateValues =>
+  Object.fromEntries(Object.entries(values).filter(([name]) => Object.hasOwn(inputs, name)))
+
 /** The same, for who is told why it is not shown. */
 export const inputsOrFailure = (inputs: TemplateInputs, values: TemplateValues) =>
   Result.mapError(readInputs(inputs, values), ({ input }) =>

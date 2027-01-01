@@ -32,9 +32,17 @@ export {
   type RunnableEditorOptions,
   useRunnableEditor,
 } from "./runnables/useRunnableEditor.tsx"
+export { useStart } from "./runnables/useStart.tsx"
 export { SourceIcons, SourceMark } from "./SourceMark.tsx"
 export { SourceProblems, SourcesFreshness } from "./Sources.tsx"
+export {
+  HomeButton,
+  type HomeButtonProps,
+  KeepOnHome,
+  usePlaceOnHome,
+} from "./templates/HomeButton.tsx"
 export { TemplateBox, type TemplateBoxProps } from "./templates/TemplateBox.tsx"
+export { TemplateForm, type TemplateFormProps } from "./templates/TemplateForm.tsx"
 export {
   TemplateComponents,
   type TemplateOfDaive,

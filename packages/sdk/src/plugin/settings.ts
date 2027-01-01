@@ -30,6 +30,8 @@ export const TextSetting = Schema.Struct({
   /** What it looks like, as a regular expression. */
   pattern: Schema.optionalKey(Schema.String),
   placeholder: Schema.optionalKey(Schema.String),
+  /** Over several lines. Only where a template asks for it. */
+  long: Schema.optionalKey(Schema.Boolean),
 })
 export const ChoiceSetting = Schema.Struct({
   ...words,

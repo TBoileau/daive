@@ -8,8 +8,11 @@ export interface TemplateProps<Inputs extends TemplateInputs = TemplateInputs> {
   readonly template: TemplateInfo
 }
 
+/** The same, with what it is given said as it is. */
+export type TemplateGiven<Inputs> = Omit<TemplateProps, "inputs"> & { readonly inputs: Inputs }
+
 /** What draws a template, in a `TemplateBox`. */
 export type TemplateComponent = ComponentType<
   // biome-ignore lint/suspicious/noExplicitAny: each has its own, which `defineWebPlugin` checks.
-  Omit<TemplateProps, "inputs"> & { readonly inputs: any }
+  TemplateGiven<any>
 >

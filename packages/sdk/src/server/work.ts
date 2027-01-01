@@ -91,8 +91,8 @@ export const serveStore = <Item>(
     serveReferences({
       ...{ prefix, name, icon, plugin, idOf: cite },
       all: Effect.map(cited, (all) =>
-        all.map(({ id, item: { title, href } }) => ({
-          ...{ id, title, href, detail: null, state: null, icon: null, tint: null },
+        all.map(({ id, item: { id: whole, title, href } }) => ({
+          ...{ id, whole, title, href, detail: null, state: null, icon: null, tint: null },
         })),
       ),
       read: (id) => idOf(id).pipe(Effect.flatMap(find), Effect.flatMap(given.tell)),

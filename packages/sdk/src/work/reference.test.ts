@@ -64,4 +64,13 @@ it("searches the ones that start with what is typed first", () => {
   assert.deepEqual(search("a-3"), ["A-3"])
   assert.deepEqual(search(""), ["A-1", "A-2", "A-3"])
   assert.deepEqual(search("", 1), ["A-1"])
+  const whole = searchReferences(
+    [...all, { ...one("A-4", "Cart"), whole: "linear:4" }],
+    "linear:4",
+    10,
+  )
+  assert.deepEqual(
+    whole.map(({ id }) => id),
+    ["A-4"],
+  )
 })

@@ -32,6 +32,7 @@ export {
 } from "./settings.ts"
 export { SourceStatus } from "./source.ts"
 export {
+  askedBy,
   canReplace,
   type InputsOf,
   inputFor,
