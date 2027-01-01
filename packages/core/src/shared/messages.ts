@@ -30,6 +30,7 @@ export const CoreMessages = defineMessages("core", {
     themeDark: "Dark",
     homeView: "Home shows",
     homeViewHint: "The page I open Daive on.",
+    waitingUnreadable: "What waits for me could not be read",
     homeWaiting: "What waits for me",
     settingOn: "On",
     settingOff: "Off",

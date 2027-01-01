@@ -1,5 +1,5 @@
 import { Text } from "@daive/sdk/i18n"
-import { definePlugin, Failure, SettingsSpec, SettingValue } from "@daive/sdk/plugin"
+import { definePlugin, Failure, SettingsSpec, SettingValue, WaitingItem } from "@daive/sdk/plugin"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { CoreMessages } from "./messages.ts"
@@ -42,6 +42,11 @@ export const SaveSettings = Rpc.make("SaveSettings", {
   error: Failure,
 })
 
+/** What waits for me, by plugin. */
+export const ListWaiting = Rpc.make("ListWaiting", {
+  success: Schema.Array(Schema.Struct({ plugin: Schema.String, items: Schema.Array(WaitingItem) })),
+})
+
 /** How much of my Claude plan is used, read at most once a minute. */
 export const ReadQuotas = Rpc.make("ReadQuotas", { success: Quotas, error: Failure })
 
@@ -71,5 +76,12 @@ export const core = definePlugin("core", {
       initial: "/",
     },
   },
-  rpcs: RpcGroup.make(ListPlugins, ReadSettings, SaveSettings, ReadQuotas, WatchChanges),
+  rpcs: RpcGroup.make(
+    ListPlugins,
+    ReadSettings,
+    SaveSettings,
+    ListWaiting,
+    ReadQuotas,
+    WatchChanges,
+  ),
 })

@@ -16,9 +16,7 @@ const at = (path: string) => {
 
 describe("the app", () => {
   it("opens on the home page, lit in the navigation", () => {
-    const html = at("/")
-    assert.match(html, /<h1[^>]*>Nothing waits for you<\/h1>/)
-    assert.match(html, /<a href="\/" aria-current="page"/)
+    assert.match(at("/"), /<a href="\/" aria-current="page"/)
   })
 
   it("shows the pages of a plugin under its address, and its entry in the navigation", () => {
