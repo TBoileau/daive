@@ -7,10 +7,11 @@ import type {
 } from "@daive/plugin-issues/contract"
 import type { Account } from "@daive/sdk/plugin"
 import { Failure } from "@daive/sdk/plugin"
+import { listParts } from "@daive/sdk/server"
 import { Effect, Schema, type Stream } from "effect"
 import { GitHubMessages } from "../shared/messages.ts"
 import type { Api } from "./api.ts"
-import { ownId, placeOf, type Repository, repositoryOf, SOURCE } from "./repositories.ts"
+import { nameOf, ownId, placeOf, type Repository, repositoryOf, SOURCE } from "./repositories.ts"
 
 /** An issue of GitHub is open or closed, for one reason or the other: it knows no other state. */
 const OPEN: IssueState = { id: "OPEN", name: "Open", type: "todo" }
@@ -80,6 +81,10 @@ const issueOf = (node: Node, me: string): Issue => {
   }
 }
 
+const Listed = Schema.Struct({
+  repository: Schema.Struct({ open: Nodes(Node), over: Nodes(Node) }),
+})
+
 const Comments = Schema.Struct({
   node: Schema.Struct({
     comments: Nodes(
@@ -127,28 +132,29 @@ export const makeIssueSource = ({
     id: SOURCE,
     name: GitHubMessages.text("github"),
     changes,
-    list: Effect.gen(function* () {
-      const found = yield* Effect.forEach(
-        yield* repositories,
-        (repository) =>
-          api.graphql(
-            "Issues",
-            `query Issues($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
-              open: issues(states: OPEN, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } }
-              over: issues(states: CLOSED, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } } } }`,
-            repository,
-            Schema.Struct({ repository: Schema.Struct({ open: Nodes(Node), over: Nodes(Node) }) }),
+    list: Effect.flatMap(repositories, (all) =>
+      listParts(all, {
+        nameOf,
+        isOf: ({ target }, repository) => target === placeOf(repository),
+        list: (repository) =>
+          Effect.map(
+            api.graphql(
+              "Issues",
+              `query Issues($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+                open: issues(states: OPEN, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } }
+                over: issues(states: CLOSED, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } } } }`,
+              repository,
+              Listed,
+            ),
+            ({ repository: { open, over } }) =>
+              [...open.nodes, ...over.nodes].map((node) => issueOf(node, account.id)),
           ),
-        { concurrency: 4 },
-      )
-      return found.flatMap(({ repository: { open, over } }) =>
-        [...open.nodes, ...over.nodes].map((node) => issueOf(node, account.id)),
-      )
-    }),
+      }),
+    ),
     targets: Effect.map(repositories, (all) =>
       all.map((repository) => ({
         id: placeOf(repository),
-        name: `GitHub, ${repository.owner}/${repository.name}`,
+        name: `GitHub, ${nameOf(repository)}`,
         states: STATES,
         priorities: false,
       })),

@@ -1,14 +1,48 @@
-import { Clock, type Duration, Effect, FiberMap, Schema, Semaphore, Stream } from "effect"
-import type { Text } from "../i18n/index.ts"
+import { Clock, Data, type Duration, Effect, FiberMap, Schema, Semaphore, Stream } from "effect"
+import { literal, type Text } from "../i18n/index.ts"
 import { Failure, type SourceStatus } from "../plugin/index.ts"
 import { type Contract, Contracts } from "./Contracts.ts"
 import { Changes, Documents } from "./services.ts"
+
+/** What a source could read of its list, when some of it did not answer. */
+export class PartlyListed<Item> extends Data.TaggedError("PartlyListed")<{
+  readonly items: ReadonlyArray<Item>
+  readonly reason: Text
+  /** Whether an item is of what did not answer: what was last read of it stays. */
+  readonly misses: (item: Item) => boolean
+}> {}
+
+/** Lists each part of a source, a repository for instance: one that fails keeps none from the rest. */
+export const listParts = Effect.fnUntraced(function* <Part, Item>(
+  parts: ReadonlyArray<Part>,
+  options: {
+    readonly nameOf: (part: Part) => string
+    readonly list: (part: Part) => Effect.Effect<ReadonlyArray<Item>, Failure>
+    readonly isOf: (item: Item, part: Part) => boolean
+  },
+) {
+  const read = yield* Effect.forEach(parts, (part) => Effect.result(options.list(part)), {
+    concurrency: 4,
+  })
+  const items = read.flatMap((one) => (one._tag === "Success" ? one.success : []))
+  const failed = read.flatMap((one, index) => {
+    const part = parts[index]
+    return one._tag === "Failure" && part !== undefined ? [{ part, failure: one.failure }] : []
+  })
+  const [first] = failed
+  if (first === undefined) return items
+  return yield* new PartlyListed<Item>({
+    items,
+    reason: literal(`${options.nameOf(first.part)}: ${first.failure.message}`),
+    misses: (item) => failed.some(({ part }) => options.isOf(item, part)),
+  })
+})
 
 /** What a mirror asks of a source: everything it has that matters here. */
 export interface Mirrored<Item> {
   readonly id: string
   readonly name: Text
-  readonly list: Effect.Effect<ReadonlyArray<Item>, Failure>
+  readonly list: Effect.Effect<ReadonlyArray<Item>, Failure | PartlyListed<Item>>
   /** Says when to read it again, for a source that knows; it is read from time to time anyway. */
   readonly changes?: Stream.Stream<unknown>
 }
@@ -124,14 +158,23 @@ export const makeMirror = Effect.fn("makeMirror")(function* <
     Effect.gen(function* () {
       const { source } = reader
       let puts: number
-      let items: ReadonlyArray<Item>
+      let listed: PartlyListed<Item> | ReadonlyArray<Item>
       do {
         puts = reader.puts
-        items = yield* source.list
+        listed = yield* source.list.pipe(Effect.catchTag("PartlyListed", Effect.succeed))
       } while (puts !== reader.puts)
       const readAt = yield* Clock.currentTimeMillis
-      yield* keep(source.id, () => ({ items, readAt }))
-      reader.problem = null
+      const now = listed
+      if (now instanceof PartlyListed) {
+        yield* keep(source.id, ({ items }) => ({
+          items: [...now.items, ...items.filter(now.misses)],
+          readAt,
+        }))
+        reader.problem = now.reason
+      } else {
+        yield* keep(source.id, () => ({ items: now, readAt }))
+        reader.problem = null
+      }
     }).pipe(
       Effect.catch((failure) =>
         Effect.sync(() => {

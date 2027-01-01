@@ -11,9 +11,11 @@ export {
 export { type Connection, Grant, makeConnection, type Renewed } from "./makeConnection.ts"
 export {
   type Feed,
+  listParts,
   type Mirror,
   type Mirrored,
   makeMirror,
+  PartlyListed,
   type Renewal,
   statusOf,
 } from "./makeMirror.ts"

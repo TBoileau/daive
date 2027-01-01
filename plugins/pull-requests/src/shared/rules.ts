@@ -33,6 +33,7 @@ export const parentOf = (pull: PullRequest, all: All) =>
     (one) =>
       one.id !== pull.id &&
       one.state === "open" &&
+      !one.fork &&
       one.place === pull.place &&
       one.branch === pull.base,
   )

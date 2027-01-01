@@ -51,6 +51,11 @@ describe("a stack", () => {
     assert.deepStrictEqual(blocksOf(mid, [mid, { ...low, state: "merged" }]), [])
   })
 
+  it("leaves out a branch of a fork that has the name of ours", () => {
+    const fork = pull("main", { fork: true })
+    assert.deepStrictEqual(stackOf(low, [fork, ...all]), [low, mid, top])
+  })
+
   it("ends, even when two branches are the base of each other", () => {
     const a = pull("a", { base: "b" })
     const b = pull("b", { base: "a" })

@@ -9,6 +9,7 @@ import {
   PullRequestComment,
   PullRequestDraft,
   PullRequestPlace,
+  Unmoved,
   Verdict,
 } from "./pullRequest.ts"
 
@@ -84,6 +85,7 @@ export const pullRequests = definePlugin("pull-requests", {
         /** Those stacked on it then go into its base, instead of its branch. */
         moveChildren: Schema.Boolean,
       },
+      success: Schema.Array(Unmoved),
       error: Failure,
     }),
     Rpc.make("ListPlaces", { success: Schema.Array(PullRequestPlace), error: Failure }),

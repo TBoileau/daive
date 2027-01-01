@@ -4,6 +4,8 @@ export const PullRequestsMessages = defineMessages("pullRequests", {
   en: {
     pullRequests: "Pull Requests",
     description: "What is open on my repositories, and who has the next move.",
+    hasMoved: "Its branch changed since: look at it again first.",
+    unmoved: (p: { key: string; reason: string }) => `${p.key} was not moved: ${p.reason}`,
     unreadable: "The pull requests could not be read",
     searchPlaceholder: "Key, title, branch",
     show: "Show",

@@ -4,7 +4,7 @@ import { literal } from "../i18n/index.ts"
 import { Failure } from "../plugin/index.ts"
 import { pluginServices } from "../testing/index.ts"
 import { Contracts, defineContract } from "./Contracts.ts"
-import { type Mirrored, makeMirror, type Renewal } from "./makeMirror.ts"
+import { listParts, type Mirrored, makeMirror, type Renewal } from "./makeMirror.ts"
 
 const Item = Schema.Struct({ id: Schema.String, title: Schema.String })
 type Item = typeof Item.Type
@@ -38,6 +38,32 @@ describe("a mirror", () => {
       const [feed] = yield* mirror.feeds
       assert.deepStrictEqual(feed?.items, [{ id: "1", title: "One" }])
       assert.deepStrictEqual(feed?.problem, literal("Down."))
+    }).pipe(Effect.scoped, Effect.provide(pluginServices("test"))),
+  )
+
+  it.effect("keeps what it had of the part of a source that does not answer", () =>
+    Effect.gen(function* () {
+      const held: Record<string, Effect.Effect<ReadonlyArray<Item>, Failure>> = {
+        a: Effect.succeed([{ id: "a1", title: "One" }]),
+        b: Effect.succeed([{ id: "b1", title: "Two" }]),
+      }
+      const mirror = yield* setup(
+        listParts(["a", "b"], {
+          nameOf: (part) => part,
+          list: (part) => held[part] ?? Effect.succeed([]),
+          isOf: ({ id }, part) => id.startsWith(part),
+        }),
+      )
+      yield* mirror.refresh
+      held.a = Effect.succeed([{ id: "a2", title: "Three" }])
+      held.b = Effect.fail(Failure.of("Down."))
+      yield* mirror.refresh
+      const [feed] = yield* mirror.feeds
+      assert.deepStrictEqual(
+        feed?.items.map(({ id }) => id),
+        ["a2", "b1"],
+      )
+      assert.deepStrictEqual(feed?.problem, literal("b: Down."))
     }).pipe(Effect.scoped, Effect.provide(pluginServices("test"))),
   )
 

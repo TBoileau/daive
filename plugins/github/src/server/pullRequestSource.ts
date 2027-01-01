@@ -5,13 +5,21 @@ import type {
   PullRequestSource,
 } from "@daive/plugin-pull-requests/contract"
 import { Failure } from "@daive/sdk/plugin"
+import { listParts } from "@daive/sdk/server"
 import { Effect, Schema, type Stream } from "effect"
 import { GitHubMessages } from "../shared/messages.ts"
 import type { Api } from "./api.ts"
-import { ownId, placeOf, type Repository, repositoryOf, SOURCE } from "./repositories.ts"
+import {
+  nameOf as nameOfRepository,
+  ownId,
+  placeOf,
+  type Repository,
+  repositoryOf,
+  SOURCE,
+} from "./repositories.ts"
 
 const FIELDS = `id number title body url state isDraft viewerDidAuthor author { login avatarUrl }
-  repository { name owner { login } } headRefName baseRefName headRefOid reviewDecision mergeable
+  repository { name owner { login } } headRefName isCrossRepository baseRefName headRefOid reviewDecision mergeable
   additions deletions createdAt updatedAt
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
   latestOpinionatedReviews(first: 20) { nodes { state } }
@@ -52,6 +60,7 @@ const Node = Schema.Struct({
     owner: Schema.Struct({ login: Schema.String }),
   }),
   headRefName: Schema.String,
+  isCrossRepository: Schema.Boolean,
   baseRefName: Schema.String,
   headRefOid: Schema.String,
   reviewDecision: Schema.NullOr(Schema.String),
@@ -133,6 +142,7 @@ const pullOf = (node: Node, me: string): PullRequest => ({
     ({ requestedReviewer }) => requestedReviewer?.login === me,
   ),
   branch: node.headRefName,
+  fork: node.isCrossRepository,
   base: node.baseRefName,
   head: node.headRefOid,
   review: reviewOf(node),
@@ -216,6 +226,10 @@ const Files = Schema.Array(
   }),
 )
 
+const Listed = Schema.Struct({
+  repository: Schema.Struct({ open: Nodes(Node), over: Nodes(Node) }),
+})
+
 const EVENTS = { approve: "APPROVE", changes: "REQUEST_CHANGES", comment: "COMMENT" } as const
 
 /** The pull requests of GitHub, as `me` sees and changes them. */
@@ -268,36 +282,41 @@ export const makePullRequestSource = ({
     id: SOURCE,
     name: GitHubMessages.text("github"),
     changes,
-    list: Effect.gen(function* () {
-      const read = yield* Effect.forEach(
-        yield* repositories,
-        (repository) =>
-          api.graphql(
-            "PullRequests",
-            `query PullRequests($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
-              open: pullRequests(states: OPEN, first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } }
-              over: pullRequests(states: [MERGED, CLOSED], first: 10, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } } } }`,
-            repository,
-            Schema.Struct({ repository: Schema.Struct({ open: Nodes(Node), over: Nodes(Node) }) }),
+    list: Effect.flatMap(repositories, (all) =>
+      listParts(all, {
+        nameOf: nameOfRepository,
+        isOf: ({ place }, repository) => place === placeOf(repository),
+        list: (repository) =>
+          Effect.map(
+            api.graphql(
+              "PullRequests",
+              `query PullRequests($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+                open: pullRequests(states: OPEN, first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } }
+                over: pullRequests(states: [MERGED, CLOSED], first: 10, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } } } }`,
+              repository,
+              Listed,
+            ),
+            ({ repository: { open, over } }) =>
+              [...open.nodes, ...over.nodes].map((node) => pullOf(node, me)),
           ),
-        { concurrency: 4 },
-      )
-      return read.flatMap(({ repository: { open, over } }) =>
-        [...open.nodes, ...over.nodes].map((node) => pullOf(node, me)),
-      )
-    }),
+      }),
+    ),
     places: Effect.gen(function* () {
-      return yield* Effect.forEach(
+      const read = yield* Effect.forEach(
         yield* repositories,
         (repository) =>
           Effect.map(placeIn(repository), ({ repository: { defaultBranchRef, refs } }) => ({
             id: placeOf(repository),
-            name: `${repository.owner}/${repository.name}`,
+            name: nameOfRepository(repository),
             base: defaultBranchRef?.name ?? "main",
             branches: refs.nodes.map(({ name }) => name),
-          })),
+          })).pipe(Effect.result),
         { concurrency: 4 },
       )
+      // One that does not answer offers no place; when none does, the reason is worth more.
+      const places = read.flatMap((one) => (one._tag === "Success" ? one.success : []))
+      const failed = read.find((one) => one._tag === "Failure")
+      return places.length === 0 && failed !== undefined ? yield* failed.failure : places
     }),
     comments: ({ id }) =>
       Effect.map(

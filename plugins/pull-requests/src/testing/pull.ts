@@ -15,6 +15,7 @@ export const pull = (name: string, over: Partial<PullRequest> = {}): PullRequest
   mine: false,
   reviewAsked: false,
   branch: name,
+  fork: false,
   base: "main",
   head: "c0ffee",
   review: "approved",
