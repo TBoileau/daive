@@ -94,11 +94,19 @@ const ItemBadge = ({ badge, rail }: { readonly badge: SidebarBadge; readonly rai
       </span>
     )
   }
-  if (badge.count <= 0) return null
+  // An icon alone has no room for a number: its dot is for what there is.
+  if (rail && badge.count === 0) return null
   const waiting = badge.tone === "waiting"
   const label = t(waiting ? "navWaiting" : "navCount", { count: badge.count })
   if (!rail) {
-    return <CountBadge count={badge.count} tone={waiting ? "waiting" : "muted"} label={label} />
+    return (
+      <CountBadge
+        count={badge.count}
+        max={999}
+        tone={waiting ? "waiting" : "muted"}
+        label={label}
+      />
+    )
   }
   return (
     <>

@@ -11,7 +11,7 @@ export interface PageMenuPlace {
   readonly href: string
   readonly label: string
   readonly icon?: LucideIcon | undefined
-  /** What it holds, in grey on the right; nothing for 0. */
+  /** What it holds, in grey on the right, 0 too. */
   readonly count?: number | undefined
   /** On the right: a dot that says something is wrong there. Named, for who does not see it. */
   readonly mark?: ReactNode
@@ -45,7 +45,7 @@ const LINK =
   "group/link flex w-full min-w-0 items-center rounded-md transition-colors duration-fast focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
 
 const Place = ({
-  place: { href, label, icon: Icon, count = 0, mark },
+  place: { href, label, icon: Icon, count, mark },
   current,
   /** Its own places carry the highlight. */
   quiet = false,
@@ -78,7 +78,7 @@ const Place = ({
     )}
     <span className="min-w-0 flex-1 truncate">{label}</span>
     {mark}
-    {count === 0 ? null : (
+    {count === undefined ? null : (
       <span className="text-caption font-normal tabular-nums text-tertiary">{count}</span>
     )}
   </a>

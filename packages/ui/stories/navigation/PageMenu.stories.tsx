@@ -68,7 +68,7 @@ WithPlaces.test("shows the places of the item, and what they hold", async ({ can
     "aria-current",
     "true",
   )
-  await expect(canvas.getByRole("link", { name: "Hooks" })).toBeVisible()
+  await expect(canvas.getByRole("link", { name: "Hooks 0" })).toBeVisible()
 })
 
 /** Under 720 px: two buttons above the page. */

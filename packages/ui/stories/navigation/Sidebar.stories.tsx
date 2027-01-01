@@ -68,7 +68,13 @@ const meta = preview.meta({
         title: "Automation",
         items: [
           { key: "agents", label: "Agents", icon: Bot, href: "#agents", badge: { count: 7 } },
-          { key: "plans", label: "Schedules", icon: CalendarClock, href: "#plans" },
+          {
+            key: "plans",
+            label: "Schedules",
+            icon: CalendarClock,
+            href: "#plans",
+            badge: { count: 0 },
+          },
         ],
       },
       { key: "plugins", title: "Plugins", items: [], pending: 2 },
@@ -95,6 +101,10 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({})
+
+Default.test("counts what there is, and what there is not", async ({ canvas }) => {
+  await expect(canvas.getByRole("link", { name: /^Schedules/ })).toHaveTextContent("0")
+})
 
 Default.test("marks the page and folds a group", async ({ canvas, userEvent }) => {
   await expect(canvas.getByRole("link", { name: /^Conversations/ })).toHaveAttribute(
