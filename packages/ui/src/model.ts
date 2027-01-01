@@ -6,6 +6,7 @@ export {
 } from "./filters/conditions.ts"
 export {
   isFieldName,
+  MAX_DEPTH as SCHEMA_MAX_DEPTH,
   type SchemaField,
   type SchemaType,
   schemaIsWhole,
