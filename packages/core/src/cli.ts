@@ -1,6 +1,13 @@
 #!/usr/bin/env node
-import { startWeb } from "./server.ts"
+import { NodeRuntime, NodeServices } from "@effect/platform-node"
+import { Effect } from "effect"
+import { startDaive } from "./server/daive.ts"
 
-/** `daive`: serves the app to this computer, until it is stopped. */
-const server = await startWeb()
-server.printUrls()
+/** `daive`: serves the project it is started from to this computer, until it is stopped. */
+const main = Effect.gen(function* () {
+  const server = yield* startDaive({ projectFolder: process.cwd() })
+  server.printUrls()
+  return yield* Effect.never
+})
+
+NodeRuntime.runMain(main.pipe(Effect.scoped, Effect.provide(NodeServices.layer)))

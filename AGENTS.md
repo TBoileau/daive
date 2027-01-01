@@ -8,12 +8,21 @@ UI work: read `packages/ui/AGENTS.md` first.
 - uses another package: declare it in `package.json`, import by name, never by path
 - scripts CI runs, if present: `lint` `typecheck` `test` `build` `test:browser`
 
+## Code
+
+- layers, lint enforces: `src/shared` both sides, `src/server` Node, `src/web` page
+- plugin: copy `packages/core/src/testing/notes`. Domain plugin owns contract, connector fills it
+- Effect: service = `Context.Service` + layer, function = `Effect.fn("name")`, outside data = Schema, error shown to person = `Failure`
+- React: server data = `useLoadable`, change = `useRun`. No fetch in `useEffect`
+- words: `defineMessages`, checked by `copyIssues`
+- comment: why, never what
+
 ## Commits
 
 Commitizen: `type(scope): message`
 
 - type: `feat` `fix` `docs` `style` `refactor` `perf` `test` `build` `ci` `chore` `revert`
-- scope: package (`ui`, `sdk`), `repo` for root
+- scope: package (`ui`, `plugin-issues`), `repo` for root
 - message: English, imperative, lowercase, no final period, max 72 chars with prefix
 - breaking: `type(scope)!: message`
 - body: only if why not obvious

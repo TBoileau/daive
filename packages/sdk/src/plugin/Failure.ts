@@ -1,0 +1,29 @@
+import { literal } from "@daive/ui/i18n"
+import { Cause, Schema } from "effect"
+import { Text } from "../i18n/index.ts"
+
+/**
+ * What went wrong, in words for a person: the one error that crosses the wire. Whatever else can
+ * fail is turned into one where it is understood, with what to do about it.
+ */
+export class Failure extends Schema.TaggedError<Failure>()("Failure", { reason: Text }) {
+  /** From words that are not in a catalog: what a service answered, a path. */
+  static of(words: string): Failure {
+    return new Failure({ reason: literal(words) })
+  }
+
+  /** Why something failed, whatever it failed with. */
+  static reasonOf(cause: Cause.Cause<unknown>): Text {
+    const error = Cause.squash(cause)
+    return error instanceof Failure ? error.reason : Failure.from(error).reason
+  }
+
+  /** From what was thrown. */
+  static from(error: unknown): Failure {
+    return Failure.of(error instanceof Error ? error.message : String(error))
+  }
+
+  override get message(): string {
+    return "literal" in this.reason ? this.reason.literal : this.reason.key
+  }
+}

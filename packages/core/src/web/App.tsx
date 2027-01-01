@@ -1,17 +1,48 @@
-import { componentsCatalogs, TooltipProvider } from "@daive/ui"
+import type { WebPlugin } from "@daive/sdk/web"
+import { componentsCatalogs, Toaster, TooltipProvider, toast } from "@daive/ui"
 import { CatalogRegistry } from "@daive/ui/i18n"
-import { I18nProvider } from "@daive/ui/i18n/react"
-import { CoreMessages } from "./messages.ts"
-import { Shell } from "./Shell.tsx"
+import { I18nProvider, useT } from "@daive/ui/i18n/react"
+import { useEffect, useState } from "react"
+import { CoreMessages } from "../shared/messages.ts"
+import { coreContribution } from "./contribution.ts"
+import type { FailedPlugin } from "./plugins/loadPlugins.ts"
+import { assemble } from "./shell/app.ts"
+import { Shell } from "./shell/Shell.tsx"
 
-const registry = new CatalogRegistry()
-for (const catalog of [...componentsCatalogs, CoreMessages]) registry.register(catalog)
+/** The app, with the plugins of the project. */
+export const App = ({
+  plugins,
+  failed = [],
+}: {
+  readonly plugins: ReadonlyArray<WebPlugin>
+  readonly failed?: ReadonlyArray<FailedPlugin>
+}) => {
+  const [{ app, registry }] = useState(() => {
+    const app = assemble(coreContribution, plugins)
+    const registry = new CatalogRegistry()
+    for (const catalog of new Set([...componentsCatalogs, ...app.catalogs]))
+      registry.register(catalog)
+    return { app, registry }
+  })
+  return (
+    <I18nProvider language="en" registry={registry}>
+      <TooltipProvider>
+        <Shell app={app} />
+        <FailedPlugins failed={failed} />
+        <Toaster />
+      </TooltipProvider>
+    </I18nProvider>
+  )
+}
 
-/** The app at `path`. Links are plain ones: each page is a load. */
-export const App = ({ path }: { readonly path: string }) => (
-  <I18nProvider language="en" registry={registry}>
-    <TooltipProvider>
-      <Shell path={path} />
-    </TooltipProvider>
-  </I18nProvider>
-)
+/** Says which plugins have no page because their code could not be loaded. */
+const FailedPlugins = ({ failed }: { readonly failed: ReadonlyArray<FailedPlugin> }) => {
+  const t = useT(CoreMessages)
+  useEffect(() => {
+    for (const { id, failure } of failed) {
+      const title = t("pluginPageFailed", { plugin: id, reason: failure.reason })
+      toast({ key: `plugin-${id}`, tone: "danger", title })
+    }
+  }, [failed, t])
+  return null
+}

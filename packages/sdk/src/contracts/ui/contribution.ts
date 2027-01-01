@@ -1,3 +1,4 @@
+import type { AnyCatalog } from "@daive/ui/i18n"
 import type { ComponentType } from "react"
 import type { NavigationEntry, NavigationSection } from "./navigation.ts"
 import type { PageContract } from "./pages.ts"
@@ -10,6 +11,8 @@ import type { ShortcutSpec } from "./shortcuts.ts"
  * contracts of those notions.
  */
 export interface UiContribution {
+  /** The words of what it declares here. */
+  readonly catalogs?: ReadonlyArray<AnyCatalog>
   readonly pages?: ReadonlyArray<PageContract>
   readonly navigation?: ReadonlyArray<NavigationEntry>
   readonly navigationSections?: ReadonlyArray<NavigationSection>

@@ -1,0 +1,30 @@
+import type { UiContribution } from "@daive/sdk/contracts/ui"
+import type { WebPlugin } from "@daive/sdk/web"
+import { badgesAtom, navGroups } from "./navigation.ts"
+import { placed } from "./routes.ts"
+
+/** Everything the core and the plugins bring to the interface, put together once. */
+export const assemble = (core: UiContribution, plugins: ReadonlyArray<WebPlugin>) => {
+  const own = placed("core", "", core)
+  const theirs = plugins.map(({ plugin: { id }, contribution }) =>
+    placed(id, `/${id}`, contribution),
+  )
+  const navigation = [...own.navigation, ...theirs.flatMap((one) => one.navigation)]
+  const contributions = [core, ...plugins.map((one) => one.contribution)]
+  return {
+    routes: [...own.routes, ...theirs.flatMap((one) => one.routes)],
+    navigation,
+    groups: navGroups(
+      own.navigation.filter((entry) => entry.category === undefined),
+      navigation.filter((entry) => entry.category !== undefined || !own.navigation.includes(entry)),
+    ),
+    badges: badgesAtom(navigation),
+    overlays: contributions.flatMap((one) => one.overlays ?? []),
+    footer: contributions.flatMap((one) => one.footer ?? []),
+    backgrounds: contributions.flatMap((one) =>
+      one.background === undefined ? [] : [one.background],
+    ),
+    catalogs: contributions.flatMap((one) => one.catalogs ?? []),
+  }
+}
+export type AssembledApp = ReturnType<typeof assemble>

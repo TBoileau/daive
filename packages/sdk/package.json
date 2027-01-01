@@ -6,8 +6,13 @@
   "license": "FSL-1.1-MIT",
   "type": "module",
   "exports": {
+    "./config": "./src/config.ts",
     "./contracts/ui": "./src/contracts/ui/index.ts",
-    "./i18n": "./src/i18n/index.ts"
+    "./i18n": "./src/i18n/index.ts",
+    "./plugin": "./src/plugin/index.ts",
+    "./server": "./src/server/index.ts",
+    "./testing": "./src/testing/index.ts",
+    "./web": "./src/web/index.ts"
   },
   "scripts": {
     "lint": "biome check .",
@@ -16,7 +21,9 @@
   },
   "dependencies": {
     "@daive/ui": "workspace:*",
-    "effect": "catalog:"
+    "@effect/atom-react": "catalog:",
+    "effect": "catalog:",
+    "react": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
