@@ -1,5 +1,6 @@
 /** The web side of a plugin (`@daive/sdk/web`). */
 
+export { hasWords } from "../work/index.ts"
 export { countBadge } from "./badge.ts"
 export { Comments, type CommentsProps } from "./Comments.tsx"
 export { pluginClient } from "./client.ts"
@@ -14,22 +15,28 @@ export {
   type WizardSection,
   type WizardStep,
 } from "./GuidedForm.tsx"
+export { Found } from "./Found.tsx"
 export { SdkMessages } from "./messages.ts"
 export { NameField } from "./NameField.tsx"
-export { hasWords, navigate, oneOf, useFilters, usePath, useSearch } from "./navigation.ts"
+export { navigate, oneOf, useFilters, usePath, useSearch } from "./navigation.ts"
 export { useLoadable, useRun } from "./query.ts"
 export { RemoveButton } from "./RemoveButton.tsx"
+export { RunnableMessages } from "./runnables/messages.ts"
+export { RunnableEditor, type RunnableEditorProps } from "./runnables/RunnableEditor.tsx"
+export { RunnablesPage, type RunnablesPageProps } from "./runnables/RunnablesPage.tsx"
 export { SourceIcons, SourceMark } from "./SourceMark.tsx"
 export { SourceProblems, SourcesFreshness } from "./Sources.tsx"
 export { useDraft } from "./useDraft.ts"
 export {
+  abilitiesAtom,
+  REACTIVITY,
   runnablesAtom,
   schemasAtom,
   storesAtom,
   viewsAtom,
   workspacesAtom,
 } from "./work/client.ts"
-export { descriptorsOf, descriptorsOfForm, filledIn } from "./work/descriptors.ts"
+export { descriptorsOf, descriptorsOfForm, filledIn, isUnfinished } from "./work/descriptors.ts"
 export { FieldsEditor, type FieldsEditorProps } from "./work/FieldsEditor.tsx"
 export { Launcher, type LauncherProps, type LaunchRequest } from "./work/Launcher.tsx"
 export { RuleEditor, type RuleEditorProps } from "./work/RuleEditor.tsx"

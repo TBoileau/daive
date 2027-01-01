@@ -12,7 +12,7 @@ export const NameField = ({
 }: {
   readonly label: ReactNode
   readonly help?: ReactNode
-  readonly pattern: RegExp
+  readonly pattern: Pick<RegExp, "test">
   /** What is said of one that has another shape. */
   readonly wrong: ReactNode
   readonly value: string

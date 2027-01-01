@@ -96,18 +96,23 @@ export const filledIn = (
     ...Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null)),
   })
 
-/** The field whose JSON is not finished: its text is what is given until it can be read. */
-export const unfinishedIn = (fields: SchemaFields, values: Readonly<Record<string, unknown>>) =>
-  fields.find(({ name, type }) => {
-    const value = values[name]
-    if (type.kind !== "json" || typeof value !== "string" || !/^\s*[[{"]/.test(value)) return false
-    try {
-      JSON.parse(value)
-      return false
-    } catch {
-      return true
-    }
-  })
+/** Whether its JSON is not finished: its text is what is given until it can be read. */
+export const isUnfinished = (
+  { name, type }: SchemaField,
+  values: Readonly<Record<string, unknown>>,
+) => {
+  const value = values[name]
+  if (type.kind !== "json" || typeof value !== "string" || !/^\s*[[{"]/.test(value)) return false
+  try {
+    JSON.parse(value)
+    return false
+  } catch {
+    return true
+  }
+}
+
+const without = (value: object, names: ReadonlyArray<string>) =>
+  Object.fromEntries(Object.entries(value).filter(([name]) => !names.includes(name)))
 
 const given = (
   fields: SchemaFields,
@@ -118,7 +123,14 @@ const given = (
       const value = values[name]
       if (value === undefined || value === null || value === "") return []
       if (type.kind !== "object" || typeof value !== "object") return [[name, value]]
-      const held = given(type.fields, value as Readonly<Record<string, unknown>>)
+      const held = {
+        // What no field describes is not shown, so it must not go unseen.
+        ...without(
+          value,
+          type.fields.map((field) => field.name),
+        ),
+        ...given(type.fields, value as Readonly<Record<string, unknown>>),
+      }
       return required || Object.keys(held).length > 0 ? [[name, held]] : []
     }),
   )
