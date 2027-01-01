@@ -1,5 +1,6 @@
 import { RotateCw } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
+import { cx } from "../internal/cx.ts"
 import { useFormatters, useT } from "../internal/i18n.tsx"
 import { ComponentsMessages } from "../messages.ts"
 import { Banner } from "../overlay/Banner.tsx"
@@ -41,6 +42,8 @@ export interface AsyncContentProps<A> {
   /** What could not be read: "The sessions could not be read". */
   readonly errorTitle: ReactNode
   readonly onRetry?: (() => void) | undefined
+  /** On the whole height it is given: a page whose panes scroll by themselves. */
+  readonly fill?: boolean | undefined
   readonly children: (value: A) => ReactNode
 }
 
@@ -58,6 +61,7 @@ export const AsyncContent = <A,>({
   empty,
   errorTitle,
   onRetry,
+  fill = false,
   children,
 }: AsyncContentProps<A>) => {
   const t = useT(ComponentsMessages)
@@ -78,7 +82,10 @@ export const AsyncContent = <A,>({
     isEmpty?.(value) === true && empty !== undefined ? empty : children(value)
 
   return (
-    <div aria-busy={busy || undefined} className="flex min-w-0 flex-col gap-3">
+    <div
+      aria-busy={busy || undefined}
+      className={cx("flex min-w-0 flex-col gap-3", fill && "h-full")}
+    >
       {state._tag === "Loading" ? (
         skeletonShown ? (
           skeleton
