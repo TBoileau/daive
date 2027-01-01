@@ -1,4 +1,5 @@
 import {
+  assignedHref,
   type Issue,
   type IssueComment,
   type IssuePatch,
@@ -11,7 +12,8 @@ import {
 } from "@daive/plugin-issues/contract"
 import type { Account } from "@daive/sdk/plugin"
 import { Failure } from "@daive/sdk/plugin"
-import { Effect, Exit, Schema, type Stream } from "effect"
+import { allPages, keptAWhile } from "@daive/sdk/server"
+import { Effect, Schema, type Stream } from "effect"
 import { LinearMessages } from "../shared/messages.ts"
 import type { Ask } from "./api.ts"
 
@@ -23,8 +25,18 @@ const MAX_PAGES = 10
 
 const FIELDS = `id identifier title url description priority createdAt updatedAt estimate dueDate
   state { id name type } team { key } assignee { id displayName avatarUrl }
-  labels(first: 10) { nodes { name } } cycle { number name } project { name url }
-  projectMilestone { name }`
+  labels(first: 10) { nodes { name } } cycle { number name } project { name url status { type } }
+  projectMilestone { name status } attachments(first: 25) { nodes { url } }`
+
+const NEXT = "pageInfo { hasNextPage endCursor }"
+const PageOf = <S extends Schema.Top>(node: S) =>
+  Schema.Struct({
+    nodes: Schema.Array(node),
+    pageInfo: Schema.Struct({
+      hasNextPage: Schema.Boolean,
+      endCursor: Schema.NullOr(Schema.String),
+    }),
+  })
 
 const LINKED = "id identifier title url state { type }"
 
@@ -55,8 +67,14 @@ const Node = Schema.Struct({
   cycle: Schema.NullOr(
     Schema.Struct({ number: Schema.Number, name: Schema.NullOr(Schema.String) }),
   ),
-  project: Schema.NullOr(Schema.Struct({ name: Schema.String, url: Schema.String })),
-  projectMilestone: Schema.NullOr(Named),
+  project: Schema.NullOr(
+    Schema.Struct({
+      ...{ name: Schema.String, url: Schema.String },
+      status: Schema.Struct({ type: Schema.String }),
+    }),
+  ),
+  projectMilestone: Schema.NullOr(Schema.Struct({ name: Schema.String, status: Schema.String })),
+  attachments: Schema.Struct({ nodes: Schema.Array(Schema.Struct({ url: Schema.String })) }),
 })
 type Node = typeof Node.Type
 
@@ -124,11 +142,44 @@ const issueOf = (node: Node, me: string): Issue => ({
   labels: node.labels.nodes.map(({ name }) => name),
   ...(node.project === null ? {} : { project: node.project.name }),
   ...(node.projectMilestone === null ? {} : { milestone: node.projectMilestone.name }),
+  closed: [
+    ...(["completed", "canceled"].includes(node.project?.status.type ?? "")
+      ? (["project"] as const)
+      : []),
+    ...(node.projectMilestone?.status === "done" ? (["milestone"] as const) : []),
+  ],
+  pullRequests: node.attachments.nodes.flatMap(({ url }) => PULL.exec(url)?.[1] ?? []),
   url: node.url,
   createdAt: Date.parse(node.createdAt),
   updatedAt: Date.parse(node.updatedAt),
   extras: extrasOf(node),
 })
+
+const User = Schema.Struct({
+  ...{ displayName: Schema.String, name: Schema.String },
+  ...{ active: Schema.Boolean, app: Schema.Boolean },
+})
+
+/** Everyone of the workspace, as its issues call them. */
+export const peopleOf = (ask: Ask) =>
+  Effect.map(
+    allPages((after) =>
+      Effect.map(
+        ask(
+          "Users",
+          `query Users($after: String) { users(first: 250, after: $after) {
+            nodes { displayName name active app } ${NEXT} } }`,
+          { after },
+          Schema.Struct({ users: PageOf(User) }),
+        ),
+        ({ users }) => users,
+      ),
+    ),
+    (users) =>
+      users
+        .filter(({ active, app }) => active && !app)
+        .map(({ displayName: id, name }) => ({ id, name, href: assignedHref(id) })),
+  )
 
 /** The id of something in Linear, without the name of the source. */
 const own = (id: string) => id.slice(SOURCE.length + 1)
@@ -154,7 +205,7 @@ export const makeIssueSource = Effect.fn("makeIssueSource")(function* ({
   readonly changes: Stream.Stream<unknown>
 }) {
   // States and teams hardly ever change: every page of an issue does not ask for them again.
-  const allTeams = yield* Effect.cachedWithTTL(
+  const allTeams = yield* keptAWhile(
     Effect.map(
       ask(
         "Teams",
@@ -167,7 +218,6 @@ export const makeIssueSource = Effect.fn("makeIssueSource")(function* ({
       ),
       ({ viewer }) => viewer.teams.nodes,
     ),
-    (exit) => (Exit.isSuccess(exit) ? "10 minutes" : 0),
   )
   const teams = Effect.gen(function* () {
     const keys = (yield* settings).teams.map((key) => key.toUpperCase())
@@ -205,21 +255,21 @@ export const makeIssueSource = Effect.fn("makeIssueSource")(function* ({
           { updatedAt: { gt: `-P${overDays}D` } },
         ],
       }
-      const nodes: Array<Node> = []
-      let after: string | null = null
-      for (let page = 0; page < MAX_PAGES; page += 1) {
-        const { issues }: typeof IssuesPage.Type = yield* ask(
-          "Issues",
-          `query Issues($filter: IssueFilter, $after: String) {
-            issues(filter: $filter, first: ${PAGE}, after: $after, orderBy: updatedAt) {
-              nodes { ${FIELDS} } pageInfo { hasNextPage endCursor } } }`,
-          { filter, after },
-          IssuesPage,
-        )
-        nodes.push(...issues.nodes)
-        after = issues.pageInfo.endCursor
-        if (!issues.pageInfo.hasNextPage) break
-      }
+      const nodes = yield* allPages(
+        (after) =>
+          Effect.map(
+            ask(
+              "Issues",
+              `query Issues($filter: IssueFilter, $after: String) {
+                issues(filter: $filter, first: ${PAGE}, after: $after, orderBy: updatedAt) {
+                  nodes { ${FIELDS} } ${NEXT} } }`,
+              { filter, after },
+              Schema.Struct({ issues: PageOf(Node) }),
+            ),
+            ({ issues }) => issues,
+          ),
+        MAX_PAGES,
+      )
       return nodes.map((node) => issueOf(node, account.id))
     }),
     targets: Effect.map(teams, (all) => all.map(targetOf)),
@@ -302,16 +352,6 @@ export const makeIssueSource = Effect.fn("makeIssueSource")(function* ({
   return source
 })
 
-const IssuesPage = Schema.Struct({
-  issues: Schema.Struct({
-    nodes: Schema.Array(Node),
-    pageInfo: Schema.Struct({
-      hasNextPage: Schema.Boolean,
-      endCursor: Schema.NullOr(Schema.String),
-    }),
-  }),
-})
-
 const LinkedNode = Schema.Struct({
   id: Schema.String,
   identifier: Schema.String,
@@ -358,6 +398,9 @@ const OVER: Readonly<Record<string, boolean>> = {
   draft: false,
 }
 
+/** The address of a pull request, without the page of it that was linked, its repository and number. */
+const PULL = /^(.+\/([^/]+)\/(?:-\/)?(?:pull|merge_requests)\/(\d+))/
+
 /** An attachment that is a pull request, known by its address; nothing for any other. */
 const pullRequestOf = ({
   id,
@@ -365,7 +408,7 @@ const pullRequestOf = ({
   url,
   metadata,
 }: typeof Attachment.Type): ReadonlyArray<Linked> => {
-  const [, repository, number] = /\/([^/]+)\/(?:-\/)?(?:pull|merge_requests)\/(\d+)/.exec(url) ?? []
+  const [, , repository, number] = PULL.exec(url) ?? []
   if (number === undefined) return []
   const over = Schema.is(WithStatus)(metadata) ? (OVER[metadata.status] ?? null) : null
   return [{ id: `${SOURCE}:${id}`, key: `${repository}#${number}`, title, url, over }]

@@ -3,6 +3,7 @@ import { defineMessages } from "@daive/sdk/i18n"
 export const LinearMessages = defineMessages("linear", {
   en: {
     linear: "Linear",
+    user: "Linear user",
     description: "Brings the issues of my Linear teams to Issues.",
     clientId: "Client ID",
     clientSecret: "Client secret",

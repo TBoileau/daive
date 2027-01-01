@@ -5,11 +5,13 @@ import {
   makeConnection,
   makeSend,
   Settings,
+  servePeople,
 } from "@daive/sdk/server"
 import { Effect, Stream } from "effect"
+import { LinearMessages } from "../shared/messages.ts"
 import { linear } from "../shared/plugin.ts"
 import { addressesOf, makeAsk, problemIn } from "./api.ts"
-import { makeIssueSource } from "./issueSource.ts"
+import { makeIssueSource, peopleOf } from "./issueSource.ts"
 import { makeSignIn } from "./signIn.ts"
 
 /** Connects to Linear, and brings its issues for as long as it is connected. */
@@ -24,17 +26,22 @@ export const answers = () =>
       const connection = yield* makeConnection({
         address: Effect.map(settings.get, ({ url }) => url),
         renew: signIn.renew,
-        whileConnected: ({ grant }, account) =>
-          makeIssueSource({
-            ask: makeAsk(
-              send,
-              Effect.map(settings.get, ({ url }) => addressesOf(url).graphql),
-              grant,
-            ),
-            account,
-            settings: settings.get,
+        whileConnected: Effect.fnUntraced(function* ({ grant }, account) {
+          const ask = makeAsk(
+            send,
+            Effect.map(settings.get, ({ url }) => addressesOf(url).graphql),
+            grant,
+          )
+          const source = yield* makeIssueSource({
+            ...{ ask, account, settings: settings.get },
             changes: Stream.drop(settings.changes, 1),
-          }).pipe(Effect.flatMap((source) => contracts.provide(IssueSources, source))),
+          })
+          yield* contracts.provide(IssueSources, source)
+          yield* servePeople({
+            ...{ prefix: "linear-user", name: LinearMessages.text("user"), icon: "user" },
+            all: peopleOf(ask),
+          })
+        }),
       })
 
       return {
