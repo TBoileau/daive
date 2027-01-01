@@ -108,8 +108,9 @@ export const automationsPlugin = ({ hub, claude, read }: AutomationsParts) =>
               yield* runs.start(automation, event)
             } else {
               starts.delete(automation.id)
-              yield* turnOff(automation.id)
+              // Why comes first: it is never off without a reason to read.
               yield* runs.refuse(automation, event, AutomationsMessages.text("tooMany"))
+              yield* turnOff(automation.id)
             }
           }
         })
