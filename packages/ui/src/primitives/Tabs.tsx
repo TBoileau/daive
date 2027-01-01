@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { cx, focusRing } from "../internal/cx.ts"
+import { cx, focusRing, focusRingInset } from "../internal/cx.ts"
 import { useMergedRefs } from "../internal/useMergedRefs.ts"
 import type { LucideIcon } from "../types.ts"
 
@@ -132,7 +132,8 @@ const tabClass = (orientation: "horizontal" | "vertical") =>
         "text-body font-medium whitespace-nowrap text-secondary",
         "transition-colors duration-fast hover:border-strong hover:text-primary",
         "data-[state=active]:text-primary data-[state=active]:hover:border-transparent",
-        focusRing,
+        // The strip clips what is around it.
+        focusRingInset,
       )
     : cx(
         "group/tab flex h-9 w-full items-center gap-3 rounded-lg px-3 text-body font-medium whitespace-nowrap",
