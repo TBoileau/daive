@@ -1,14 +1,12 @@
 import { hasWords, oneOf } from "@daive/sdk/web"
 import type { Condition } from "@daive/sdk/work"
 import { itemsIn } from "@daive/sdk/work"
-import { type Issue, STATE_TYPES, type StateType } from "../shared/issue.ts"
+import { type Issue, LAYOUTS, type Layout, STATE_TYPES, type StateType } from "../shared/issue.ts"
 import { issuesStore } from "../shared/store.ts"
-
-const LAYOUTS = ["list", "board"] as const
 
 /** What the address says beside the view and its filters. */
 export interface Shown {
-  readonly layout: (typeof LAYOUTS)[number]
+  readonly layout: Layout
   readonly search: string
 }
 
@@ -19,6 +17,26 @@ export const shownIn = (query: URLSearchParams): Shown => ({
 
 export const searched = (all: ReadonlyArray<Issue>, search: string) =>
   all.filter(({ key, title, labels }) => hasWords([key, title, ...labels], search))
+
+export interface ProgressOf {
+  readonly project: string | null
+  readonly milestone: string | null
+}
+
+/** What counts in how far a project or a milestone is: all but what was canceled. */
+export const countedIn = ({ project, milestone }: ProgressOf): ReadonlyArray<Condition> => [
+  { field: "state", operator: "isNot", values: ["canceled"] },
+  ...Object.entries({ project, milestone }).flatMap(([field, value]) =>
+    value === null ? [] : [{ field, operator: "is" as const, values: [value] }],
+  ),
+]
+
+export const progressOf = (all: ReadonlyArray<Issue>, of: ProgressOf) => {
+  const counted = itemsIn(issuesStore, all, countedIn(of), 0)
+  const count = (type: StateType) => counted.filter(({ state }) => state.type === type).length
+  const [done, started] = [count("done"), count("started")]
+  return { all: counted.length, done, started, left: counted.length - done - started }
+}
 
 /** The states that `conditions` let through: the columns of the board. */
 export const statesIn = (conditions: ReadonlyArray<Condition>): ReadonlyArray<StateType> => {

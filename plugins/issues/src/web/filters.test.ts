@@ -2,7 +2,7 @@ import { fieldsOf, itemsIn } from "@daive/sdk/work"
 import { assert, describe, it } from "vitest"
 import type { Issue } from "../shared/issue.ts"
 import { issuesStore } from "../shared/store.ts"
-import { searched, statesIn } from "./filters.ts"
+import { progressOf, searched, statesIn } from "./filters.ts"
 
 const issue = (key: string, over: Partial<Issue>): Issue => ({
   id: `acme:${key}`,
@@ -61,5 +61,31 @@ describe("the page of the issues", () => {
   it("has a column for each state the view lets through", () => {
     assert.deepStrictEqual(statesIn(conditionsOf("issues.open")), ["backlog", "todo", "started"])
     assert.lengthOf(statesIn([]), 5)
+  })
+})
+
+describe("how far issues are", () => {
+  const some = [
+    issue("B-1", {
+      project: "Spring",
+      milestone: "Beta",
+      state: { id: "d", name: "D", type: "done" },
+    }),
+    issue("B-2", {
+      project: "Spring",
+      milestone: "Beta",
+      state: { id: "s", name: "S", type: "started" },
+    }),
+    issue("B-3", { project: "Spring", milestone: "Launch" }),
+    issue("B-4", { project: "Spring", state: { id: "c", name: "C", type: "canceled" } }),
+    issue("B-5", {}),
+  ]
+  it("counts those of a project or of a milestone, and not what was canceled", () => {
+    const of = (project: string | null, milestone: string | null) =>
+      progressOf(some, { project, milestone })
+    assert.deepStrictEqual(of("Spring", null), { all: 3, done: 1, started: 1, left: 1 })
+    assert.deepStrictEqual(of("Spring", "Beta"), { all: 2, done: 1, started: 1, left: 0 })
+    assert.strictEqual(of(null, null).all, 4)
+    assert.strictEqual(of("Autumn", null).all, 0)
   })
 })

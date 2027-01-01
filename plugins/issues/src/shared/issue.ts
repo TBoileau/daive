@@ -20,7 +20,7 @@ export type IssueState = typeof IssueState.Type
 export const Priority = Schema.Literals([0, 1, 2, 3, 4])
 export type Priority = typeof Priority.Type
 
-/** A field only one source has: a cycle, a milestone. It is shown as it is. */
+/** A field only one source has: a cycle, an estimate. It is shown as it is. */
 export const Extra = Schema.Struct({
   label: Text,
   value: Schema.String,
@@ -49,6 +49,8 @@ export const Issue = Schema.Struct({
   labels: Schema.Array(Schema.String),
   /** What it is part of, in a source that has projects. */
   project: Schema.optionalKey(Schema.String),
+  /** The step of its project it is for, in a source that has some. */
+  milestone: Schema.optionalKey(Schema.String),
   /** Where the code it is about is cloned from, in a source that knows: `https://host/acme/api`. */
   repository: Schema.optionalKey(Schema.String),
   /** Its page in its source, when there is one. */
@@ -67,6 +69,27 @@ export const IssueComment = Schema.Struct({
   at: Schema.Number,
 })
 export type IssueComment = typeof IssueComment.Type
+
+/** Something an issue is tied to, as its source says it. */
+export const Linked = Schema.Struct({
+  /** `<source>:<id in the source>`. */
+  id: Schema.String,
+  key: Schema.String,
+  title: Schema.String,
+  /** Done, merged or closed; `null` when the source does not say. */
+  over: Schema.NullOr(Schema.Boolean),
+  url: Schema.String,
+})
+export type Linked = typeof Linked.Type
+
+/** What an issue waits for, what waits for it, and the code written for it. */
+export const IssueLinks = Schema.Struct({
+  /** These two are `null` where its service has no such thing. */
+  blockedBy: Schema.NullOr(Schema.Array(Linked)),
+  blocks: Schema.NullOr(Schema.Array(Linked)),
+  pullRequests: Schema.Array(Linked),
+})
+export type IssueLinks = typeof IssueLinks.Type
 
 /** A place where an issue may be created: a team, a repository, my notes. */
 export const IssueTarget = Schema.Struct({
@@ -97,6 +120,10 @@ export const IssuePatch = Schema.Struct({
   mine: Schema.optionalKey(Schema.Boolean),
 })
 export type IssuePatch = typeof IssuePatch.Type
+
+/** How a list of issues is drawn. */
+export const LAYOUTS = ["list", "board"] as const
+export type Layout = (typeof LAYOUTS)[number]
 
 export const isOpen = (type: StateType) => type !== "done" && type !== "canceled"
 
