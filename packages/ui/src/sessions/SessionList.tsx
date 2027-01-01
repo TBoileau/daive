@@ -103,7 +103,7 @@ export const SessionList = ({
                 <IconButton
                   icon={X}
                   size="xs"
-                  label={t("closeSession", { name: session.title })}
+                  label={t("closeNamed", { name: session.title })}
                   disabledReason={session.closeRefused}
                   onClick={() => onClose(session.key)}
                 />

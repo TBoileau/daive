@@ -376,7 +376,7 @@ export const ComponentsMessages = defineMessages("components", {
       f.plural(p.count, { one: `${p.count} waits for me`, other: `${p.count} wait for me` }),
     sessionsWorking: (p: { count: number }, f: Formatters) =>
       f.plural(p.count, { one: `${p.count} at work`, other: `${p.count} at work` }),
-    closeSession: (p: { name: string }) => `Close ${p.name}`,
+    closeNamed: (p: { name: string }) => `Close ${p.name}`,
     stateNew: "Not started",
     stateWorking: "Working",
     stateAsksPermission: "Asks for a permission",
@@ -391,10 +391,8 @@ export const ComponentsMessages = defineMessages("components", {
     commands: "Commands",
     references: "References",
     referencesNone: "Nothing has this name.",
-    referencesLoading: "Searching",
     unavailable: "No longer available",
     openPage: (p: { name: string }) => `Open the page of ${p.name}`,
-    closePane: (p: { name: string }) => `Close ${p.name}`,
     allow: "Allow",
     deny: "Refuse",
     denyInstead: "What to do instead",
@@ -444,7 +442,6 @@ export const ComponentsMessages = defineMessages("components", {
     filtersOn: (p: { count: number }, f: Formatters) =>
       f.plural(p.count, { one: `${p.count} filter`, other: `${p.count} filters` }),
     noFilter: "Nothing is filtered.",
-    resetFilters: "Reset",
     saveAsView: "Save as a view",
     viewName: "Name of the view",
     viewOptions: (p: { name: string }) => `Options of ${p.name}`,

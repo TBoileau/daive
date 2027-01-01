@@ -41,9 +41,6 @@ export interface ViewBarProps {
   readonly className?: string | undefined
 }
 
-/** What the name being typed is for. The view shown may change meanwhile. */
-type Naming = { readonly added: true } | { readonly renamed: string }
-
 /** The views of a store, what filters the one shown, and how to keep that as a view. */
 export const ViewBar = ({
   views,
@@ -62,21 +59,20 @@ export const ViewBar = ({
   className,
 }: ViewBarProps) => {
   const t = useT(ComponentsMessages)
-  const [naming, setNaming] = useState<Naming | null>(null)
-  const [name, setName] = useState("")
+  /** The name being typed: of a new view, or of the one `view` names, whatever is shown by then. */
+  const [naming, setNaming] = useState<{
+    readonly view: string | null
+    readonly name: string
+  } | null>(null)
   const field = useRef<HTMLInputElement | null>(null)
   const shown = views.find((one) => one.id === view)
   const own = shown?.own === true
   const count = conditions.filter(isWhole).length
-  const start = (what: Naming, from: string) => {
-    setNaming(what)
-    setName(from)
-  }
   const confirm = () => {
-    const given = name.trim()
-    if (given === "") return
-    if (naming !== null && "renamed" in naming) onRename(naming.renamed, given)
-    else onSaveAs(given)
+    const name = naming?.name.trim() ?? ""
+    if (naming === null || name === "") return
+    if (naming.view === null) onSaveAs(name)
+    else onRename(naming.view, name)
     setNaming(null)
   }
   return (
@@ -105,7 +101,7 @@ export const ViewBar = ({
                 key: "rename",
                 label: t("rename"),
                 icon: Pencil,
-                onSelect: () => start({ renamed: shown.id }, shown.name),
+                onSelect: () => setNaming({ view: shown.id, name: shown.name }),
               },
               {
                 key: "remove",
@@ -123,7 +119,7 @@ export const ViewBar = ({
           changed ? (
             <>
               <Button size="sm" variant="ghost" onClick={onReset}>
-                {t("resetFilters")}
+                {t("clearFilters")}
               </Button>
               {own ? (
                 <Button size="sm" variant="secondary" onClick={() => onSave(view)}>
@@ -134,7 +130,7 @@ export const ViewBar = ({
                 size="sm"
                 variant="secondary"
                 icon={Plus}
-                onClick={() => start({ added: true }, "")}
+                onClick={() => setNaming({ view: null, name: "" })}
               >
                 {t("saveAsView")}
               </Button>
@@ -153,8 +149,8 @@ export const ViewBar = ({
               autoFocus
               ref={field}
               size="sm"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
+              value={naming.name}
+              onChange={(event) => setNaming({ ...naming, name: event.target.value })}
               onKeyDown={(event) => {
                 if (event.key === "Escape") setNaming(null)
               }}
@@ -162,7 +158,7 @@ export const ViewBar = ({
               aria-label={t("viewName")}
               className="w-44!"
             />
-            <Button type="submit" size="sm" variant="primary" disabled={name.trim() === ""}>
+            <Button type="submit" size="sm" variant="primary" disabled={naming.name.trim() === ""}>
               {t("save")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setNaming(null)}>

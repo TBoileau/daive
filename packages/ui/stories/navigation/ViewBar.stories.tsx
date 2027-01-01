@@ -24,7 +24,7 @@ const FIELDS: ReadonlyArray<ConditionField> = [
   {
     name: "reviewer",
     label: "Reviewer",
-    type: "person",
+    type: "choice",
     options: [
       { value: "@me", label: "Me" },
       { value: "ana", label: "Ana Lopez" },

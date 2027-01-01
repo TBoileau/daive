@@ -1,24 +1,32 @@
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from "@dnd-kit/core"
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable"
-import { GripVertical, Maximize2, Minimize2 } from "lucide-react"
-import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react"
-import { cx, focusRing, focusRingInset } from "../internal/cx.ts"
+import { GripVertical } from "lucide-react"
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { cx, focusRing } from "../internal/cx.ts"
 import { useT } from "../internal/i18n.tsx"
-import { present } from "../internal/present.ts"
+import { SILENT, sortableStyle } from "../internal/sortable.ts"
 import { useReducedMotion } from "../internal/useReducedMotion.ts"
 import { useWidth } from "../internal/useWidth.ts"
 import { ComponentsMessages } from "../messages.ts"
-import { IconButton } from "../primitives/IconButton.tsx"
-import { WorkingEdge } from "../primitives/WorkingEdge.tsx"
-import { asksMe, StateMark, type WorkState } from "../sessions/StateMark.tsx"
-import { columnsFor, movedTile } from "./wallModel.ts"
+import { columnsFor, movedTile, roomFor } from "./wallModel.ts"
 
 export interface WallProps<T> {
   readonly tiles: ReadonlyArray<T>
   readonly getKey: (tile: T) => string
   /** What a tile is called, on its grip and when it moves. */
   readonly nameOf: (tile: T) => string
-  /** Usually a `WallTile`, given its grip. */
+  /**
+   * Usually a `SessionTile`, given its grip. What is live in a tile is best read by a component of
+   * its own: the wall draws all of its tiles again when `tiles` changes.
+   */
   readonly renderTile: (tile: T, parts: { readonly grip: ReactNode }) => ReactNode
   /** `auto`: as many as read well in the room there is. */
   readonly columns?: "auto" | 1 | 2 | 3 | 4 | undefined
@@ -49,7 +57,7 @@ export const Wall = <T,>({
   const reduced = useReducedMotion()
   const helpId = useId()
   const box = useRef<HTMLUListElement | null>(null)
-  const width = useWidth(box)
+  const room = useWidth(box, roomFor)
   const [said, setSaid] = useState("")
   const refocus = useRef<string | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
@@ -59,7 +67,7 @@ export const Wall = <T,>({
     return tile === undefined ? key : nameOf(tile)
   }
   const shown = expanded !== null && keys.includes(expanded) ? expanded : null
-  const count = columnsFor(columns, tiles.length, width)
+  const count = columnsFor(columns, tiles.length, room)
 
   // A tile that moved is the same node elsewhere: a browser may take the focus off it.
   useLayoutEffect(() => {
@@ -70,15 +78,14 @@ export const Wall = <T,>({
   })
 
   // The expanded tile lies at the top of what scrolls.
-  const scrolled = useRef(0)
   const covered = shown !== null
   useLayoutEffect(() => {
     const list = box.current
     if (list === null || !covered) return
-    scrolled.current = list.scrollTop
+    const before = list.scrollTop
     list.scrollTop = 0
     return () => {
-      list.scrollTop = scrolled.current
+      list.scrollTop = before
     }
   }, [covered])
 
@@ -109,12 +116,7 @@ export const Wall = <T,>({
       collisionDetection={closestCenter}
       // The wall says it in its own words.
       accessibility={{
-        announcements: {
-          onDragStart: () => undefined,
-          onDragOver: () => undefined,
-          onDragEnd: () => undefined,
-          onDragCancel: () => undefined,
-        },
+        announcements: SILENT,
         screenReaderInstructions: { draggable: "" },
       }}
       onDragEnd={({ active, over }) => {
@@ -185,32 +187,18 @@ const Seat = ({
 }) => {
   const t = useT(ComponentsMessages)
   const sortable = useSortable({ id, ...(reduced ? { transition: null } : {}) })
-  const { transform } = sortable
-  return (
-    <li
-      ref={sortable.setNodeRef}
-      inert={behind}
-      style={{
-        transform:
-          transform === null
-            ? undefined
-            : `translate3d(${Math.round(transform.x)}px, ${Math.round(transform.y)}px, 0)`,
-        transition: sortable.transition,
-      }}
-      className={cx(
-        "min-h-0 min-w-0",
-        expanded && "absolute inset-0 z-10",
-        sortable.isDragging && "z-20 opacity-80",
-      )}
-    >
-      {children(
+  const onPointerDown = sortable.listeners?.onPointerDown
+  // While one is dragged, every seat is drawn at each move: what it holds is not.
+  const content = useMemo(
+    () =>
+      children(
         expanded ? null : (
           <button
             type="button"
             data-grip={id}
             aria-label={t("boardHandle", { name })}
             aria-describedby={helpId}
-            onPointerDown={sortable.listeners?.onPointerDown as never}
+            onPointerDown={onPointerDown as never}
             onKeyDown={onKeyDown}
             className={cx(
               "flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-tertiary hover:text-primary",
@@ -220,93 +208,23 @@ const Seat = ({
             <GripVertical aria-hidden className="size-4" />
           </button>
         ),
-      )}
-    </li>
+      ),
+    [children, expanded, id, name, helpId, onPointerDown, onKeyDown, t],
   )
-}
-
-export interface WallTileProps {
-  readonly title: string
-  readonly href?: string | undefined
-  readonly state: WorkState
-  /** Where it works. */
-  readonly place?: string | undefined
-  readonly meta?: ReactNode
-  /** The grip `Wall` gives. */
-  readonly grip?: ReactNode
-  /** In the header, before "Expand". */
-  readonly actions?: ReactNode
-  readonly expanded?: boolean | undefined
-  readonly onExpandedChange?: ((expanded: boolean) => void) | undefined
-  /** It fills the tile and scrolls on its own: a `Conversation`. */
-  readonly children: ReactNode
-  readonly className?: string | undefined
-}
-
-/** One live thing of a `Wall`: what it is, where it is, and what it says. */
-export const WallTile = ({
-  title,
-  href,
-  state,
-  place,
-  meta,
-  grip,
-  actions,
-  expanded = false,
-  onExpandedChange,
-  children,
-  className,
-}: WallTileProps) => {
-  const t = useT(ComponentsMessages)
-  const id = useId()
   return (
-    <article
-      aria-labelledby={id}
-      data-state={state}
+    <li
+      ref={sortable.setNodeRef}
+      inert={behind}
+      style={sortableStyle(sortable)}
       className={cx(
-        "@container relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border bg-surface shadow-xs",
-        asksMe(state)
-          ? "border-waiting-dot"
-          : state === "failed"
-            ? "border-danger-line"
-            : "border-default",
-        className,
+        "min-h-0 min-w-0",
+        // Its work goes on, and nothing of it is drawn.
+        behind && "invisible",
+        expanded && "absolute inset-0 z-10",
+        sortable.isDragging && "z-20 opacity-80",
       )}
     >
-      {state === "working" ? <WorkingEdge /> : null}
-      <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-subtle pr-1.5 pl-2">
-        {grip}
-        <StateMark state={state} iconOnly />
-        <h2 id={id} className="min-w-0 truncate text-body font-medium text-primary">
-          {href === undefined ? (
-            title
-          ) : (
-            <a href={href} className={cx("rounded-sm hover:underline", focusRingInset)}>
-              {title}
-            </a>
-          )}
-        </h2>
-        {place === undefined ? null : (
-          <span className="hidden min-w-0 truncate text-small text-tertiary @[360px]:inline">
-            {place}
-          </span>
-        )}
-        <span className="ml-auto flex shrink-0 items-center gap-0.5">
-          {present(meta) ? (
-            <span className="mr-1 text-small text-tertiary tabular-nums">{meta}</span>
-          ) : null}
-          {actions}
-          {onExpandedChange === undefined ? null : (
-            <IconButton
-              icon={expanded ? Minimize2 : Maximize2}
-              size="xs"
-              label={t(expanded ? "wallShrink" : "wallExpand", { name: title })}
-              onClick={() => onExpandedChange(!expanded)}
-            />
-          )}
-        </span>
-      </header>
-      <div className="min-h-0 flex-1">{children}</div>
-    </article>
+      {content}
+    </li>
   )
 }

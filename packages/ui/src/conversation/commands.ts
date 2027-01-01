@@ -1,3 +1,5 @@
+import { rankOptions } from "../primitives/comboboxOptions.ts"
+
 /** What a message may start with: `/review`. */
 export interface ComposerCommand {
   readonly name: string
@@ -10,24 +12,15 @@ export interface ComposerCommand {
 export const commandTyped = (value: string, caret: number): string | null =>
   /^\/(\S*)$/.exec(value.slice(0, caret))?.[1] ?? null
 
-/** The one typed in full, those whose name starts with what is typed, then those that hold it. */
+/** Those that go with what is typed, the closest first. */
 export const commandsFor = (
   commands: ReadonlyArray<ComposerCommand>,
   typed: string,
-): ReadonlyArray<ComposerCommand> => {
-  const query = typed.toLowerCase()
-  const whole = commands.filter((command) => command.name.toLowerCase() === query)
-  const starts = commands.filter(
-    (command) => !whole.includes(command) && command.name.toLowerCase().startsWith(query),
-  )
-  const holds = commands.filter(
-    (command) =>
-      !whole.includes(command) &&
-      !starts.includes(command) &&
-      command.name.toLowerCase().includes(query),
-  )
-  return [...whole, ...starts, ...holds]
-}
+): ReadonlyArray<ComposerCommand> =>
+  rankOptions(
+    commands.map((command) => ({ label: command.name, command })),
+    typed,
+  ).map(({ option }) => option.command)
 
 /** The message once `name` is picked: what followed what was typed stays. */
 export const withCommand = (value: string, name: string): string =>

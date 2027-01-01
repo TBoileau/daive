@@ -130,13 +130,13 @@ export const SchemaEditor = ({
           onChange={(mode) => {
             if (mode === "json") setWritten(byHand.print(fields))
             // What does not read stays: going back would lose it without a word.
-            else if (problems.length === 0) setWritten(null)
+            else if (!unread) setWritten(null)
           }}
           options={[
             {
               value: "fields",
               label: t("schemaFields"),
-              ...(problems.length === 0 ? {} : { disabled: true, hint: t("schemaUnread") }),
+              ...(!unread ? {} : { disabled: true, hint: t("schemaUnread") }),
             },
             { value: "json", label: "JSON" },
           ]}
@@ -157,7 +157,7 @@ export const SchemaEditor = ({
           aria-label={aria["aria-label"]}
           value={written}
           problems={problems}
-          invalid={problems.length > 0}
+          invalid={unread}
           minLines={10}
           readOnly={disabled}
           onChange={(text) => {
@@ -336,37 +336,21 @@ const FieldRow = ({
       </div>
       {open ? (
         <div id={id} className="grid gap-3 pr-3 pb-3 pl-11 @[560px]:grid-cols-2">
-          <Field label={t("fieldLabel")}>
-            {(ids) => (
-              <Input
-                id={ids.id}
-                value={field.label ?? ""}
-                disabled={disabled}
-                placeholder={field.name}
-                onChange={(event) =>
-                  onChange({
-                    ...field,
-                    label: event.target.value === "" ? undefined : event.target.value,
-                  })
-                }
-              />
-            )}
-          </Field>
-          <Field label={t("fieldHelp")}>
-            {(ids) => (
-              <Input
-                id={ids.id}
-                value={field.help ?? ""}
-                disabled={disabled}
-                onChange={(event) =>
-                  onChange({
-                    ...field,
-                    help: event.target.value === "" ? undefined : event.target.value,
-                  })
-                }
-              />
-            )}
-          </Field>
+          {(["label", "help"] as const).map((key) => (
+            <Field key={key} label={t(key === "label" ? "fieldLabel" : "fieldHelp")}>
+              {(ids) => (
+                <Input
+                  id={ids.id}
+                  value={field[key] ?? ""}
+                  disabled={disabled}
+                  placeholder={key === "label" ? field.name : undefined}
+                  onChange={(event) =>
+                    onChange({ ...field, [key]: event.target.value || undefined })
+                  }
+                />
+              )}
+            </Field>
+          ))}
         </div>
       ) : null}
     </li>

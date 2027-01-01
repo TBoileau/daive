@@ -205,7 +205,7 @@ const ConditionValue = ({
       />
     )
   }
-  if (field.type === "choice" || field.type === "person" || field.type === "list") {
+  if (field.type === "choice") {
     const options = field.options ?? []
     return (
       <Combobox
@@ -214,7 +214,7 @@ const ConditionValue = ({
         disabled={disabled}
         aria-label={label}
         placeholder={t("conditionPick")}
-        options={options.map((option) => ({ value: option.value, label: option.label }))}
+        options={options}
         labelOf={(one) => options.find((option) => option.value === one)?.label ?? one}
         // What an item holds is not always known: one may name it.
         creatable={(query) => query.trim() || null}

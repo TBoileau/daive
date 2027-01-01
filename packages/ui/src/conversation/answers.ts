@@ -1,3 +1,5 @@
+import { toggleValue } from "../primitives/comboboxOptions.ts"
+
 /** What the person answers to one question: what they pick, and what they write. */
 export interface Answer {
   readonly picked: ReadonlyArray<string>
@@ -13,11 +15,4 @@ export const answered = (answer: Answer | undefined): boolean =>
 
 /** One answer takes the place of the other, written one included; several add up. */
 export const pick = (answer: Answer, value: string, many: boolean): Answer =>
-  !many
-    ? { picked: [value], other: "" }
-    : {
-        ...answer,
-        picked: answer.picked.includes(value)
-          ? answer.picked.filter((one) => one !== value)
-          : [...answer.picked, value],
-      }
+  many ? { ...answer, picked: toggleValue(answer.picked, value) } : { picked: [value], other: "" }

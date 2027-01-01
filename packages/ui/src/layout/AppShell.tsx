@@ -24,13 +24,11 @@ export interface AppShellProps {
   /** Names the panel: its handle, its button and its sheet. */
   readonly panelLabel?: string | undefined
   /**
-   * Whether the panel's sheet is open, on a window too narrow to show it beside the page; with
-   * `panelFolds`, whether the panel shows at all.
+   * Whether the panel shows, beside the page or in its sheet, when the app says so: an `aside`
+   * button then opens it. Left out, it always shows beside the page, and a button opens the sheet.
    */
   readonly panelOpen?: boolean | undefined
   readonly onPanelOpenChange?: ((open: boolean) => void) | undefined
-  /** `panelOpen` folds the panel beside the page too: a button of the `aside` shows it. */
-  readonly panelFolds?: boolean | undefined
   /** A narrow bar at the far right: `RailButton`s, `top` and `foot`. In the top bar below 768 px. */
   readonly aside?:
     | { readonly label: string; readonly top?: ReactNode; readonly foot?: ReactNode }
@@ -63,7 +61,6 @@ export const AppShell = ({
   panelLabel,
   panelOpen: givenPanelOpen,
   onPanelOpenChange,
-  panelFolds = false,
   aside,
   footer,
   rail: givenRail,
@@ -84,12 +81,13 @@ export const AppShell = ({
   const main = useRef<HTMLElement | null>(null)
   // A page followed from the sheet closes it.
   useEffect(() => setOpen(false), [location, wide])
+  const folds = givenPanelOpen !== undefined
   const hasPanel = panel !== undefined && panel !== null && panel !== false
-  const beside = hasPanel && roomy && (!panelFolds || panelOpen)
+  const beside = hasPanel && roomy && (!folds || panelOpen)
   const behind = hasPanel && !roomy
   useEffect(() => {
-    if (roomy && panelOpen && !panelFolds) setPanelOpen(false)
-  }, [roomy, panelOpen, panelFolds, setPanelOpen])
+    if (roomy && panelOpen && !folds) setPanelOpen(false)
+  }, [roomy, panelOpen, folds, setPanelOpen])
   const panelName = panelLabel ?? t("sidePanel")
   const bar = top !== undefined || topEnd !== undefined || !wide || behind
   return (
@@ -153,7 +151,7 @@ export const AppShell = ({
                               {aside.top}
                             </div>
                           )}
-                          {behind && !panelFolds ? (
+                          {behind && !(folds && aside !== undefined) ? (
                             <IconButton
                               icon={PanelRight}
                               label={panelName}

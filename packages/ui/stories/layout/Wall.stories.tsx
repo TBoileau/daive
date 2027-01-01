@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { expect, waitFor } from "storybook/test"
 import preview from "../../.storybook/preview.tsx"
-import { Conversation, Message, Wall, WallTile, type WorkState } from "../../src/index.ts"
+import { Conversation, Message, SessionTile, Wall, type WorkState } from "../../src/index.ts"
 
 interface Tile {
   readonly key: string
@@ -46,7 +46,7 @@ const meta = preview.meta({
             setOrder(keys.flatMap((key) => order.filter((tile) => tile.key === key)))
           }
           renderTile={(tile, { grip }) => (
-            <WallTile
+            <SessionTile
               title={tile.title}
               href={`#${tile.key}`}
               state={tile.state}
@@ -64,7 +64,7 @@ const meta = preview.meta({
                   I read the code first.
                 </Message>
               </Conversation>
-            </WallTile>
+            </SessionTile>
           )}
         />
       </div>
@@ -91,7 +91,7 @@ Default.test("moves a tile with the arrows", async ({ canvas, userEvent }) => {
 
 Default.test("gives one the whole wall, and back", async ({ canvas, userEvent }) => {
   await userEvent.click(canvas.getByRole("button", { name: "Expand Release notes" }))
-  await expect(canvas.getByRole("link", { name: "Review 42" }).closest("[inert]")).not.toBeNull()
+  await expect(canvas.queryByRole("link", { name: "Review 42" })).toBeNull()
   await userEvent.click(canvas.getByRole("button", { name: "Shrink Release notes" }))
   await expect(canvas.getByRole("link", { name: "Review 42" })).toBeVisible()
 })

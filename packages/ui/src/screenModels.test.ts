@@ -10,19 +10,21 @@ import {
   schemaIsWhole,
   typeOfKind,
 } from "./forms/schemaTypes.ts"
-import { columnsFor, movedTile } from "./layout/wallModel.ts"
+import { columnsFor, movedTile, roomFor } from "./layout/wallModel.ts"
 
 const text = (name: string): SchemaField => ({ name, required: false, type: { kind: "text" } })
 
 describe("the columns of a wall", () => {
   it("makes a square of what there is", () => {
-    expect([1, 2, 3, 4, 5, 9].map((n) => columnsFor("auto", n, 2000))).toEqual([1, 2, 2, 2, 3, 3])
+    expect([1, 2, 3, 4, 5, 9].map((n) => columnsFor("auto", n, roomFor(2000)))).toEqual([
+      1, 2, 2, 2, 3, 3,
+    ])
   })
   it("never makes a tile too narrow, nor more columns than tiles", () => {
-    expect(columnsFor(4, 8, 800)).toBe(2)
-    expect(columnsFor(4, 2, 2000)).toBe(2)
-    expect(columnsFor("auto", 4, 100)).toBe(1)
-    expect(columnsFor("auto", 0, 1000)).toBe(1)
+    expect(columnsFor(4, 8, roomFor(800))).toBe(2)
+    expect(columnsFor(4, 2, roomFor(2000))).toBe(2)
+    expect(columnsFor("auto", 4, roomFor(100))).toBe(1)
+    expect(columnsFor("auto", 0, null)).toBe(1)
   })
 })
 

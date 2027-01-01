@@ -55,7 +55,7 @@ export const SidePane = ({
             href={href}
           />
         )}
-        <IconButton icon={X} size="sm" label={t("closePane", { name: title })} onClick={onClose} />
+        <IconButton icon={X} size="sm" label={t("closeNamed", { name: title })} onClick={onClose} />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
     </section>

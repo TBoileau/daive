@@ -6,5 +6,4 @@ export {
   type LimitsPanelProps,
   type LimitWindow,
 } from "./Limits.tsx"
-export { type LimitLevel, limitLevelOf } from "./limits.ts"
 export { RailButton, type RailButtonProps } from "./RailButton.tsx"

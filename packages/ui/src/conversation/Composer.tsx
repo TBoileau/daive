@@ -147,7 +147,6 @@ export const Composer = ({
     onChange(next.value)
     setCaret(next.caret)
     setActive(0)
-    own.current?.focus()
   }
   /** The list takes the key first: `true` when it did. */
   const completes = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
@@ -231,7 +230,7 @@ export const Composer = ({
       >
         {offered.length === 0 ? (
           <p role="status" className="px-3.5 py-2.5 text-small text-secondary">
-            {t(references === null ? "referencesLoading" : "referencesNone")}
+            {t(references === null ? "searching" : "referencesNone")}
           </p>
         ) : (
           <div id={listId} role="listbox" aria-label={listName} className="overflow-y-auto p-1">
@@ -246,6 +245,8 @@ export const Composer = ({
                 role="option"
                 tabIndex={-1}
                 aria-selected={index === at}
+                // The field keeps the focus.
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(offer)}
                 className={cx(
                   "cursor-pointer rounded-md px-2.5 py-1.5",

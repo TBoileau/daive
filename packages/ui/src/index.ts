@@ -277,10 +277,7 @@ export { SchemaFields, type SchemaFieldsProps, type SecretBinding } from "./form
 export { SecretField, type SecretFieldProps, type SecretStatusLike } from "./forms/SecretField.tsx"
 export { controlOf, type FieldDescriptor, type FieldGroup, groupFields } from "./forms/schema.ts"
 export {
-  FIELD_NAME,
-  nameProblems as schemaNameProblems,
   type SchemaField,
-  type SchemaKind,
   type SchemaType,
   schemaIsWhole,
 } from "./forms/schemaTypes.ts"
@@ -379,7 +376,7 @@ export { ScrollArea, type ScrollAreaProps } from "./layout/ScrollArea.tsx"
 export { SidePane, type SidePaneProps } from "./layout/SidePane.tsx"
 export { SplitPane, type SplitPaneItem, type SplitPaneProps } from "./layout/SplitPane.tsx"
 export { type PaneRule, resizePane } from "./layout/split.ts"
-export { Wall, type WallProps, WallTile, type WallTileProps } from "./layout/Wall.tsx"
+export { Wall, type WallProps } from "./layout/Wall.tsx"
 export { WidgetCard, type WidgetCardProps } from "./layout/WidgetCard.tsx"
 export { ComponentsMessages } from "./messages.ts"
 export * from "./navigation/index.ts"
@@ -523,6 +520,8 @@ export {
   type SessionItem,
   SessionList,
   type SessionListProps,
+  SessionTile,
+  type SessionTileProps,
   StateMark,
   type StateMarkProps,
   type WorkState,

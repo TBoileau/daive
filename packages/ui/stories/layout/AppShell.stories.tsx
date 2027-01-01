@@ -132,7 +132,6 @@ export const WithAside = meta.story({
     return (
       <AppShell
         {...args}
-        panelFolds
         panelOpen={open}
         onPanelOpenChange={setOpen}
         panelLabel="Dave"

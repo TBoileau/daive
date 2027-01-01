@@ -6,7 +6,10 @@ export interface SandboxFrameProps {
   readonly title: string
   /** A whole HTML document. It runs with no origin: it reads nothing of the app. */
   readonly html: string
-  /** Given to the document as a message, `{ type: "data", data }`, once loaded and at each change. */
+  /**
+   * Given to the document as a message, `{ type: "data", data }`, once loaded and at
+   * each change. Keep it stable (`useMemo`): another object is another change.
+   */
   readonly data?: unknown
   /**
    * What the document posts to its parent. `{ type: "height", height }` is the frame's own: it

@@ -1,4 +1,6 @@
 import { type ReactNode, type Ref, useId } from "react"
+import { LIMIT_LOOKS, limitLevelOf } from "../data/limits.ts"
+import { Meter } from "../data/Meter.tsx"
 import { Ring } from "../data/Ring.tsx"
 import { cx, focusRing } from "../internal/cx.ts"
 import { useFormatters, useT } from "../internal/i18n.tsx"
@@ -6,20 +8,7 @@ import { present } from "../internal/present.ts"
 import { ComponentsMessages } from "../messages.ts"
 import { Badge } from "../primitives/Badge.tsx"
 import type { LucideIcon } from "../types.ts"
-import { type LimitLevel, limitLevelOf } from "./limits.ts"
 import { RailButton, type RailButtonProps } from "./RailButton.tsx"
-
-const BARS: Readonly<Record<LimitLevel, string>> = {
-  fine: "bg-accent",
-  near: "bg-warning-dot",
-  reached: "bg-danger-dot",
-}
-const NUMBERS: Readonly<Record<LimitLevel, string>> = {
-  fine: "text-primary",
-  near: "text-warning",
-  reached: "text-danger",
-}
-const RINGS = { fine: "accent", near: "warning", reached: "danger" } as const
 
 export interface LimitButtonProps
   extends Omit<RailButtonProps, "icon" | "look" | "count" | "mark"> {
@@ -48,7 +37,13 @@ export const LimitButton = ({
   return (
     <RailButton {...props} label={said}>
       <span aria-hidden className="relative flex">
-        <Ring share={share ?? 0} label="" tone={RINGS[level]} thickness={4} className="size-8">
+        <Ring
+          share={share ?? 0}
+          label=""
+          tone={LIMIT_LOOKS[level].ring}
+          thickness={4}
+          className="size-8"
+        >
           {Icon === undefined ? (
             <span className="text-[10px]">{share === null ? "" : Math.round(share * 100)}</span>
           ) : (
@@ -59,7 +54,7 @@ export const LimitButton = ({
           <span
             className={cx(
               "absolute -top-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-canvas",
-              BARS[hidden],
+              LIMIT_LOOKS[hidden].bar,
             )}
           />
         )}
@@ -158,50 +153,22 @@ export const LimitsPanel = ({
 
 const Window = ({ window }: { readonly window: LimitWindow }) => {
   const t = useT(ComponentsMessages)
-  const f = useFormatters()
-  const share = Math.min(1, Math.max(0, window.share))
-  const level = limitLevelOf(share)
-  const elapsed =
-    window.elapsed === undefined ? null : Math.min(1, Math.max(0, window.elapsed)) * 100
-  const used = f.percent(share)
+  const used = useFormatters().percent(window.share)
   return (
-    <li className="flex flex-col gap-1.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="min-w-0 truncate text-body text-secondary">{window.label}</span>
-        <span
-          aria-hidden
-          className={cx("shrink-0 text-title font-semibold tabular-nums", NUMBERS[level])}
-        >
-          {used}
-        </span>
-      </div>
-      {/* biome-ignore lint/a11y/useSemanticElements: a `<meter>` cannot be drawn as the theme wants in every browser. */}
-      <div
-        role="meter"
-        aria-label={window.label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(share * 100)}
-        aria-valuetext={t("limitUsed", { share: used })}
-        className="relative h-1.5 rounded-full bg-field-line"
-      >
-        <div
-          className={cx(
-            "h-full rounded-full transition-[width,background-color] duration-[600ms] ease-out",
-            BARS[level],
-          )}
-          style={{ width: `${share * 100}%` }}
-        />
-        {elapsed === null ? null : (
-          <span
-            aria-hidden
-            title={t("limitElapsed")}
-            className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-control"
-            style={{ left: `${elapsed}%` }}
-          />
-        )}
-      </div>
-      {present(window.resets) ? <p className="text-small text-tertiary">{window.resets}</p> : null}
+    <li>
+      <Meter
+        value={window.share}
+        max={1}
+        label={window.label}
+        valueText={t("limitUsed", { share: used })}
+        figure={used}
+        mark={
+          window.elapsed === undefined
+            ? undefined
+            : { share: window.elapsed, label: t("limitElapsed") }
+        }
+        hint={window.resets}
+      />
     </li>
   )
 }

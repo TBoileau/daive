@@ -1,18 +1,10 @@
-import type { ReactNode } from "react"
-
 /** What a condition may be about, as the page declares it. */
 export interface ConditionField {
   readonly name: string
   readonly label: string
-  readonly type: "text" | "number" | "choice" | "person" | "date" | "boolean" | "list"
-  /** What it may be, for the types one picks. */
-  readonly options?:
-    | ReadonlyArray<{
-        readonly value: string
-        readonly label: string
-        readonly leading?: ReactNode
-      }>
-    | undefined
+  readonly type: "text" | "number" | "choice" | "date" | "boolean"
+  /** What a `choice` may be: a state, a person, a label. */
+  readonly options?: ReadonlyArray<{ readonly value: string; readonly label: string }> | undefined
 }
 
 export type ConditionOperator =
@@ -38,8 +30,6 @@ const OPERATORS: Readonly<Record<ConditionField["type"], ReadonlyArray<Condition
   text: ["contains", "notContains", "is", "isNot", "empty", "notEmpty"],
   number: ["is", "over", "under", "empty", "notEmpty"],
   choice: ["is", "isNot", "empty", "notEmpty"],
-  person: ["is", "isNot", "empty", "notEmpty"],
-  list: ["is", "isNot", "empty", "notEmpty"],
   date: ["within", "before", "empty", "notEmpty"],
   boolean: ["is"],
 }
