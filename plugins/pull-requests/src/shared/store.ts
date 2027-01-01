@@ -18,7 +18,7 @@ export const pullsStore = defineStore<Standing>({
   id: "pull-requests.pulls",
   name: words("pullRequests"),
   one: words("pullRequest"),
-  prefix: "pull",
+  prefix: "pr",
   icon: "git-pull-request",
   place: "branch",
   href: "/pull-requests",
@@ -65,7 +65,7 @@ export const pullsStore = defineStore<Standing>({
     { name: "updated", label: words("updated"), type: "date", read: ({ updatedAt }) => updatedAt },
   ],
   belongs: ["place"],
-  item: (pull) => ({ id: pull.id, title: titleOf(pull), href: pullHref(pull.id) }),
+  item: (pull) => ({ id: pull.id, key: pull.key, title: titleOf(pull), href: pullHref(pull.id) }),
   views: [
     { id: "pull-requests.open", name: words("showOpen"), conditions: [OPEN] },
     {
