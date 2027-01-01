@@ -18,7 +18,12 @@ import {
   type ThreadEntry,
 } from "../../shared/sessions.ts"
 import { SessionsMessages } from "../../shared/sessionsMessages.ts"
-import { type AutomationHub, offerOf, readInput } from "../automations/AutomationHub.ts"
+import {
+  type AutomationHub,
+  type Offered,
+  offerOf,
+  readInput,
+} from "../automations/AutomationHub.ts"
 import { Caller, type CallerOf, type Station } from "../automations/Caller.ts"
 import type { Permissions } from "../automations/makePermissions.ts"
 import type { ClaudeCode, Heard, Talk, TalkRequest } from "../claude/ClaudeCode.ts"
@@ -70,6 +75,19 @@ const ASKS = {
   question: "asksQuestion",
   plan: "asksPlan",
 } as const satisfies Record<SessionRequest["kind"], WorkState>
+
+/** What a request would change, as the action it does the same as says it: it names what it is on. */
+const aboutSame = (same: Offered | null, given: unknown, otherwise: Text) =>
+  same === null || same.action.effect === "read"
+    ? Effect.succeed(otherwise)
+    : readInput(
+        same.id,
+        same.action.input,
+      )(given).pipe(
+        Effect.flatMap(same.action.about),
+        // They are not always asked with the same.
+        Effect.orElseSucceed(() => otherwise),
+      )
 
 /** The conversations with Claude: each one sleeps and wakes up, and Dave is one of them. */
 export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
@@ -224,7 +242,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
         const always = allowed.get(session.id) ?? new Set()
         if (own.asks && !safe && !always.has(id) && (yield* settings).dave === "ask") {
           yield* asking(
-            own.about,
+            yield* aboutSame(same, given, own.about),
             Effect.sync(() => void allowed.set(session.id, always.add(id))),
           )
         }
