@@ -6,6 +6,7 @@ import { Changes, Documents, PluginContext, Waiting } from "@daive/sdk/server"
 import { Cause, Clock, Deferred, Effect, Exit, FiberMap, Schema } from "effect"
 import {
   type ActionEntry,
+  type Answer,
   type Automation,
   type Happening,
   type Permission,
@@ -32,6 +33,13 @@ interface RunParts {
   readonly hub: AutomationHub["Service"]
   readonly claude: ClaudeCode["Service"]
   readonly permissionOf: (offered: Offered) => Effect.Effect<Permission>
+  /** From now on, this action is done without asking me. */
+  readonly alwaysAct: (action: string) => Effect.Effect<void>
+  /** What I always allow of the tools of Claude Code. */
+  readonly rules: {
+    readonly get: Effect.Effect<ReadonlyArray<string>>
+    readonly add: (rules: ReadonlyArray<string>) => Effect.Effect<void>
+  }
 }
 
 /** What the runs wait for, as the home page shows it. */
@@ -46,6 +54,13 @@ const asksOf = (runs: ReadonlyArray<Run>): ReadonlyArray<WaitingItem> =>
     })),
   )
 
+/** Something that waits for my answer, and what the longer answers do first. */
+interface Question {
+  readonly answer: Deferred.Deferred<Answer>
+  readonly run: string
+  readonly always: Effect.Effect<void>
+}
+
 const isPending = ({ outcome }: ActionEntry) => outcome === "waiting" || outcome === "running"
 
 const summaryOf = (run: Run): RunSummary => {
@@ -58,7 +73,13 @@ const summaryOf = (run: Run): RunSummary => {
 }
 
 /** The runs of the agents and the scripts: what each one does, and what it asks me. */
-export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissionOf }: RunParts) {
+export const makeRuns = Effect.fn("makeRuns")(function* ({
+  hub,
+  claude,
+  permissionOf,
+  alwaysAct,
+  rules,
+}: RunParts) {
   const { projectFolder } = yield* PluginContext
   const changes = yield* Changes
   const waiting = yield* Waiting
@@ -66,7 +87,9 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
   const kept = yield* documents.open("runs", Schema.Array(Run), [])
   const fibers = yield* FiberMap.make<string>()
   /** What waits for my answer, by entry. */
-  const questions = new Map<string, Deferred.Deferred<boolean>>()
+  const questions = new Map<string, Question>()
+  /** How the auto mode of each run is turned on. */
+  const autos = new Map<string, Effect.Effect<void, Failure>>()
 
   // A run that cannot be kept is stopped: nobody could say what it did.
   const update = (change: (runs: ReadonlyArray<Run>) => ReadonlyArray<Run>) =>
@@ -131,7 +154,9 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
   const asked = Effect.fnUntraced(function* (
     run: string,
     permission: Permission,
-    what: Pick<ActionEntry, "action" | "about" | "input">,
+    what: Pick<ActionEntry, "action" | "about" | "input" | "always"> &
+      Partial<Pick<ActionEntry, "problem">>,
+    always: Effect.Effect<void>,
   ) {
     const entry = randomUUID()
     const refuse = (problem: Text) => settle(run, entry, { outcome: "refused", problem })
@@ -140,9 +165,9 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
         kind: "action",
         id: entry,
         at: yield* Clock.currentTimeMillis,
+        problem: null,
         ...what,
         outcome: permission === "allow" ? "running" : "waiting",
-        problem: null,
       },
     ])
     if (permission === "deny") {
@@ -150,12 +175,12 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
       return yield* new Failure({ reason: literal("The person never allows this.") })
     }
     if (permission === "ask") {
-      const answer = yield* Deferred.make<boolean>()
-      questions.set(entry, answer)
-      const allowed = yield* Deferred.await(answer).pipe(
+      const answer = yield* Deferred.make<Answer>()
+      questions.set(entry, { answer, run, always })
+      const said = yield* Deferred.await(answer).pipe(
         Effect.ensuring(Effect.sync(() => void questions.delete(entry))),
       )
-      if (!allowed) {
+      if (said === "no") {
         yield* refuse(words("refusedByMe"))
         return yield* new Failure({ reason: literal("The person refused.") })
       }
@@ -165,18 +190,26 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
   })
 
   const act = (run: string, { actions, file }: Automation) =>
-    Effect.fnUntraced(function* (id: string, given: unknown) {
+    Effect.fnUntraced(function* (id: string, given: unknown, judged = false) {
       if (!actions.includes(id)) return yield* Failure.of(`${file} does not list "${id}".`)
       const offered = yield* hub.action(id)
       const { action } = offered
       const input = yield* Schema.decodeUnknownEffect(action.input)(given).pipe(
         Effect.mapError(({ message }) => Failure.of(`The input of ${id}: ${message}`)),
       )
-      const entry = yield* asked(run, yield* permissionOf(offered), {
-        action: id,
-        about: action.effect === "write" ? yield* action.about(input) : action.title,
-        input: JSON.stringify(input, null, 2),
-      })
+      const permission = yield* permissionOf(offered)
+      const safe = permission === "ask" && judged && (yield* find(run)).auto === true
+      const entry = yield* asked(
+        run,
+        safe ? "allow" : permission,
+        {
+          action: id,
+          about: action.effect === "write" ? yield* action.about(input) : action.title,
+          input: JSON.stringify(input, null, 2),
+          always: [id],
+        },
+        alwaysAct(id),
+      )
       return yield* action.run(input).pipe(
         Effect.tap(() => settle(run, entry, { outcome: "done", problem: null })),
         Effect.tapError(({ reason }) => settle(run, entry, { outcome: "failed", problem: reason })),
@@ -197,6 +230,11 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
       )
     })
 
+  const find = Effect.fnUntraced(function* (id: string) {
+    const run = (yield* kept.get).find((one) => one.id === id)
+    return run ?? (yield* Failure.of("This run is not kept any more."))
+  })
+
   const execute = Effect.fnUntraced(function* (
     run: string,
     automation: Automation,
@@ -208,8 +246,14 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
       return yield* runScript({ ...shared, file, log: say(run) })
     }
     const offered = yield* Effect.forEach(automation.actions, hub.action)
+    const use = (tool: string, input: unknown) => ({
+      action: tool,
+      about: words("usesClaude", { tool }),
+      input: JSON.stringify(input, null, 2),
+    })
     yield* claude.run({
       ...shared,
+      started: (auto) => Effect.sync(() => void autos.set(run, auto)),
       instructions: automation.source,
       model: automation.model,
       tools: automation.tools,
@@ -217,16 +261,41 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
         const { schema, definitions } = Schema.toJsonSchemaDocument(input)
         return { id, help, input: { ...schema, $defs: definitions } }
       }),
-      allow: (tool, input) =>
-        asked(run, "ask", {
-          action: tool,
-          about: words("usesClaude", { tool }),
-          input: JSON.stringify(input, null, 2),
-        }).pipe(
-          // Claude Code does not say how its own tools end.
+      allow: Effect.fnUntraced(function* (tool, input, { rules: suggested, unchecked }) {
+        const allowed = yield* rules.get
+        const known = suggested.length > 0 && suggested.every((rule) => allowed.includes(rule))
+        return yield* asked(
+          run,
+          known ? "allow" : "ask",
+          {
+            ...use(tool, input),
+            ...(suggested.length === 0 ? {} : { always: suggested }),
+            ...(unchecked ? { problem: words("unchecked") } : {}),
+          },
+          rules.add(suggested),
+        ).pipe(
+          // How it ends is not followed.
           Effect.tap((entry) => settle(run, entry, { outcome: "done", problem: null })),
           Effect.match({ onSuccess: () => true, onFailure: () => false }),
-        ),
+        )
+      }),
+      noted: Effect.fnUntraced(function* (tool, input, { outcome, why }) {
+        const problem =
+          outcome === "cut"
+            ? words("cut")
+            : why === null
+              ? null
+              : outcome === "refused"
+                ? words("refusedByClaude", { reason: why })
+                : literal(why)
+        yield* add(run, [
+          {
+            ...{ kind: "action", id: randomUUID(), at: yield* Clock.currentTimeMillis },
+            ...use(tool, input),
+            ...{ outcome, problem },
+          },
+        ])
+      }),
       say: say(run),
     })
   })
@@ -249,10 +318,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
 
   return {
     all: Effect.map(kept.get, (runs) => runs.map(summaryOf)),
-    find: Effect.fnUntraced(function* (id: string) {
-      const run = (yield* kept.get).find((one) => one.id === id)
-      return run ?? (yield* Failure.of("This run is not kept any more."))
-    }),
+    find,
     start: Effect.fn("runs.start")(function* (automation: Automation, event: Happening | null) {
       const id = yield* record(automation, event)
       yield* execute(id, automation, event).pipe(
@@ -263,6 +329,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
               ? end(id, "stopped", null)
               : end(id, "failed", Failure.reasonOf(exit.cause)),
         ),
+        Effect.ensuring(Effect.sync(() => void autos.delete(id))),
         FiberMap.run(fibers, id),
       )
       return id
@@ -272,10 +339,19 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({ hub, claude, permissi
       yield* end(yield* record(automation, event), "failed", why)
     }),
     stop: (id: string) => FiberMap.remove(fibers, id),
-    answer: Effect.fnUntraced(function* (entry: string, allow: boolean) {
+    answer: Effect.fnUntraced(function* (entry: string, answer: Answer) {
       const question = questions.get(entry)
       if (question === undefined) return yield* Failure.of("It does not wait for an answer.")
-      yield* Deferred.succeed(question, allow)
+      // Mine alone from here: another answer meanwhile would say the contrary.
+      questions.delete(entry)
+      if (answer === "always") yield* question.always
+      if (answer === "auto") {
+        yield* (autos.get(question.run) ?? Failure.of("Only Claude Code has an auto mode.")).pipe(
+          Effect.tapCause(() => Effect.sync(() => void questions.set(entry, question))),
+        )
+        yield* edit(question.run, (run) => ({ ...run, auto: true }))
+      }
+      yield* Deferred.succeed(question.answer, answer)
     }),
   }
 })

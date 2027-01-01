@@ -1,8 +1,9 @@
 import { mkdir, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { Failure } from "@daive/sdk/plugin"
 import { Effect } from "effect"
 import { afterEach, assert, beforeEach, describe, it } from "vitest"
-import { automations, waitingIn } from "../../shared/automations.ts"
+import { type Answer, automations, type Run, waitingIn } from "../../shared/automations.ts"
 import { core } from "../../shared/core.ts"
 import { makeFakeClaude } from "../../testing/FakeClaude.ts"
 import { notes } from "../../testing/notes/plugin.ts"
@@ -77,12 +78,133 @@ describe("an agent", () => {
         await ask(url, automations, (client) =>
           client
             .TurnOff({ id: run.automation })
-            .pipe(Effect.andThen(client.AnswerRun({ entry, allow: true }))),
+            .pipe(Effect.andThen(client.AnswerRun({ entry, answer: "yes" }))),
         )
         assert.strictEqual((await lastRun(url, "over")).status, "done")
         assert.deepStrictEqual(await notesOf(url), ["Hello", "one", "two", "About two"])
       },
       Answering,
+    )
+  })
+
+  /** Starts it, answers what it asks first, and gives the run once it is over. */
+  const runAnswering = async (url: string, answer: Answer) => {
+    await ask(url, automations, (client) => client.StartAutomation({ id: "agent:answer" }))
+    const run = await lastRun(url, "waiting")
+    const [{ id: entry } = { id: "" }] = waitingIn(run)
+    await say(url, entry, answer)
+    return run
+  }
+  /** Answers, and waits until the run took it. */
+  const say = async (url: string, entry: string, answer: Answer) => {
+    await ask(url, automations, (client) => client.AnswerRun({ entry, answer }))
+    for (let tries = 0; tries < 100; tries += 1) {
+      const [{ id } = { id: "" }] = await ask(url, automations, (client) => client.ListRuns())
+      const run = await ask(url, automations, (client) => client.ReadRun({ id }))
+      if (!waitingIn(run).some((one) => one.id === entry)) return
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+  }
+  const outcomes = ({ entries }: Run) =>
+    entries.flatMap((entry) => (entry.kind === "action" ? [[entry.action, entry.outcome]] : []))
+
+  it("is not asked again for what I always allow, until I say so", async () => {
+    await write("agents/answer.md", "---\nactions: notes.add\ntools: Bash\n---\nAnswer.")
+    await withDaive(
+      project.projectFolder,
+      CONFIG,
+      async (url) => {
+        const first = await runAnswering(url, "always")
+        assert.deepStrictEqual(waitingIn(first)[0]?.always, ["notes.add"])
+        const second = await lastRun(url, "waiting")
+        assert.deepStrictEqual(waitingIn(second)[0]?.always, ["Bash(git status:*)"])
+        const [{ id: entry } = { id: "" }] = waitingIn(second)
+        await say(url, entry, "always")
+        await lastRun(url, "over")
+
+        const actions = await ask(url, automations, (client) => client.ListActions())
+        assert.strictEqual(actions.find(({ id }) => id === "notes.add")?.permission, "allow")
+        const rule = "Bash(git status:*)"
+        const rules = () => ask(url, automations, (client) => client.ListToolRules())
+        assert.deepStrictEqual(await rules(), [rule])
+
+        await ask(url, automations, (client) => client.StartAutomation({ id: "agent:answer" }))
+        assert.deepStrictEqual(outcomes(await lastRun(url, "over")), [
+          ["notes.add", "done"],
+          ["Bash", "done"],
+        ])
+        await ask(url, automations, (client) => client.ForgetToolRule({ rule }))
+        assert.isEmpty(await rules())
+        await ask(url, automations, (client) => client.StartAutomation({ id: "agent:answer" }))
+        assert.deepStrictEqual(outcomes(await lastRun(url, "waiting")), [
+          ["notes.add", "done"],
+          ["Bash", "waiting"],
+        ])
+      },
+      makeFakeClaude(({ act, allow }) =>
+        act("notes.add", { note: "x" }).pipe(
+          Effect.andThen(
+            allow(
+              "Bash",
+              { command: "git status" },
+              { rules: ["Bash(git status:*)"], unchecked: false },
+            ),
+          ),
+          Effect.asVoid,
+        ),
+      ),
+    )
+  })
+
+  it("in auto mode, asks only for what Claude Code did not judge safe", async () => {
+    await write("agents/answer.md", AGENT)
+    await withDaive(
+      project.projectFolder,
+      CONFIG,
+      async (url) => {
+        await runAnswering(url, "auto")
+        const run = await lastRun(url, "waiting")
+        assert.isTrue(run.auto)
+        assert.deepStrictEqual(outcomes(run), [
+          ["notes.add", "done"],
+          ["notes.add", "done"],
+          ["Bash", "refused"],
+          ["notes.add", "waiting"],
+        ])
+        const actions = await ask(url, automations, (client) => client.ListActions())
+        assert.strictEqual(actions.find(({ id }) => id === "notes.add")?.permission, "ask")
+      },
+      makeFakeClaude(({ act, noted }) =>
+        Effect.gen(function* () {
+          // Before I turned it on, what was judged counts for nothing.
+          yield* act("notes.add", { note: "1" }, true)
+          yield* act("notes.add", { note: "2" }, true)
+          yield* noted("Bash", { command: "rm -rf /" }, { outcome: "refused", why: "No." })
+          yield* act("notes.add", { note: "3" })
+        }),
+      ),
+    )
+  })
+
+  it("keeps asking when Claude Code has no auto mode", async () => {
+    await write("agents/answer.md", AGENT)
+    await withDaive(
+      project.projectFolder,
+      CONFIG,
+      async (url) => {
+        let refused = false
+        await runAnswering(url, "auto").catch(() => {
+          refused = true
+        })
+        assert.isTrue(refused)
+        assert.lengthOf(waitingIn(await lastRun(url, "waiting")), 1)
+      },
+      makeFakeClaude(({ act, started }) =>
+        started(Failure.of("No auto mode.")).pipe(
+          Effect.andThen(act("notes.add", { note: "1" })),
+          Effect.asVoid,
+        ),
+      ),
     )
   })
 

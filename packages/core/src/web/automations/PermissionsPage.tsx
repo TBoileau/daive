@@ -1,6 +1,7 @@
 import { useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
+  Button,
   EmptyState,
   List,
   ListSkeleton,
@@ -13,7 +14,7 @@ import { ShieldCheck } from "lucide-react"
 import type { OfferedAction } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
 import { SettingsFrame } from "../settings/SettingsFrame.tsx"
-import { actionsAtom, client } from "./client.ts"
+import { actionsAtom, client, toolRulesAtom } from "./client.ts"
 
 /** What agents and scripts may do without asking me. */
 export const PermissionsPage = () => {
@@ -45,7 +46,39 @@ export const PermissionsPage = () => {
           </div>
         )}
       </AsyncContent>
+      <ToolRules />
     </SettingsFrame>
+  )
+}
+
+/** What I said “always” to, of the tools of Claude Code; nothing until I did. */
+const ToolRules = () => {
+  const t = useT(AutomationsMessages)
+  const { value: rules = [] } = useLoadable(toolRulesAtom)
+  const forget = useRun(client.mutation("ForgetToolRule"))
+  if (rules.length === 0) return null
+  return (
+    <Section title={t("toolRules")} description={t("toolRulesHint")}>
+      <List
+        aria-label={t("toolRules")}
+        items={rules}
+        getKey={(rule) => rule}
+        renderRow={(rule) => (
+          <Row
+            title={<span className="font-mono text-mono">{rule}</span>}
+            controls={
+              <Button
+                size="sm"
+                aria-label={t("forgetRule", { rule })}
+                onClick={() => void forget.run({ payload: { rule } })}
+              >
+                {t("asked")}
+              </Button>
+            }
+          />
+        )}
+      />
+    </Section>
   )
 }
 

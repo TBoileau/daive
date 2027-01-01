@@ -17,9 +17,31 @@ export interface AgentJob {
     readonly help: string
     readonly input: JsonSchema.JsonSchema
   }>
-  readonly act: (action: string, input: unknown) => Effect.Effect<unknown, Failure>
-  /** Asks the person before a tool of Claude Code is used. */
-  readonly allow: (tool: string, input: unknown) => Effect.Effect<boolean>
+  /** `judged`: the auto mode of Claude Code found it safe. */
+  readonly act: (
+    action: string,
+    input: unknown,
+    judged?: boolean,
+  ) => Effect.Effect<unknown, Failure>
+  /** Whether a tool of Claude Code may be used: asks the person, unless they always allow it. */
+  readonly allow: (
+    tool: string,
+    input: unknown,
+    call: {
+      /** What “always” would stand for: `Bash(git status:*)`. */
+      readonly rules: ReadonlyArray<string>
+      /** Its auto mode should have judged it, and could not. */
+      readonly unchecked: boolean
+    },
+  ) => Effect.Effect<boolean>
+  /** A tool was used, or refused, without a question. */
+  readonly noted: (
+    tool: string,
+    input: unknown,
+    end: { readonly outcome: "done" | "failed" | "refused" | "cut"; readonly why: string | null },
+  ) => Effect.Effect<void>
+  /** Gives, once it runs, how its auto mode is turned on. */
+  readonly started: (auto: Effect.Effect<void, Failure>) => Effect.Effect<void>
   readonly say: (text: string) => Effect.Effect<void>
 }
 
