@@ -57,7 +57,7 @@ export const PullRequestsMessages = defineMessages("pullRequests", {
     send: "Send the review",
     cancel: "Cancel",
     conversation: "Conversation",
-    files: "Files",
+    noChanges: "It changes no file.",
     checks: "Checks",
     noChecks: "No check runs on this pull request.",
     checkPassed: "Passed",
