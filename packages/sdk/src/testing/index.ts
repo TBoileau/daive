@@ -10,6 +10,7 @@ import {
   Events,
   PluginContext,
   ProjectFiles,
+  Runner,
   Settings,
   Waiting,
 } from "../server/index.ts"
@@ -100,6 +101,10 @@ export const pluginServices = (id: string) =>
     Layer.succeed(Waiting, Waiting.of({ show: () => Effect.void })),
     Layer.succeed(Actions, Actions.of({ provide: () => Effect.void })),
     Layer.succeed(Events, Events.of({ of: () => ({ emit: () => Effect.void }) })),
+    Layer.succeed(
+      Runner,
+      Runner.of({ start: ({ id }) => Effect.fail(Failure.of(`Nothing here runs "${id}".`)) }),
+    ),
     Layer.succeed(Documents, memory),
     memoryFiles().layer,
     Layer.succeed(Credentials, memory),
