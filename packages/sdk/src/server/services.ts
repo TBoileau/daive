@@ -1,5 +1,5 @@
 import { Context, type Effect, type Schema, type Stream } from "effect"
-import type { Failure, SettingsSpec, ValuesOf } from "../plugin/index.ts"
+import type { Failure, SettingsSpec, ValuesOf, WaitingItem } from "../plugin/index.ts"
 
 /** Where a plugin runs. */
 export class PluginContext extends Context.Service<
@@ -55,3 +55,12 @@ export class Settings extends Context.Service<
     }
   }
 >()("@daive/sdk/Settings") {}
+
+/** What waits for me, on the home page. */
+export class Waiting extends Context.Service<
+  Waiting,
+  {
+    /** Everything of this plugin that waits, the most pressing first: it replaces what it said. */
+    readonly show: (items: ReadonlyArray<WaitingItem>) => Effect.Effect<void>
+  }
+>()("@daive/sdk/Waiting") {}

@@ -1,7 +1,7 @@
 import { Effect, Layer, Stream, SubscriptionRef } from "effect"
 import { FetchHttpClient } from "effect/http"
 import type { SettingsSpec, ValuesOf } from "../plugin/index.ts"
-import { Changes, Contracts, Documents, PluginContext, Settings } from "../server/index.ts"
+import { Changes, Contracts, Documents, PluginContext, Settings, Waiting } from "../server/index.ts"
 
 /** Documents kept nowhere: each test starts from nothing. */
 export const MemoryDocuments = Layer.succeed(
@@ -37,6 +37,7 @@ export const pluginServices = (id: string) =>
   Layer.mergeAll(
     Layer.succeed(PluginContext, PluginContext.of({ id, projectFolder: "/project" })),
     Layer.succeed(Changes, Changes.of({ publish: Effect.void })),
+    Layer.succeed(Waiting, Waiting.of({ show: () => Effect.void })),
     MemoryDocuments,
     fixedSettings(),
     Contracts.layer,
