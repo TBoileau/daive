@@ -78,6 +78,9 @@ export const serveStore = <Item>(
   const [plugin = ""] = id.split(".")
   if (prefix === null) return served
   const cited = Effect.map(given.items, (items) => citedBy(items.map((item) => store.item(item))))
+  /** By its own id too: what was written when two were said the same is still right. */
+  const idOf = (id: string) =>
+    Effect.map(cited, (all) => all.find((one) => one.id === id)?.item.id ?? id)
   return Effect.andThen(
     served,
     serveReferences({
@@ -87,11 +90,11 @@ export const serveStore = <Item>(
           ...{ id, title, href, detail: null, state: null, icon: null, tint: null },
         })),
       ),
-      read: (id) =>
-        // By its own id too: what was written when two were said the same is still right.
-        Effect.map(cited, (all) => all.find((one) => one.id === id)?.item.id ?? id).pipe(
+      read: (id) => idOf(id).pipe(Effect.flatMap(find), Effect.flatMap(given.tell)),
+      item: (id) =>
+        idOf(id).pipe(
           Effect.flatMap(find),
-          Effect.flatMap(given.tell),
+          Effect.map((item) => ({ store: store.id, id: store.item(item).id })),
         ),
     }),
   )

@@ -1,7 +1,13 @@
 import { Effect } from "effect"
 import { Failure } from "../plugin/index.ts"
 import { jsonSchemaOf, type NamedSchemas } from "../schema/index.ts"
-import type { Reference, ReferenceKindInfo, Runnable, RunnableKindInfo } from "../work/index.ts"
+import type {
+  ItemRef,
+  Reference,
+  ReferenceKindInfo,
+  Runnable,
+  RunnableKindInfo,
+} from "../work/index.ts"
 import { Contracts, defineContract } from "./Contracts.ts"
 
 /** A kind of reference: what there is to point at, and what Claude reads of one. */
@@ -11,6 +17,8 @@ export interface ReferenceKind extends ReferenceKindInfo {
   readonly plugin?: string
   /** All there is to know of one, for Claude; `schemas` are those of the project. */
   readonly read: (id: string, schemas: NamedSchemas) => Effect.Effect<string, Failure>
+  /** The item of a store it is, for a kind of which something may start on one. */
+  readonly item?: (id: string) => Effect.Effect<ItemRef, Failure>
 }
 
 /** The kinds of the plugins that run, by prefix. */
