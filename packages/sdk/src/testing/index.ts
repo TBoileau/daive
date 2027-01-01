@@ -1,6 +1,6 @@
 import { Effect, Layer, Stream, SubscriptionRef } from "effect"
 import { FetchHttpClient } from "effect/http"
-import type { SettingsSpec, ValuesOf } from "../plugin/index.ts"
+import { initialOf, type SettingsSpec, type ValuesOf } from "../plugin/index.ts"
 import {
   Actions,
   Changes,
@@ -32,7 +32,10 @@ export const fixedSettings = (chosen: Readonly<Record<string, unknown>> = {}) =>
     Settings.of({
       of: <S extends SettingsSpec>({ settings }: { readonly settings: S }) => {
         const values = Object.fromEntries(
-          Object.entries(settings).map(([name, { initial }]) => [name, chosen[name] ?? initial]),
+          Object.entries(settings).map(([name, setting]) => [
+            name,
+            chosen[name] ?? initialOf(setting),
+          ]),
         ) as ValuesOf<S>
         return { get: Effect.succeed(values), changes: Stream.make(values) }
       },

@@ -1,16 +1,26 @@
 /** What a plugin declares (`@daive/sdk/plugin`): shared by its server side and its web side. */
-export { Account, ConnectionStatus } from "./connection.ts"
+export {
+  Account,
+  CALLBACK,
+  ConnectionStatus,
+  callbackOf,
+  connectionRpcs,
+} from "./connection.ts"
 export {
   type AnyPlugin,
   configurable,
+  defineConnector,
   definePlugin,
   type Plugin,
   type PluginEntry,
+  type PluginKind,
   RPC_PATH,
 } from "./definePlugin.ts"
 export { Failure } from "./Failure.ts"
 export {
   accepts,
+  type FixableOf,
+  initialOf,
   Setting,
   SettingsSpec,
   SettingValue,

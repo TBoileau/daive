@@ -2,9 +2,12 @@ import type { Text } from "@daive/ui/i18n"
 import { Schema } from "effect"
 import { type Rpc, RpcGroup } from "effect/rpc"
 import type { ServerPlugin } from "../server/defineServerPlugin.ts"
-import type { SettingsSpec, ValuesOf } from "./settings.ts"
+import type { FixableOf, SettingsSpec } from "./settings.ts"
 
 type EventNames = Readonly<Record<string, Text>>
+
+/** A connector feeds the others from a service outside; a plugin brings a notion and its pages. */
+export type PluginKind = "plugin" | "connector"
 
 /**
  * What a plugin is, for its server side and its web side alike: it holds data and schemas, no code
@@ -19,6 +22,7 @@ export interface Plugin<
 > {
   /** In its addresses, its files and its requests: `issues`. */
   readonly id: Id
+  readonly kind: PluginKind
   readonly name: Text
   readonly description: Text
   /** What `daive.config.ts` may say to it. */
@@ -32,7 +36,7 @@ export interface Plugin<
 }
 
 /** Any plugin, where only its words and its id matter. */
-export type AnyPlugin = Pick<Plugin, "id" | "name" | "description" | "settings" | "events">
+export type AnyPlugin = Pick<Plugin, "id" | "kind" | "name" | "description" | "settings" | "events">
 
 /** Where the server side of a plugin answers: `/api/rpc/issues`. */
 export const RPC_PATH = "/api/rpc"
@@ -60,6 +64,7 @@ export const definePlugin = <
   if (!ID.test(id)) throw new Error(`"${id}" is not a plugin id: lowercase letters, digits, "-"`)
   return {
     id,
+    kind: "plugin",
     name: given.name,
     description: given.description,
     // The defaults of the type parameters, which are what they are when nothing is given.
@@ -69,6 +74,12 @@ export const definePlugin = <
     rpcs: given.rpcs ?? (RpcGroup.make() as RpcGroup.Any as RpcGroup.RpcGroup<Rpcs>),
   }
 }
+
+/** Declares a connector, which is otherwise a plugin like any other. */
+export const defineConnector: typeof definePlugin = (id, given) => ({
+  ...definePlugin(id, given),
+  kind: "connector",
+})
 
 /** A plugin as `daive.config.ts` lists it: what it is, what it was told, where its two sides are. */
 export interface PluginEntry {
@@ -83,7 +94,7 @@ export interface PluginEntry {
 
 /** The options of a plugin, and `settings` for those the project fixes for everyone. */
 type Given<Options extends Schema.Top, Settings extends SettingsSpec> = Options["Encoded"] & {
-  readonly settings?: Partial<ValuesOf<Settings>>
+  readonly settings?: FixableOf<Settings>
 }
 
 type GivenArgs<Options extends Schema.Top, Settings extends SettingsSpec> =
