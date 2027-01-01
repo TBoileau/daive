@@ -19,6 +19,7 @@ export const AgentsPage = () => {
       files={useLoadable(agentsAtom)}
       hrefOf={agentHref}
       newHref={NEW_HREF}
+      more={({ model }) => model}
       onOffer={({ id, version, ...agent }, offered) =>
         void run({ payload: { id, was: version, agent: { ...agent, offered } } })
       }
