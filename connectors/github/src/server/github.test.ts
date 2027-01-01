@@ -170,6 +170,22 @@ describe("the pull requests of GitHub", () => {
 })
 
 describe("the issues of GitHub", () => {
+  it.live("say what blocks them, what they block and their pull requests", () =>
+    Effect.gen(function* () {
+      const { issues } = yield* connected
+      const all = yield* issues.list
+      const linksOf = Effect.fnUntraced(function* (key: string) {
+        const issue = all.find((one) => one.key === key)
+        if (issue === undefined || issues.links === undefined) return assert.fail("no links")
+        const { blockedBy, blocks, pullRequests } = yield* issues.links(issue)
+        return [blockedBy, blocks, pullRequests].map((some) => some?.map(({ key }) => key).sort())
+      })
+      assert.strictEqual(all.find(({ key }) => key === "shop#36")?.milestone, "Spring cleaning")
+      assert.deepStrictEqual(yield* linksOf("shop#36"), [["shop#35", "shop#37"], [], ["shop#43"]])
+      assert.deepStrictEqual(yield* linksOf("shop#37"), [[], ["shop#36"], []])
+    }).pipe(Effect.scoped),
+  )
+
   it.live("are created, changed and commented there", () =>
     Effect.gen(function* () {
       const { issues } = yield* connected

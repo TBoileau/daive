@@ -4,11 +4,12 @@ import type {
   IssuePatch,
   IssueSource,
   IssueState,
+  Linked,
 } from "@daive/plugin-issues/contract"
 import type { Account } from "@daive/sdk/plugin"
 import { Failure } from "@daive/sdk/plugin"
 import { listParts } from "@daive/sdk/server"
-import { Effect, Schema, type Stream } from "effect"
+import { Effect, Schema, type Stream, Struct } from "effect"
 import { GitHubMessages } from "../shared/messages.ts"
 import type { Api } from "./api.ts"
 import {
@@ -32,6 +33,8 @@ const STATES = [OPEN, COMPLETED, NOT_PLANNED]
 const FIELDS = `id number title body url state stateReason createdAt updatedAt
   repository { name url owner { login } } assignees(first: 10) { nodes { id login avatarUrl } }
   labels(first: 20) { nodes { name } } milestone { title url }`
+
+const LINKED = "nodes { id number title url state repository { name url owner { login } } }"
 
 const Node = Schema.Struct({
   id: Schema.String,
@@ -72,6 +75,7 @@ const issueOf = (node: Node, me: string): Issue => {
     mine: mine !== undefined,
     labels: node.labels?.nodes.map(({ name }) => name) ?? [],
     repository,
+    ...(node.milestone === null ? {} : { milestone: node.milestone.title }),
     url: node.url,
     createdAt: Date.parse(node.createdAt),
     updatedAt: Date.parse(node.updatedAt),
@@ -89,6 +93,31 @@ const issueOf = (node: Node, me: string): Issue => {
 }
 
 const Comments = Schema.Struct({ node: Schema.Struct({ comments: Nodes(Said) }) })
+
+const LinkedNode = Node.mapFields(
+  Struct.pick(["id", "number", "title", "url", "state", "repository"]),
+)
+
+/** What I may not see comes as `null`. */
+const LinkedNodes = Nodes(Schema.NullOr(LinkedNode))
+const Blocking = Schema.Struct({
+  node: Schema.Struct({ blockedBy: LinkedNodes, blocking: LinkedNodes }),
+})
+const ClosedBy = Schema.Struct({
+  /** `null` where pull requests are off. */
+  node: Schema.Struct({ closedByPullRequestsReferences: Schema.NullOr(LinkedNodes) }),
+})
+
+const linkedOf = (node: typeof LinkedNode.Type): Linked => ({
+  id: `${SOURCE}:${node.id}`,
+  key: placeAndKeyOf(node).key,
+  title: node.title,
+  over: node.state !== "OPEN",
+  url: node.url,
+})
+
+const allOf = ({ nodes }: typeof LinkedNodes.Type) =>
+  nodes.flatMap((node) => (node === null ? [] : [linkedOf(node)]))
 
 /** The issues of GitHub, as `account` sees and changes them. */
 export const makeIssueSource = ({
@@ -178,6 +207,47 @@ export const makeIssueSource = ({
             }),
           ),
       ),
+    links: Effect.fn("github.links")(function* ({ id }) {
+      const ask = <A, I>(operation: string, fields: string, schema: Schema.Codec<A, I>) =>
+        api.graphql(
+          operation,
+          `query ${operation}($id: ID!) { node(id: $id) { ... on Issue { ${fields} } } }`,
+          { id: ownId(id) },
+          schema,
+        )
+      const unknown = { blockedBy: null, blocks: null }
+      const [blocking, pullRequests] = yield* Effect.all(
+        [
+          ask(
+            "Blocking",
+            `blockedBy(first: 50) { ${LINKED} } blocking(first: 50) { ${LINKED} }`,
+            Blocking,
+          ).pipe(
+            Effect.map(({ node: { blockedBy, blocking } }) => ({
+              blockedBy: allOf(blockedBy),
+              blocks: allOf(blocking),
+            })),
+            // The server of a company may be older than this, and refuses what it does not know.
+            Effect.catch((failure) =>
+              /doesn't exist on type/.test(failure.message)
+                ? Effect.succeed(unknown)
+                : Effect.fail(failure),
+            ),
+          ),
+          ask(
+            "ClosedBy",
+            `closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { ${LINKED} }`,
+            ClosedBy,
+          ).pipe(
+            Effect.map(({ node: { closedByPullRequestsReferences: pulls } }) =>
+              pulls === null ? [] : allOf(pulls),
+            ),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      )
+      return { ...blocking, pullRequests }
+    }),
     create: Effect.fn("github.createIssue")(function* (target, { title, body, mine }) {
       const { createIssue } = yield* api.graphql(
         "createIssue",

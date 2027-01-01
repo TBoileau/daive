@@ -12,6 +12,14 @@ import { answers } from "./index.ts"
 
 const draft = { title: "Write it down", body: "", priority: 0, mine: true } as const
 
+const linked = (key: string) => ({
+  id: `acme:${key}`,
+  key,
+  title: key,
+  over: false,
+  url: `https://acme.test/${key}`,
+})
+
 /** A service with one issue, that may stop answering. */
 const makeService = () => {
   const started = { id: "s2", name: "Doing", type: "started" } as const
@@ -42,6 +50,8 @@ const makeService = () => {
       { id: "acme:api", name: "API", states: [issue.state, started], priorities: false },
     ]),
     comments: () => whenUp(() => []),
+    links: () =>
+      whenUp(() => ({ blockedBy: [linked("API-2")], blocks: [], pullRequests: [linked("api#3")] })),
     create: () => whenUp(() => held),
     update: (_issue, patch) =>
       whenUp(() => {
@@ -74,6 +84,8 @@ describe("the issues", () => {
       yield* ask.UpdateIssue({ id: note.id, patch: { title: "Written" } })
       const read = yield* ask.ReadIssue({ id: note.id })
       assert.strictEqual(read.issue.title, "Written")
+      // Notes of mine are tied to nothing, and do not pretend to know.
+      assert.isNull(yield* ask.ReadLinks({ id: note.id }))
       assert.strictEqual(read.issue.state.type, "started")
       assert.deepStrictEqual(
         read.live?.comments.map(({ body }) => body),
@@ -91,6 +103,8 @@ describe("the issues", () => {
       yield* Contracts.use((contracts) => contracts.provide(IssueSources, service.source))
       yield* ask.RefreshIssues()
       yield* ask.MoveIssue({ id: "acme:1", to: "started" })
+      const links = yield* ask.ReadLinks({ id: "acme:1" })
+      assert.strictEqual(links?.blockedBy?.[0]?.key, "API-2")
 
       service.stop()
       yield* ask.RefreshIssues()

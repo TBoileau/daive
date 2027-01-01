@@ -112,6 +112,9 @@ export const makeFakeLinear = Effect.fn("makeFakeLinear")(function* (port = 0) {
       labels: { nodes: [] },
       cycle: null,
       project: null,
+      projectMilestone: null,
+      blocks: [],
+      attachments: [],
       comments: [],
     }
     issues.unshift(change(issue, input))
@@ -146,6 +149,28 @@ export const makeFakeLinear = Effect.fn("makeFakeLinear")(function* (port = 0) {
       }
       case "Comments":
         return { body: { data: { issue: { comments: { nodes: one?.comments ?? [] } } } } }
+      case "Links": {
+        const related = (all: ReadonlyArray<FakeIssue>, as: string) => ({
+          nodes: all.map((issue) => ({ type: "blocks", [as]: issue })),
+        })
+        return {
+          body: {
+            data: {
+              issue: one && {
+                relations: related(
+                  issues.filter(({ id }) => one.blocks.includes(id)),
+                  "relatedIssue",
+                ),
+                inverseRelations: related(
+                  issues.filter(({ blocks }) => blocks.includes(one.id)),
+                  "issue",
+                ),
+                attachments: { nodes: one.attachments },
+              },
+            },
+          },
+        }
+      }
       case "CreateIssue":
         return { body: { data: { issueCreate: { issue: create(url.origin, variables.input) } } } }
       case "UpdateIssue":

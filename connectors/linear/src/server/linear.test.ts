@@ -108,7 +108,28 @@ describe("the issues of Linear", () => {
       assert.strictEqual(first?.state.type, "started")
       assert.deepStrictEqual(
         first?.extras.map(({ value }) => value),
-        ["14", "Smoother checkout", "3"],
+        ["14", "Smoother checkout", "Beta", "3"],
+      )
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("say what blocks them, what they block and their pull requests", () =>
+    Effect.gen(function* () {
+      const { source } = yield* connected
+      const first = (yield* source.list).find(({ key }) => key === "SHOP-101")
+      if (first === undefined || source.links === undefined) return assert.fail("no links")
+      assert.strictEqual(first.milestone, "Beta")
+      const { blocks, blockedBy, pullRequests } = yield* source.links(first)
+      assert.deepStrictEqual(
+        [blocks, blockedBy, pullRequests].map((some) => some?.map(({ key, over }) => [key, over])),
+        [
+          [
+            ["SHOP-102", false],
+            ["SHOP-104", false],
+          ],
+          [["SHOP-106", true]],
+          [["shop#41", false]],
+        ],
       )
     }).pipe(Effect.scoped),
   )

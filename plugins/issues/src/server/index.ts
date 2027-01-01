@@ -131,6 +131,10 @@ export const answers = (options: (typeof issues.options)["Type"]) =>
             ? { issue, source: source.name, live: live.success, problem: null }
             : { issue, source: source.name, live: null, problem: live.failure.reason }
         }),
+        ReadLinks: Effect.fnUntraced(function* ({ id }) {
+          const { item, source } = yield* mirror.find(id)
+          return source.links === undefined ? null : yield* source.links(item)
+        }),
         CreateIssue: ({ target, draft }) => create(target, draft),
         UpdateIssue: ({ id, patch }) => update(id, patch),
         MoveIssue: ({ id, to }) => move(id, to),

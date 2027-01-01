@@ -86,6 +86,7 @@ export const SdkMessages = defineMessages("sdk", {
     templateFailed: "It could not be shown",
     templateUndrawn: "Its code could not be loaded.",
     templateMisses: (p: { input: string }) => `“${p.input}” is missing, or is not right.`,
+    showMore: (p: { count: number }) => `Show more, ${p.count} left`,
     itemsUnreadable: "The items could not be read",
     runsUnreadable: "The runs could not be read",
     itemTitle: "Title",

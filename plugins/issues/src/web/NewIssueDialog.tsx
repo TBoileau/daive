@@ -1,6 +1,7 @@
 import { navigate, useLoadable, useRun } from "@daive/sdk/web"
 import { Button, Dialog, Field, Form, Input, Select, Switch, Textarea } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
+import { Plus } from "lucide-react"
 import { useState } from "react"
 import type { IssueDraft, Priority } from "../shared/issue.ts"
 import { issueHref } from "../shared/issue.ts"
@@ -8,15 +9,19 @@ import { IssuesMessages } from "../shared/messages.ts"
 import { client, targetsAtom } from "./client.ts"
 import { usePriorityOptions } from "./look.tsx"
 
-const EMPTY: IssueDraft = { title: "", body: "", priority: 0, mine: true }
+export const NewIssueButton = ({ onClick }: { readonly onClick: () => void }) => {
+  const t = useT(IssuesMessages)
+  return (
+    <Button variant="primary" icon={Plus} onClick={onClick}>
+      {t("newIssue")}
+    </Button>
+  )
+}
 
-export const NewIssueDialog = ({
-  open,
-  onOpenChange,
-}: {
-  readonly open: boolean
-  readonly onOpenChange: (open: boolean) => void
-}) => {
+export const EMPTY: IssueDraft = { title: "", body: "", priority: 0, mine: true }
+
+/** Writes an issue down, then opens it. */
+export const NewIssueDialog = ({ onClose }: { readonly onClose: () => void }) => {
   const t = useT(IssuesMessages)
   const priorities = usePriorityOptions()
   const { value } = useLoadable(targetsAtom)
@@ -30,20 +35,19 @@ export const NewIssueDialog = ({
     if (target === undefined || draft.title.trim() === "") return
     const created = await create.run({ payload: { target: target.id, draft } })
     if (created === null) return
-    setDraft(EMPTY)
-    onOpenChange(false)
+    onClose()
     navigate(issueHref(created.value.id))
   }
   return (
     <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
+      open
+      onOpenChange={onClose}
       size="lg"
       title={t("newIssue")}
       dirty={draft.title !== "" || draft.body !== ""}
       footer={
         <>
-          <Button onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
+          <Button onClick={onClose}>{t("cancel")}</Button>
           <Button
             variant="primary"
             pending={create.pending}

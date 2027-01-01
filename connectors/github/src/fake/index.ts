@@ -197,6 +197,8 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
       labels: { nodes: [] },
       milestone: null,
       comments: { nodes: [] },
+      waitsFor: [],
+      closedBy: [],
     }
     issues.unshift(issue)
     return issue
@@ -254,6 +256,20 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
             open: { nodes: all.filter(({ state }) => state === "OPEN") },
             over: {
               nodes: all.filter(({ state }) => state !== "OPEN").slice(0, variables.over),
+            },
+          },
+        })
+      }
+      case "Blocking":
+      case "ClosedBy": {
+        if (issue === undefined) return data({ node: null })
+        const mine = issues.filter(({ repository: { name } }) => name === issue.repository.name)
+        return data({
+          node: {
+            blockedBy: { nodes: mine.filter(({ number }) => issue.waitsFor.includes(number)) },
+            blocking: { nodes: mine.filter(({ waitsFor }) => waitsFor.includes(issue.number)) },
+            closedByPullRequestsReferences: {
+              nodes: pulls.filter(({ number }) => issue.closedBy.includes(number)),
             },
           },
         })

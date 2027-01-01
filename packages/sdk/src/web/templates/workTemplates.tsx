@@ -2,12 +2,12 @@ import { actionIconOf, List, RelativeTime, Row, StateMark, Table } from "@daive/
 import { useFormatters, useT, useText } from "@daive/ui/i18n/react"
 import type { TemplateComponent, TemplateGiven } from "../../contracts/ui/index.ts"
 import {
+  goesOn,
   ME,
   type StoreField,
   type StoreItem,
   type StoreValue,
   viewHref,
-  type WorkEntry,
 } from "../../work/index.ts"
 import { SdkMessages } from "../messages.ts"
 import { useLoadable } from "../query.ts"
@@ -126,9 +126,6 @@ const ItemNumber = (props: StoreTemplate) => {
     </TemplateBox>
   )
 }
-
-const goesOn = ({ state }: WorkEntry) =>
-  state !== "done" && state !== "failed" && state !== "stopped"
 
 /** The last runs of something, the one that runs first. */
 const Progress = ({

@@ -33,8 +33,10 @@ export {
   useRunnableEditor,
 } from "./runnables/useRunnableEditor.tsx"
 export { useStart } from "./runnables/useStart.tsx"
+export { ShowMore } from "./ShowMore.tsx"
 export { SourceIcons, SourceMark } from "./SourceMark.tsx"
 export { SourceProblems, SourcesFreshness } from "./Sources.tsx"
+export { Beside } from "./templates/Beside.tsx"
 export {
   HomeButton,
   type HomeButtonProps,
@@ -61,6 +63,7 @@ export {
   storesAtom,
   templatesAtom,
   viewsAtom,
+  workOfAtom,
   workspacesAtom,
 } from "./work/client.ts"
 export { descriptorsOf, descriptorsOfForm, filledIn, isUnfinished } from "./work/descriptors.ts"
@@ -69,5 +72,6 @@ export { Launcher, type LauncherProps, type LaunchRequest } from "./work/Launche
 export { RuleEditor, type RuleEditorProps } from "./work/RuleEditor.tsx"
 export { RunMenu, type RunMenuProps } from "./work/RunMenu.tsx"
 export { useDrawnFields } from "./work/useDrawnFields.ts"
+export { type InView, useInView } from "./work/useInView.ts"
 export { useStoreViews } from "./work/useStoreViews.ts"
 export { WorkList, type WorkListProps } from "./work/WorkList.tsx"

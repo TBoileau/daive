@@ -17,6 +17,9 @@ const OPEN = {
   values: STATE_TYPES.filter(isOpen),
 } as const satisfies Condition
 
+/** An issue, as a store knows it. */
+export const itemOf = ({ id }: Pick<Issue, "id">) => ({ store: issuesStore.id, id })
+
 /** The issues, whatever they come from. */
 export const issuesStore = defineStore<Issue>({
   id: "issues.issues",
@@ -66,6 +69,12 @@ export const issuesStore = defineStore<Issue>({
       label: words("project"),
       type: "choice",
       read: ({ project }) => project ?? null,
+    },
+    {
+      name: "milestone",
+      label: words("milestone"),
+      type: "choice",
+      read: ({ milestone }) => milestone ?? null,
     },
     { name: "place", label: words("place"), type: "choice", read: placeOf },
     { name: "source", label: words("source"), type: "choice", read: ({ source }) => source },

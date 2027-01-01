@@ -52,6 +52,15 @@ export interface FakeIssue {
   labels: { readonly nodes: ReadonlyArray<{ readonly name: string }> }
   cycle: { readonly number: number; readonly name: string | null } | null
   project: { readonly name: string; readonly url: string } | null
+  projectMilestone: { readonly name: string } | null
+  /** Ids of those it blocks. */
+  readonly blocks: ReadonlyArray<string>
+  readonly attachments: ReadonlyArray<{
+    readonly id: string
+    readonly title: string
+    readonly url: string
+    readonly metadata: unknown
+  }>
   readonly comments: Array<FakeComment>
 }
 
@@ -109,6 +118,9 @@ const SEED: ReadonlyArray<
   [1, 0, "Report asked by the finance team", 0, null, [], 3, ""],
 ]
 
+/** By position in the seed: what blocks what. */
+const BLOCKS: Readonly<Record<number, ReadonlyArray<string>>> = { 0: ["i-2", "i-4"], 5: ["i-1"] }
+
 export const seed = (url: string): Array<FakeIssue> =>
   SEED.map(([team, state, title, priority, assignee, labels, hours, description], index) => {
     const { key, states: all } = TEAMS[team] as (typeof TEAMS)[number]
@@ -132,6 +144,25 @@ export const seed = (url: string): Array<FakeIssue> =>
       cycle: state > 1 && state < 5 ? { number: 14, name: null } : null,
       project:
         team === 0 ? { name: "Smoother checkout", url: `${url}/acme/project/checkout` } : null,
+      projectMilestone: team === 0 ? { name: index % 2 === 0 ? "Beta" : "Launch" } : null,
+      blocks: BLOCKS[index] ?? [],
+      attachments:
+        index === 0
+          ? [
+              {
+                id: "a-1",
+                title: "Keep the discount of a cart",
+                url: "https://github.com/acme/shop/pull/41",
+                metadata: { status: "open" },
+              },
+              {
+                id: "a-2",
+                title: "The thread where it was told",
+                url: "https://chat.example.com/p/1",
+                metadata: {},
+              },
+            ]
+          : [],
       comments:
         index === 0
           ? [
