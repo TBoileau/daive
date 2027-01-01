@@ -18,6 +18,8 @@ export interface UiContribution {
   readonly navigationSections?: ReadonlyArray<NavigationSection>
   readonly palette?: ReadonlyArray<PaletteProvider>
   readonly shortcuts?: ReadonlyArray<ShortcutSpec>
+  /** On the page of the plugin, above its settings: how it is connected. */
+  readonly setup?: ComponentType
   /** Mounted once over every page, each in its own boundary; renders nothing until needed. */
   readonly overlays?: ReadonlyArray<ComponentType>
   /** Small controls in the bar under the page. */

@@ -1,5 +1,5 @@
 import { Context, type Effect, type Schema, type Stream } from "effect"
-import type { Failure } from "../plugin/index.ts"
+import type { Failure, SettingsSpec, ValuesOf } from "../plugin/index.ts"
 
 /** Where a plugin runs. */
 export class PluginContext extends Context.Service<
@@ -40,3 +40,18 @@ export class Documents extends Context.Service<
     ) => Effect.Effect<Document<A>, Failure>
   }
 >()("@daive/sdk/Documents") {}
+
+/** What a person chose for a plugin, its initial value where they chose nothing. */
+export class Settings extends Context.Service<
+  Settings,
+  {
+    /** `plugin` is the one that asks: it reads its own. */
+    readonly of: <S extends SettingsSpec>(plugin: {
+      readonly settings: S
+    }) => {
+      readonly get: Effect.Effect<ValuesOf<S>>
+      /** Those now, then each time one changes. */
+      readonly changes: Stream.Stream<ValuesOf<S>>
+    }
+  }
+>()("@daive/sdk/Settings") {}

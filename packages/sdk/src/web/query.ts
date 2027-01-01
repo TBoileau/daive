@@ -25,20 +25,20 @@ export const useLoadable = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>
 }
 
 /**
- * Runs an atom that changes something on the server. A failure is said in a toast; the promise
- * then gives `undefined`, so that a form stays open with what was typed.
+ * Runs an atom that changes something on the server. It gives what the server answered, or `null`
+ * after a failure, which a toast says: a form then stays open with what was typed.
  */
 export const useRun = <A, E, W>(atom: Atom.Writable<AsyncResult.AsyncResult<A, E>, W>) => {
   const text = useText()
   const pending = useAtomValue(atom, (result) => result.waiting)
   const set = useAtomSet(atom, { mode: "promiseExit" })
-  const run = async (input: W): Promise<A | undefined> => {
+  const run = async (input: W): Promise<{ readonly value: A } | null> => {
     const exit = await set(input)
-    if (Exit.isSuccess(exit)) return exit.value
+    if (Exit.isSuccess(exit)) return { value: exit.value }
     if (!Cause.hasInterruptsOnly(exit.cause)) {
       toast({ tone: "danger", title: text(Failure.reasonOf(exit.cause)) })
     }
-    return undefined
+    return null
   }
   return { run, pending }
 }

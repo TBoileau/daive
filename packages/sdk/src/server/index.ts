@@ -6,4 +6,4 @@ export {
   type PluginServices,
   type ServerPlugin,
 } from "./defineServerPlugin.ts"
-export { Changes, type Document, Documents, PluginContext } from "./services.ts"
+export { Changes, type Document, Documents, PluginContext, Settings } from "./services.ts"
