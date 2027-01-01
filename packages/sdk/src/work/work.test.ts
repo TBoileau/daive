@@ -1,3 +1,4 @@
+import { Option, Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import {
   type Condition,
@@ -7,6 +8,8 @@ import {
   itemsIn,
   placeIn,
   suggestedFilter,
+  WorkspaceRule,
+  withoutCredentials,
 } from "./index.ts"
 
 interface Ticket {
@@ -56,8 +59,9 @@ describe("the conditions of a view", () => {
     assert.strictEqual(found(on("points", "over", "2")), "1")
     assert.strictEqual(found(on("points", "under", "5")), "1")
     assert.strictEqual(found(on("points", "empty")), "2")
-    assert.strictEqual(found(on("labels", "is", "bug", "other")), "1")
-    assert.strictEqual(found(on("labels", "isNot", "bug")), "2")
+    assert.strictEqual(found(on("labels", "is", "Bug", "other")), "1")
+    assert.strictEqual(found(on("labels", "is", "bug")), "")
+    assert.strictEqual(found(on("labels", "isNot", "Bug")), "2")
     assert.strictEqual(found(on("labels", "notEmpty")), "1")
     assert.strictEqual(found(on("at", "within", "7")), "1")
     assert.strictEqual(found(on("at", "before", "7")), "2")
@@ -65,7 +69,7 @@ describe("the conditions of a view", () => {
   })
 
   it("must all be true, those being written aside", () => {
-    assert.strictEqual(found(on("labels", "is", "bug"), on("urgent", "is", "false")), "")
+    assert.strictEqual(found(on("labels", "is", "Bug"), on("urgent", "is", "false")), "")
     assert.strictEqual(found(on("labels", "is"), on("title", "contains", " ")), "1,2")
   })
 
@@ -92,6 +96,8 @@ describe("a workspace", () => {
       conditions: [on("labels", "is", "web")],
     })
     assert.isNull(suggest([]))
+    const two = suggest(["web", "@me", "bug"])
+    assert.lengthOf(two?.type === "filter" ? two.conditions : [], 2)
   })
 
   it("knows its repository by HTTPS and by SSH", () => {
@@ -99,14 +105,37 @@ describe("a workspace", () => {
       ["https://github.com/Acme/api.git", "git@github.com:acme/api"],
       ["ssh://git@ssh.github.com:443/acme/api.git", "https://github.com/acme/api/"],
       ["https://user@github.com/acme/api", "git@github.com:acme/api.git"],
+      ["git@github-work:acme/api.git", "https://github.com/acme/api"],
+      ["https://me:p@ss@github.com/acme/api", "git@github.com:acme/api"],
+      ["https://dev.azure.com/acme/web/_git/api", "git@ssh.dev.azure.com:v3/acme/web/api"],
+      ["/srv/git/acme/api.git", "https://github.com/acme/api"],
     ] as const
     for (const [a, b] of same) assert.isTrue(isSameRepository(a, b), `${a} ${b}`)
     const others = [
       ["https://github.com/acme/api", "https://gitlab.com/acme/api"],
       ["https://github.com/acme/api", "https://github.com/acme/api-docs"],
       ["https://github.com/acme/api", ""],
+      ["/api.git", "https://github.com/acme/api"],
     ] as const
     for (const [a, b] of others) assert.isFalse(isSameRepository(a, b), `${a} ${b}`)
+  })
+
+  it("keeps no rule that takes everything", () => {
+    const read = Schema.decodeUnknownOption(WorkspaceRule)
+    const rule = (...conditions: ReadonlyArray<Condition>) => ({
+      ...{ type: "filter", store: "a", conditions },
+    })
+    assert.isTrue(Option.isNone(read(rule())))
+    assert.isTrue(Option.isNone(read(rule(on("labels", "is", "x"), on("title", "is")))))
+    assert.isTrue(Option.isSome(read(rule(on("labels", "is", "x")))))
+  })
+
+  it("shows its address without what git signs in with", () => {
+    assert.strictEqual(
+      withoutCredentials("https://oauth2:a@b@github.com/acme/api"),
+      "https://github.com/acme/api",
+    )
+    assert.strictEqual(withoutCredentials("git@github.com:acme/api"), "git@github.com:acme/api")
   })
 
   it("has the places it can", () => {
@@ -114,6 +143,7 @@ describe("a workspace", () => {
     assert.strictEqual(placeIn("branch", repository, "fix"), "branch")
     assert.strictEqual(placeIn("branch", repository, null), "isolated")
     assert.strictEqual(placeIn("isolated", { kind: "folder" }, null), "folder")
+    assert.strictEqual(placeIn("none", repository, null), "none")
     assert.strictEqual(placeIn("folder", null, null), "none")
   })
 })

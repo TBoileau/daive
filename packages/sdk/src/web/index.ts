@@ -20,6 +20,6 @@ export {
 } from "./work/client.ts"
 export { descriptorsOf, descriptorsOfForm, filledIn } from "./work/descriptors.ts"
 export { Launcher, type LauncherProps, type LaunchRequest } from "./work/Launcher.tsx"
-export { RuleEditor, type RuleEditorProps, ruleIsWhole } from "./work/RuleEditor.tsx"
+export { RuleEditor, type RuleEditorProps } from "./work/RuleEditor.tsx"
 export { RunMenu, type RunMenuProps } from "./work/RunMenu.tsx"
 export { useStoreViews } from "./work/useStoreViews.ts"

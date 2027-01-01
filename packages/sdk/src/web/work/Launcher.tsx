@@ -1,8 +1,8 @@
 import { Field, LaunchDialog, PlacePicker, SchemaFields, Textarea, toast } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
 import { Result } from "effect"
-import { Folder } from "lucide-react"
-import { useEffect, useEffectEvent, useState } from "react"
+import { Folder, FolderX } from "lucide-react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { type SchemaFields as Inputs, type NamedSchemas, readValue } from "../../schema/index.ts"
 import {
   type ItemRef,
@@ -10,6 +10,7 @@ import {
   type LaunchTarget,
   placeIn,
   type RunPlace,
+  ruleIsWhole,
   type WorkspaceRule,
 } from "../../work/index.ts"
 import { SdkMessages } from "../messages.ts"
@@ -24,7 +25,10 @@ import {
   workspacesAtom,
 } from "./client.ts"
 import { descriptorsOf, filledIn } from "./descriptors.ts"
-import { RuleEditor, ruleIsWhole } from "./RuleEditor.tsx"
+import { RuleEditor } from "./RuleEditor.tsx"
+
+/** For who works in no workspace: no id is empty. */
+const NOWHERE = ""
 
 /** What someone asked to start. */
 export interface LaunchRequest {
@@ -52,7 +56,12 @@ export interface LauncherProps {
  */
 export const Launcher = ({ request, onClose }: LauncherProps) => {
   const plan = useRun(planLaunchAtom)
-  const launch = useLaunch(onClose)
+  const launch = useLaunch()
+  const current = useRef(request)
+  // Another may have been asked for while this one was starting.
+  const finish = (asked: LaunchRequest) => {
+    if (current.current === asked) onClose()
+  }
   const [planned, setPlanned] = useState<{
     readonly request: LaunchRequest
     readonly plan: LaunchPlan
@@ -64,10 +73,13 @@ export const Launcher = ({ request, onClose }: LauncherProps) => {
     const { workspace, place } = done.value
     const whole = workspace !== null && asked.inputs.length === 0 && asked.ask !== true
     // A refusal is then shown in the dialog, where it can be put right.
-    if (whole && (await launch.run(asked, { inputs: {}, workspace, place, rule: null }))) return
+    if (whole && (await launch.run(asked, { inputs: {}, workspace, place, rule: null }))) {
+      return finish(asked)
+    }
     if (isLast()) setPlanned({ request: asked, plan: done.value })
   })
   useEffect(() => {
+    current.current = request
     if (request === null) return
     let last = true
     void begin(request, () => last)
@@ -76,7 +88,7 @@ export const Launcher = ({ request, onClose }: LauncherProps) => {
     }
   }, [request])
   return planned === null || planned.request !== request ? null : (
-    <LaunchForm {...planned} launch={launch} onClose={onClose} />
+    <LaunchForm {...planned} launch={launch} onClose={() => finish(planned.request)} />
   )
 }
 
@@ -91,8 +103,15 @@ interface Chosen {
   readonly rule: WorkspaceRule | null
 }
 
+/** Whether something is about to start: a second click would start it twice. */
+export const useLaunching = () => {
+  const plan = useRun(planLaunchAtom)
+  const launch = useRun(launchAtom)
+  return plan.pending || launch.pending
+}
+
 /** Gives whether it started; a toast says why it did not. */
-const useLaunch = (onStarted: () => void) => {
+const useLaunch = () => {
   const t = useT(SdkMessages)
   const { run, pending } = useRun(launchAtom)
   return {
@@ -111,7 +130,6 @@ const useLaunch = (onStarted: () => void) => {
         reactivityKeys: REACTIVITY,
       })
       if (done === null) return false
-      onStarted()
       // One talks in a session: it is opened. A run is followed from where it was started.
       if (target.type === "session") navigate(done.value)
       else toast({ tone: "success", title: t("started", { name }), href: done.value })
@@ -135,7 +153,7 @@ const LaunchForm = ({
 }) => {
   const t = useT(SdkMessages)
   const text = useText()
-  const { value: work } = useLoadable(workspacesAtom)
+  const { value: work, state } = useLoadable(workspacesAtom)
   const { value: stores } = useLoadable(storesAtom)
   const { value: schemas = NO_SCHEMAS } = useLoadable(schemasAtom)
   const replan = useRun(planLaunchAtom)
@@ -148,11 +166,16 @@ const LaunchForm = ({
   const { item, name, inputs, target } = request
   const all = work?.workspaces ?? []
   const picked = all.find(({ id }) => id === workspace)
+  const ruleKind =
+    rule?.type === "kind" ? work?.ruleKinds.find(({ id }) => id === rule.kind) : undefined
   const store = stores?.find(({ id }) => id === item?.store)
 
   const pick = async (id: string | null) => {
     setWorkspace(id)
-    if (id === null) return
+    // What was planned is about the one before.
+    setPlan({ ...plan, because: null, branch: null })
+    setRule(null)
+    if (id === null || id === NOWHERE) return
     const done = await replan.run({ payload: { item: refOf(item), workspace: id } })
     if (done === null) return
     setPlan(done.value)
@@ -160,7 +183,7 @@ const LaunchForm = ({
     setRule(done.value.suggested)
   }
 
-  const given = filledIn(inputs, values)
+  const given = filledIn(inputs, values, schemas)
   const read = readValue(inputs, given, schemas)
   const missing = inputs.find((field) => field.required && given[field.name] === undefined)
   const disabledReason =
@@ -169,7 +192,10 @@ const LaunchForm = ({
       : Result.isFailure(read)
         ? t("inputWrong", { reason: text(read.failure.reason) })
         : undefined
-  const shownPlace = picked === undefined ? place : placeIn(place, picked, plan.branch)
+  const shownPlace =
+    picked === undefined
+      ? "none"
+      : placeIn(place === "none" ? "folder" : place, picked, plan.branch)
 
   return (
     <LaunchDialog
@@ -179,13 +205,22 @@ const LaunchForm = ({
       }}
       title={t("start", { name })}
       description={item?.title}
-      workspaces={all.map(({ id, name: label, path, available }) => ({
-        value: id,
-        label,
-        description: path,
-        icon: Folder,
-        disabledReason: available ? undefined : path,
-      }))}
+      error={state._tag === "Failed" ? state.error : undefined}
+      workspaces={[
+        ...all.map(({ id, name: label, path, available }) => ({
+          value: id,
+          label,
+          description: path,
+          icon: Folder,
+          disabledReason: available ? undefined : path,
+        })),
+        {
+          value: NOWHERE,
+          label: t("nowhere"),
+          description: t("nowhereHint"),
+          icon: FolderX,
+        },
+      ]}
       workspace={workspace}
       onWorkspaceChange={(id) => void pick(id)}
       because={plan.because === null ? undefined : text(plan.because)}
@@ -194,7 +229,7 @@ const LaunchForm = ({
           <RuleEditor rule={rule} onChange={setRule} store={store} kinds={work?.ruleKinds ?? []} />
         )
       }
-      ruleRefused={rule !== null && !ruleIsWhole(rule) ? t("ruleEmpty") : undefined}
+      ruleRefused={rule !== null && !ruleIsWhole(rule, ruleKind) ? t("ruleEmpty") : undefined}
       place={
         picked === undefined || shownPlace === "none" ? undefined : (
           <PlacePicker
@@ -209,13 +244,17 @@ const LaunchForm = ({
       disabledReason={disabledReason}
       onLaunch={(save) => {
         if (Result.isFailure(read)) return
-        void launch.run(request, {
-          inputs: read.success,
-          prompt,
-          workspace,
-          place: shownPlace,
-          rule: save ? rule : null,
-        })
+        void launch
+          .run(request, {
+            inputs: read.success,
+            prompt,
+            workspace: workspace === NOWHERE ? null : workspace,
+            place: shownPlace,
+            rule: save ? rule : null,
+          })
+          .then((started) => {
+            if (started) onClose()
+          })
       }}
     >
       {inputs.length === 0 ? null : (

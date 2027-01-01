@@ -43,9 +43,9 @@ export const useFilters = <F extends { readonly [Name in keyof F]: string }>(
 ) => {
   const filters = read(useSearch())
   const change = (next: Partial<F>) => {
-    // What another part of the page keeps in the address stays there.
+    // What is not changed stays as the address has it now: this may come late.
     const query = new URLSearchParams(location.search)
-    for (const [name, value] of Object.entries<string>({ ...filters, ...next })) {
+    for (const [name, value] of Object.entries<string>(next as Record<string, string>)) {
       if (value === "") query.delete(name)
       else query.set(name, value)
     }

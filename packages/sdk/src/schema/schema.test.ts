@@ -54,14 +54,23 @@ describe("a value described by a person", () => {
 describe("its JSON Schema", () => {
   it("says the same, and brings what it points at once", () => {
     const schema = jsonSchemaOf(FIELDS, NAMED)
-    assert.deepStrictEqual(fieldsOfJsonSchema(schema), FIELDS)
+    assert.deepStrictEqual(fieldsOfJsonSchema(jsonSchemaOf(FIELDS)), FIELDS)
     assert.deepStrictEqual(Object.keys(schema.$defs as object), ["person"])
   })
 
   it("says where it cannot be read", () => {
     const read = (of: unknown) => () =>
       fieldsOfJsonSchema({ type: "object", properties: { a: { type: "array", items: of } } })
-    for (const of of [{ anyOf: [] }, { enum: [1] }, { $ref: "https://x" }, { type: "null" }, 3]) {
+    for (const of of [
+      { anyOf: [] },
+      { enum: [1] },
+      { $ref: "https://x" },
+      { type: "null" },
+      3,
+      { type: "string", pattern: "a" },
+      { type: "integer" },
+      { type: "string", format: "date-time" },
+    ]) {
       try {
         read(of)()
         assert.fail("it was read")

@@ -6,7 +6,7 @@ import type { ItemRef } from "../../work/index.ts"
 import { SdkMessages } from "../messages.ts"
 import { useLoadable } from "../query.ts"
 import { runnablesAtom } from "./client.ts"
-import { Launcher, type LaunchRequest } from "./Launcher.tsx"
+import { Launcher, type LaunchRequest, useLaunching } from "./Launcher.tsx"
 
 export interface RunMenuProps {
   readonly item: ItemRef & { readonly title: string }
@@ -18,6 +18,7 @@ export const RunMenu = ({ item, size }: RunMenuProps) => {
   const t = useT(SdkMessages)
   const { value } = useLoadable(runnablesAtom)
   const [request, setRequest] = useState<LaunchRequest | null>(null)
+  const launching = useLaunching() && request !== null
   const offered = (value?.runnables ?? []).filter(
     ({ offered: shown, on }) => shown && on.includes(item.store),
   )
@@ -46,7 +47,7 @@ export const RunMenu = ({ item, size }: RunMenuProps) => {
         align="end"
         aria-label={t("runOn", { title: item.title })}
         trigger={
-          <Button variant="primary" size={size} icon={Play}>
+          <Button variant="primary" size={size} icon={Play} pending={launching}>
             {t("run")}
           </Button>
         }

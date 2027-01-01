@@ -1,11 +1,11 @@
-import { Context, Effect, Layer, Schema, type Scope } from "effect"
+import { Context, Effect, Layer, Redacted, Schema, SchemaAST, type Scope } from "effect"
 import {
   Headers,
   type HttpClient,
   type HttpServerRequest,
   type HttpServerResponse,
 } from "effect/http"
-import { type Rpc, RpcSchema, type RpcSerialization, RpcServer } from "effect/rpc"
+import { Rpc, RpcSchema, type RpcSerialization, RpcServer } from "effect/rpc"
 import { type About, Failure, type Plugin, RequestAbout } from "../plugin/index.ts"
 import type { Actions, Events } from "./automation.ts"
 import type { Contracts } from "./Contracts.ts"
@@ -40,7 +40,7 @@ export type PluginApp = Effect.Effect<
   Scope.Scope | HttpServerRequest.HttpServerRequest
 >
 
-/** A request of a plugin, for who makes it without its page: Dave, in my name. */
+/** A request of a plugin that Dave may make in my name, without its page. */
 export interface PluginRequest {
   /** `RefreshIssues` */
   readonly name: string
@@ -53,7 +53,7 @@ export interface PluginRequest {
 /** What a plugin answers, once it runs. */
 export interface StartedPlugin {
   readonly app: PluginApp
-  /** Those that give one answer: one that follows something is for a page. */
+  /** Not those a person alone makes, nor those that follow something: they are for a page. */
   readonly requests: ReadonlyArray<PluginRequest>
 }
 
@@ -76,32 +76,59 @@ const requestsOf = (
 ): ReadonlyArray<PluginRequest> =>
   // The group forgot what its requests are: each one is read with its own schemas.
   [...(group.requests as ReadonlyMap<string, Rpc.AnyWithProps>).values()]
-    .filter(({ successSchema }) => !RpcSchema.isStreamSchema(successSchema))
-    .map((rpc) => ({
+    .map((rpc) => ({ rpc, about: Context.get(rpc.annotations, RequestAbout) }))
+    .filter(
+      ({ rpc, about }) => about.access !== "person" && !RpcSchema.isStreamSchema(rpc.successSchema),
+    )
+    .map(({ rpc, about }) => ({
       name: rpc._tag,
-      about: Context.get(rpc.annotations, RequestAbout),
-      input: rpc.payloadSchema as unknown as Schema.Codec<unknown, unknown>,
+      about,
+      // As on the wire. What asks for nothing is given no argument, which a tool says with `{}`.
+      input: SchemaAST.isVoid(rpc.payloadSchema.ast)
+        ? NOTHING
+        : Schema.toCodecJson(rpc.payloadSchema as unknown as Schema.Codec<unknown, unknown>),
       make: Effect.fnUntraced(function* (input: unknown) {
         const { handler, context } = Context.getUnsafe(
           handlers,
           Context.Service<Rpc.Handler<string>>(rpc.key),
         )
-        const answer =
-          yield* // No client asks: what is not there is what a handler of a plugin never looks at.
-          (
-            handler(input, {
-              rpc,
-              headers: Headers.empty,
-              remoteParentSpan: undefined,
-            } as unknown as Parameters<typeof handler>[1]) as Effect.Effect<unknown, unknown>
-          ).pipe(Effect.provide(context), Effect.mapError(toFailure))
+        // No client asks: what is not there is what a handler of a plugin never looks at.
+        const answer = yield* Effect.suspend(
+          () =>
+            Rpc.unwrap(
+              handler(input, {
+                rpc,
+                headers: Headers.empty,
+                remoteParentSpan: undefined,
+              } as unknown as Parameters<typeof handler>[1]),
+            ) as Effect.Effect<unknown, unknown>,
+        ).pipe(
+          Effect.provide(context),
+          Effect.catchDefect((defect) => Effect.fail(defect)),
+          Effect.mapError(toFailure),
+        )
+        if (holdsSecret(answer)) return yield* Failure.of("What it answers holds a secret.")
         return yield* Schema.encodeUnknownEffect(
           Schema.toCodecJson(rpc.successSchema as unknown as Schema.Codec<unknown, unknown>),
         )(answer).pipe(Effect.mapError(toFailure))
       }),
     }))
 
-const toFailure = (error: unknown) => (error instanceof Failure ? error : Failure.from(error))
+const NOTHING: Schema.Codec<unknown, unknown> = Schema.Struct({})
+
+const toFailure = (error: unknown) =>
+  error instanceof Failure
+    ? error
+    : error instanceof Error || typeof error !== "object"
+      ? Failure.from(error)
+      : Failure.of(JSON.stringify(error))
+
+/** Written as JSON, a secret would be in clear. */
+const holdsSecret = (value: unknown): boolean =>
+  Redacted.isRedacted(value) ||
+  (Array.isArray(value)
+    ? value.some(holdsSecret)
+    : typeof value === "object" && value !== null && Object.values(value).some(holdsSecret))
 
 /**
  * The server side of a plugin: a layer that answers its requests, and whatever else it runs. A

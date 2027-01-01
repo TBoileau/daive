@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Schema, Scope, Stream } from "effect"
+import { Effect, Layer, Redacted, Schema, Scope, Stream } from "effect"
 import { Rpc, RpcGroup, RpcSerialization } from "effect/rpc"
-import { definePlugin, Failure, personal, reads } from "../plugin/index.ts"
+import { definePlugin, Failure, personal, reads, writes } from "../plugin/index.ts"
 import { pluginServices } from "../testing/index.ts"
 import { defineStore } from "../work/index.ts"
 import { Contracts } from "./Contracts.ts"
@@ -20,7 +20,10 @@ const clocks = definePlugin("clocks", {
       success: Clock,
       error: Failure,
     }).pipe(reads("The time.")),
-    Rpc.make("BreakClock", { error: Failure }),
+    Rpc.make("BreakClock", { error: Failure }).pipe(writes()),
+    Rpc.make("WindClock").pipe(writes()),
+    Rpc.make("ReadKey", { success: Schema.Redacted(Schema.String) }).pipe(reads()),
+    Rpc.make("Forgotten"),
     Rpc.make("SetPin", { payload: { pin: Schema.String } }).pipe(personal()),
     Rpc.make("Tick", { success: Schema.Number, stream: true }).pipe(reads()),
   ),
@@ -31,6 +34,9 @@ const started = defineServerPlugin(clocks, () =>
     ReadClock: ({ shift }) =>
       Effect.succeed({ at: Schema.decodeSync(Schema.DateTimeUtcFromMillis)(shift) }),
     BreakClock: () => Effect.fail(Failure.of("It is broken already.")),
+    WindClock: () => Rpc.fork(Effect.die(new Error("The spring broke."))),
+    ReadKey: () => Effect.succeed(Redacted.make("tok")),
+    Forgotten: () => Effect.void,
     SetPin: () => Effect.void,
     Tick: () => Stream.make(1),
   }),
@@ -47,14 +53,19 @@ describe("the requests of a plugin", () => {
         [
           ["ReadClock", "read"],
           ["BreakClock", "write"],
-          ["SetPin", "person"],
+          ["WindClock", "write"],
+          ["ReadKey", "read"],
         ],
       )
-      const [read, broken] = requests
+      const [read, broken, wind, key] = requests
       const input = yield* Schema.decodeUnknownEffect(read?.input ?? Schema.Never)({ shift: "12" })
       assert.deepStrictEqual(yield* read?.make(input) ?? Effect.die("gone"), { at: 12 })
       const failure = yield* Effect.flip(broken?.make(undefined) ?? Effect.die("gone"))
       assert.strictEqual(failure.message, "It is broken already.")
+      const died = yield* Effect.flip(wind?.make(undefined) ?? Effect.die("gone"))
+      assert.strictEqual(died.message, "The spring broke.")
+      const kept = yield* Effect.flip(key?.make(undefined) ?? Effect.die("gone"))
+      assert.notInclude(kept.message, "tok")
     }),
   )
 })

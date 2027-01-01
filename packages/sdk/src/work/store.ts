@@ -3,6 +3,7 @@ import { Text } from "../i18n/index.ts"
 import {
   type Condition,
   Conditions,
+  ME,
   matches,
   StoreField,
   type StoreValue,
@@ -90,6 +91,8 @@ export const fieldsOf = <Item>(
         return Array.isArray(value) ? value : value === null ? [] : [String(value)]
       }),
     )
+    held.delete("")
+    if (field.people === true) held.add(ME)
     return {
       ...field,
       options: [...held]

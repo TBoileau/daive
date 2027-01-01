@@ -1,7 +1,8 @@
+import { conditionIsWhole } from "@daive/ui/model"
 import { Schema } from "effect"
 import { Text } from "../i18n/index.ts"
-import { SettingsSpec, SettingValue } from "../plugin/settings.ts"
-import { Conditions } from "./condition.ts"
+import { accepts, initialOf, SettingsSpec, SettingValue } from "../plugin/settings.ts"
+import { Conditions, ME } from "./condition.ts"
 import type { StoreInfo, StoreItem } from "./store.ts"
 
 /**
@@ -12,7 +13,12 @@ export const WorkspaceRule = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("filter"),
     store: Schema.String,
-    conditions: Conditions,
+    // One that asks nothing would take every item.
+    conditions: Conditions.check(
+      Schema.makeFilter((all) => all.length > 0 && all.every(conditionIsWhole), {
+        expected: "at least one condition, and each with a value",
+      }),
+    ),
   }),
   Schema.Struct({
     type: Schema.Literal("kind"),
@@ -32,7 +38,7 @@ export const Workspace = Schema.Struct({
   path: Schema.String,
   /** A `folder` has no branches: nothing runs apart from what is in it. */
   kind: Schema.Literals(["repository", "folder"]),
-  /** Where it was cloned from, as git says. */
+  /** Where it was cloned from, without what git signs in with: see `withoutCredentials`. */
   remote: Schema.NullOr(Schema.String),
   defaultBranch: Schema.NullOr(Schema.String),
   /** Its folder is there. */
@@ -49,9 +55,19 @@ export const RuleKindInfo = Schema.Struct({
   /** "Is in the repository of the workspace". */
   name: Text,
   help: Schema.optionalKey(Text),
+  /** Never a secret: a rule is kept as it is, and shown. */
   form: SettingsSpec,
 })
 export type RuleKindInfo = typeof RuleKindInfo.Type
+
+/** Nothing is missing in it: it can be kept. `kind`: the one it names, when it is there. */
+export const ruleIsWhole = (rule: WorkspaceRule, kind?: RuleKindInfo): boolean =>
+  rule.type === "filter"
+    ? rule.conditions.length > 0 && rule.conditions.every(conditionIsWhole)
+    : kind === undefined ||
+      Object.entries(kind.form).every(([name, setting]) =>
+        accepts(setting, rule.values[name] ?? initialOf(setting)),
+      )
 
 /**
  * The rule that would find the workspace of `item` the next time, from the first field that says
@@ -64,30 +80,39 @@ export const suggestedFilter = (
   for (const field of store.belongs) {
     const held = item.values[field]
     const values = (Array.isArray(held) ? held : [held]).flatMap((one) =>
-      one === null || one === undefined || one === "" ? [] : [String(one)],
+      one === null || one === undefined || one === "" || one === ME ? [] : [String(one)],
     )
     if (values.length > 0) {
-      return { type: "filter", store: store.id, conditions: [{ field, operator: "is", values }] }
+      // All of them: any one would take items of other workspaces.
+      const conditions = values.map((value) => ({
+        field,
+        operator: "is" as const,
+        values: [value],
+      }))
+      return { type: "filter", store: store.id, conditions }
     }
   }
   return null
 }
 
-const SCP = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/\/)(.+)$/
-const ADDRESS = /^(?:https?|ssh|git|git\+ssh):\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/(.+)$/
-/** The host a service also answers SSH on, over 443: `ssh.github.com`. */
+const SCP = /^(?:[^/\s]*@)?([^@:/\s]+):(?!\/\/)(.+)$/
+const ADDRESS = /^(?:https?|ssh|git|git\+ssh):\/\/(?:[^/\s]*@)?([^@/:\s]+)(?::\d+)?\/(.+)$/
+/** The host a service also answers SSH on: `ssh.github.com`, `ssh.dev.azure.com`. */
 const SSH_HOST = /^(?:alt)?ssh\./
 
-const repositoryOf = (remote: string): { readonly host: string; readonly path: string } => {
+const repositoryOf = (remote: string): { readonly host: string | null; readonly path: string } => {
   const text = remote.trim()
-  const [, host = "", rest = text.replace(/^file:\/\//, "")] =
+  const [, host = null, rest = text.replace(/^file:\/\//, "")] =
     ADDRESS.exec(text) ?? (text.includes("://") ? null : SCP.exec(text)) ?? []
   return {
-    host: host.toLowerCase().replace(SSH_HOST, ""),
+    host: host?.toLowerCase().replace(SSH_HOST, "") ?? null,
     path: rest
       .replace(/[?#].*$/, "")
       .replace(/^\/+|\/+$/g, "")
       .replace(/\.git$/, "")
+      // Azure DevOps writes the same repository in two ways.
+      .replace(/^v3\/([^/]+\/[^/]+\/[^/]+)$/, "$1")
+      .replace("/_git/", "/")
       .toLowerCase(),
   }
 }
@@ -96,13 +121,17 @@ const repositoryOf = (remote: string): { readonly host: string; readonly path: s
 export const isSameRepository = (a: string, b: string): boolean => {
   const [one, other] = [repositoryOf(a), repositoryOf(b)]
   if (one.path === "" || other.path === "") return false
-  if (one.host !== "" && other.host !== "") {
-    return one.host === other.host && one.path === other.path
+  if (one.host !== null && other.host !== null) {
+    // Without a dot, it is the name an SSH config gives to a host: `github-work`.
+    const known = one.host.includes(".") && other.host.includes(".")
+    return one.path === other.path && (one.host === other.host || !known)
   }
+  if (one.path === other.path) return true
   // One on a disk names no host, and its path starts before the repository's.
-  return (
-    one.path === other.path ||
-    `/${one.path}`.endsWith(`/${other.path}`) ||
-    `/${other.path}`.endsWith(`/${one.path}`)
-  )
+  const [short, long] = [one.path, other.path].toSorted((x, y) => x.length - y.length)
+  return short?.includes("/") === true && `/${long}`.endsWith(`/${short}`)
 }
+
+/** An address as it can be shown: a token is often left in the one a repository is cloned from. */
+export const withoutCredentials = (remote: string): string =>
+  remote.replace(/^(https?:\/\/)[^/\s]*@/, "$1")

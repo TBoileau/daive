@@ -30,7 +30,9 @@ export {
 export {
   isSameRepository,
   RuleKindInfo,
+  ruleIsWhole,
   suggestedFilter,
   Workspace,
   WorkspaceRule,
+  withoutCredentials,
 } from "./workspace.ts"

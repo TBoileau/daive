@@ -1,4 +1,4 @@
-import type { FieldDescriptor } from "@daive/ui"
+import { emptyValueOf, type FieldDescriptor } from "@daive/ui"
 import type { Setting, SettingsSpec } from "../../plugin/index.ts"
 import type { NamedSchemas, SchemaField, SchemaFields, SchemaType } from "../../schema/index.ts"
 
@@ -75,20 +75,33 @@ export const descriptorsOf = (fields: SchemaFields, named: NamedSchemas = {}) =>
 
 /**
  * What was filled in, without what was left empty: an emptied field holds `""`, which is a text
- * like any other to who reads it. A toggle nobody touched says no.
+ * like any other to who reads it. What is required and was not touched is what its form shows: a
+ * toggle says no, a list is empty.
  */
 export const filledIn = (
+  fields: SchemaFields,
+  values: Readonly<Record<string, unknown>>,
+  named: NamedSchemas = {},
+) =>
+  given(fields, {
+    ...Object.fromEntries(
+      descriptorsOf(fields, named)
+        .filter(({ required }) => required)
+        .map((field) => [field.name, emptyValueOf(field)]),
+    ),
+    ...values,
+  })
+
+const given = (
   fields: SchemaFields,
   values: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> =>
   Object.fromEntries(
     fields.flatMap(({ name, type, required }) => {
       const value = values[name]
-      if (value === undefined || value === null || value === "") {
-        return required && type.kind === "boolean" ? [[name, false]] : []
-      }
+      if (value === undefined || value === null || value === "") return []
       if (type.kind !== "object" || typeof value !== "object") return [[name, value]]
-      const held = filledIn(type.fields, value as Readonly<Record<string, unknown>>)
+      const held = given(type.fields, value as Readonly<Record<string, unknown>>)
       return required || Object.keys(held).length > 0 ? [[name, held]] : []
     }),
   )

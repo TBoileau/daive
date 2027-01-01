@@ -1,3 +1,4 @@
+import { isFieldName } from "@daive/ui/model"
 import type { NamedSchemas, SchemaField, SchemaFields, SchemaType } from "./fields.ts"
 import { refsOf } from "./fields.ts"
 
@@ -73,10 +74,33 @@ export class Unreadable extends Error {
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-const FORMATS = { markdown: "markdown", date: "date", "date-time": "date", uri: "url" } as const
+const FORMATS = { markdown: "markdown", date: "date", uri: "url" } as const
+
+/** What each type may say: a word that is dropped would let through what it forbids. */
+const WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  string: ["enum", "format"],
+  array: ["items"],
+  object: ["properties", "required", "additionalProperties"],
+}
+const ALWAYS = ["$schema", "$id", "title", "description", "type"]
+
+const checkWords = (schema: Readonly<Record<string, unknown>>, at: string) => {
+  const known =
+    "$ref" in schema ? ["$ref"] : "enum" in schema ? ["enum"] : (WORDS[String(schema.type)] ?? [])
+  const unread = Object.keys(schema).find((word) => !ALWAYS.includes(word) && !known.includes(word))
+  if (unread === "$defs") throw new Unreadable(at, "What it defines is a schema of its own.")
+  if (unread !== undefined) throw new Unreadable(at, `No field can say "${unread}".`)
+  if (schema.format !== undefined && !Object.hasOwn(FORMATS, String(schema.format))) {
+    throw new Unreadable(at, `No field is a "${String(schema.format)}".`)
+  }
+  if (schema.additionalProperties !== undefined && schema.additionalProperties !== false) {
+    throw new Unreadable(at, 'No field can say "additionalProperties".')
+  }
+}
 
 const typeFrom = (schema: unknown, at: string): SchemaType => {
   if (!isRecord(schema)) throw new Unreadable(at, "It is not a JSON Schema.")
+  checkWords(schema, at)
   const { $ref: ref, enum: options, type, items, format } = schema
   if (typeof ref === "string") {
     if (!ref.startsWith(DEFS)) throw new Unreadable(at, `It points out of ${DEFS}.`)
@@ -91,13 +115,9 @@ const typeFrom = (schema: unknown, at: string): SchemaType => {
   switch (type) {
     case "string":
       return {
-        kind:
-          typeof format === "string" && Object.hasOwn(FORMATS, format)
-            ? FORMATS[format as keyof typeof FORMATS]
-            : "text",
+        kind: format === undefined ? "text" : FORMATS[format as keyof typeof FORMATS],
       }
     case "number":
-    case "integer":
       return { kind: "number" }
     case "boolean":
       return { kind: "boolean" }
@@ -107,11 +127,8 @@ const typeFrom = (schema: unknown, at: string): SchemaType => {
       return isRecord(schema.properties)
         ? { kind: "object", fields: fieldsFrom(schema, at) }
         : { kind: "json" }
-    case undefined: {
-      const unread = ["anyOf", "oneOf", "allOf", "not", "const"].find((word) => word in schema)
-      if (unread !== undefined) throw new Unreadable(at, `"${unread}" has no field for it.`)
+    case undefined:
       return { kind: "json" }
-    }
     default:
       throw new Unreadable(at, `"${String(type)}" is no type of a field.`)
   }
@@ -122,7 +139,7 @@ const fieldsFrom = (schema: Readonly<Record<string, unknown>>, at: string): Sche
   if (!isRecord(properties)) throw new Unreadable(at, 'It has no "properties".')
   return Object.entries(properties).map(([name, of]): SchemaField => {
     const where = at === "" ? name : `${at}.${name}`
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    if (!isFieldName(name)) {
       throw new Unreadable(where, "A name is letters, digits and _.")
     }
     const type = typeFrom(of, where)
@@ -140,5 +157,6 @@ const fieldsFrom = (schema: Readonly<Record<string, unknown>>, at: string): Sche
 /** The fields a JSON Schema describes. Throws `Unreadable` where they cannot say as much. */
 export const fieldsOfJsonSchema = (schema: unknown): SchemaFields => {
   if (!isRecord(schema)) throw new Unreadable("", "It is not a JSON Schema.")
+  checkWords({ type: "object", ...schema }, "")
   return fieldsFrom(schema, "")
 }

@@ -1,4 +1,9 @@
-import type { SchemaField as UiField, SchemaType as UiType } from "@daive/ui"
+import {
+  isFieldName,
+  schemaIsWhole,
+  type SchemaField as UiField,
+  type SchemaType as UiType,
+} from "@daive/ui/model"
 import { Result, Schema } from "effect"
 import { Failure } from "../plugin/Failure.ts"
 
@@ -10,7 +15,9 @@ export type SchemaType = UiType
 export type SchemaField = UiField
 export type SchemaFields = ReadonlyArray<SchemaField>
 
-const Name = Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]*$/))
+const Name = Schema.String.check(
+  Schema.makeFilter(isFieldName, { expected: "a name of letters, digits and _" }),
+)
 
 export const SchemaType: Schema.Codec<SchemaType> = Schema.Union([
   Schema.Struct({
@@ -35,7 +42,11 @@ export const SchemaField: Schema.Codec<SchemaField> = Schema.Struct({
   required: Schema.Boolean,
   type: SchemaType,
 })
-export const SchemaFields: Schema.Codec<SchemaFields> = Schema.Array(SchemaField)
+export const SchemaFields: Schema.Codec<SchemaFields> = Schema.Array(SchemaField).check(
+  Schema.makeFilter(schemaIsWhole, {
+    expected: "fields with a name each, choices with options, and at most three levels",
+  }),
+)
 
 /** The schemas of a project, by name: what a `ref` points at. */
 export type NamedSchemas = Readonly<Record<string, SchemaFields>>

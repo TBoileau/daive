@@ -1,4 +1,4 @@
-import type { Condition as UiCondition } from "@daive/ui"
+import { conditionIsWhole, type Condition as UiCondition } from "@daive/ui/model"
 import { Schema } from "effect"
 import { Text } from "../i18n/index.ts"
 
@@ -28,8 +28,13 @@ export const Conditions = Schema.Array(Condition)
 export const StoreField = Schema.Struct({
   name: Schema.String,
   label: Text,
-  /** A `date` is in ms since the epoch. A `choice` may hold several: labels, reviewers. */
+  /**
+   * A `date` is in ms since the epoch. A `choice` may hold several: labels, reviewers, where one
+   * that is me is `ME` too.
+   */
   type: Schema.Literals(["text", "number", "choice", "date", "boolean"]),
+  /** A `choice` of people: I am always one of them. */
+  people: Schema.optionalKey(Schema.Boolean),
   options: Schema.optionalKey(Schema.Array(Schema.Struct({ value: Schema.String, label: Text }))),
 })
 export type StoreField = typeof StoreField.Type
@@ -51,11 +56,8 @@ export const ME = "@me"
 
 const DAY = 24 * 60 * 60 * 1000
 
-const isSaid = ({ operator, values }: Condition) =>
-  operator === "empty" || operator === "notEmpty" || values.some((value) => value.trim() !== "")
-
 /** The conditions that ask something: one being written asks nothing yet. */
-export const saidOf = (conditions: ReadonlyArray<Condition>) => conditions.filter(isSaid)
+export const saidOf = (conditions: ReadonlyArray<Condition>) => conditions.filter(conditionIsWhole)
 
 const holds = (
   type: StoreField["type"],
@@ -63,10 +65,12 @@ const holds = (
   { operator, values }: Condition,
   now: number,
 ): boolean => {
+  // A choice is picked, not typed: two ids may differ by their case alone.
+  const plain = (text: string) => (type === "choice" ? text : text.trim().toLowerCase())
   const all = (Array.isArray(held) ? held : held === null || held === "" ? [] : [held]).map(
-    (one: string | number | boolean) => String(one).toLowerCase(),
+    (one: string | number | boolean) => plain(String(one)),
   )
-  const wanted = values.map((value) => value.trim().toLowerCase()).filter((value) => value !== "")
+  const wanted = values.map(plain).filter((value) => value !== "")
   const is = () =>
     type === "number"
       ? all.some((one) => wanted.some((value) => Number(one) === Number(value)))
@@ -88,7 +92,7 @@ const holds = (
     case "under":
       return compares((one, value) => one < value)
     case "within":
-      return compares((one, days) => one >= now - days * DAY)
+      return compares((one, days) => one >= now - days * DAY && one <= now)
     case "before":
       return compares((one, days) => one < now - days * DAY)
     case "empty":

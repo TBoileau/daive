@@ -4,8 +4,9 @@ import { Context } from "effect"
  * Who may make a request besides the page it was written for. Dave does in the interface all that
  * a person can: it reads freely, and asks before it changes something.
  * - `read`: it changes nothing
- * - `write`: it changes something; what does not say is taken for one
- * - `person`: a secret, a consent, an answer that is a person's to give. Dave never makes it
+ * - `write`: it changes something
+ * - `person`: a secret, a consent, an answer that is a person's to give. Dave never makes it, nor
+ *   what says nothing of itself
  */
 export type Access = "read" | "write" | "person"
 
@@ -17,7 +18,7 @@ export interface About {
 }
 
 export const RequestAbout = Context.Reference<About>("@daive/sdk/RequestAbout", {
-  defaultValue: () => ({ access: "write", help: null }),
+  defaultValue: () => ({ access: "person", help: null }),
 })
 
 interface Annotated<Self> {

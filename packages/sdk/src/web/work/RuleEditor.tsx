@@ -1,4 +1,4 @@
-import { ConditionEditor, conditionIsWhole, SchemaFields, Select } from "@daive/ui"
+import { ConditionEditor, SchemaFields, Select } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
 import { initialOf, type SettingValue } from "../../plugin/index.ts"
 import type { RuleKindInfo, StoreInfo, WorkspaceRule } from "../../work/index.ts"
@@ -17,10 +17,6 @@ export interface RuleEditorProps {
   /** Those plugins bring, for any store. */
   readonly kinds: ReadonlyArray<RuleKindInfo>
 }
-
-/** It says something: one without a condition would take every item. */
-export const ruleIsWhole = (rule: WorkspaceRule) =>
-  rule.type === "kind" || rule.conditions.some(conditionIsWhole)
 
 /** Which items of a store belong to a workspace: conditions on them, or a rule of a plugin. */
 export const RuleEditor = ({ rule, onChange, store, kinds }: RuleEditorProps) => {

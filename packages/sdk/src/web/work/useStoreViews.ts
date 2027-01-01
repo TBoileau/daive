@@ -22,6 +22,12 @@ const readKept = Schema.decodeUnknownOption(Kept)
 const writeKept = Schema.encodeSync(Kept)
 const NONE: ReadonlyArray<View> = []
 
+/** Whether I am still where I was: an answer that comes late must not take me back. */
+const stayed = () => {
+  const { pathname, search } = location
+  return () => location.pathname === pathname && location.search === search
+}
+
 const inAddress = (query: URLSearchParams) => ({
   view: query.get("view") ?? "",
   filters: query.get("filters") ?? "",
@@ -81,11 +87,14 @@ export const useStoreViews = <Item>(
       onSave: async (id) => {
         const view = viewOf(id)
         if (view === undefined) return
-        if ((await keep(id, text(view.name), conditions)) !== null) change({ filters: "" })
+        const here = stayed()
+        const kept = await keep(id, text(view.name), conditions)
+        if (kept !== null && here()) change({ filters: "" })
       },
       onSaveAs: async (name) => {
+        const here = stayed()
         const view = await keep(null, name, conditions)
-        if (view !== null) change({ view, filters: "" })
+        if (view !== null && here()) change({ view, filters: "" })
         return view !== null
       },
       onRename: async (id, name) => {
@@ -93,8 +102,9 @@ export const useStoreViews = <Item>(
         return view !== undefined && (await keep(id, name, view.conditions)) !== null
       },
       onRemove: async (id) => {
+        const here = stayed()
         const done = await remove.run({ payload: { id }, reactivityKeys: REACTIVITY })
-        if (done !== null && id === current?.id) change({ view: "", filters: "" })
+        if (done !== null && id === current?.id && here()) change({ view: "", filters: "" })
       },
     },
   }
