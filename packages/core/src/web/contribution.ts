@@ -1,31 +1,32 @@
 import type { UiContribution } from "@daive/sdk/contracts/ui"
 import { SdkMessages } from "@daive/sdk/web"
-import { Blocks, House, Settings } from "lucide-react"
+import { House } from "lucide-react"
 import { CoreMessages } from "../shared/messages.ts"
+import { PermissionsPage } from "./automations/PermissionsPage.tsx"
 import { HomePage } from "./home/HomePage.tsx"
 import { PluginPage } from "./plugins/PluginPage.tsx"
-import { PluginsPage } from "./plugins/PluginsPage.tsx"
+import { LimitsPage } from "./quotas/LimitsPage.tsx"
+import { ClaudePage } from "./settings/claude/ClaudePage.tsx"
+import { ClaudeMessages } from "./settings/claude/messages.ts"
+import { GeneralPage } from "./settings/GeneralPage.tsx"
 
-import { SettingsPage } from "./settings/SettingsPage.tsx"
+const words = CoreMessages.text
 
 /** What the core itself brings to the interface, declared as anyone else would. */
 export const coreContribution = {
-  catalogs: [CoreMessages, SdkMessages],
+  catalogs: [CoreMessages, ClaudeMessages, SdkMessages],
   pages: [
-    { path: "/", component: HomePage, title: CoreMessages.text("home") },
-    { path: "/plugins", component: PluginsPage, title: CoreMessages.text("plugins") },
-    { path: "/plugins/:id", component: PluginPage, title: CoreMessages.text("plugins") },
-    { path: "/settings", component: SettingsPage, title: CoreMessages.text("settings") },
+    { path: "/", component: HomePage, title: words("home") },
+    { path: "/settings", component: GeneralPage, title: words("settings") },
+    ...["/settings/claude", "/settings/claude/:section"].map((path) => ({
+      path,
+      component: ClaudePage,
+      title: words("claudeCode"),
+      frame: "claude",
+    })),
+    { path: "/settings/permissions", component: PermissionsPage, title: words("agentPermissions") },
+    { path: "/settings/limits", component: LimitsPage, title: words("quotas") },
+    { path: "/settings/plugins/:id", component: PluginPage, title: words("plugins") },
   ],
-  navigation: [
-    { label: CoreMessages.text("home"), icon: House, path: "/" },
-    { label: CoreMessages.text("plugins"), icon: Blocks, path: "/plugins", category: "tooling" },
-    {
-      label: CoreMessages.text("settings"),
-      icon: Settings,
-      path: "/settings",
-      category: "tooling",
-      order: 200,
-    },
-  ],
+  navigation: [{ label: words("home"), icon: House, path: "/" }],
 } satisfies UiContribution

@@ -10,33 +10,48 @@ import type { NodeHandler } from "./webHandler.ts"
 const WEB_FOLDER = fileURLToPath(new URL("../web", import.meta.url))
 const CACHE_FOLDER = fileURLToPath(new URL("../../node_modules/.vite", import.meta.url))
 
-/** The web side of a plugin that runs. */
+/** The web side of a plugin. */
 export interface WebModule {
   readonly id: string
   /** Its path on this computer. */
   readonly file: string
+  /** One that does not run still gives its words: its name is shown. */
+  readonly runs: boolean
 }
 
 const PLUGINS = "virtual:daive/plugins"
 
 /** Gives the page the plugins of the project, and their sources to Tailwind. */
-const pluginModules = (modules: ReadonlyArray<WebModule>): Plugin => ({
+const pluginModules = (modules: () => ReadonlyArray<WebModule>): Plugin => ({
   name: "daive:plugins",
   enforce: "pre",
   resolveId: (id) => (id === PLUGINS ? `\0${PLUGINS}` : undefined),
   load: (id) =>
     id === `\0${PLUGINS}`
-      ? `export default [${modules
+      ? `export default [${modules()
           .map(
-            ({ id, file }) =>
-              `{ id: ${JSON.stringify(id)}, load: () => import(${JSON.stringify(file)}) }`,
+            ({ id, file, runs }) =>
+              `{ id: ${JSON.stringify(id)}, runs: ${runs}, load: () => import(${JSON.stringify(file)}) }`,
           )
           .join(",")}]`
       : undefined,
+  configureServer: (server) => {
+    server.middlewares.use((request, _response, next) => {
+      // Vite keeps what it made once, and a plugin may have been turned on or off since.
+      if (request.url?.includes(PLUGINS)) {
+        const { moduleGraph } = server.environments.client
+        const made = moduleGraph.getModuleById(`\0${PLUGINS}`)
+        if (made !== undefined) moduleGraph.invalidateModule(made)
+      }
+      next()
+    })
+  },
   transform: (code, id) =>
     // A `<link>` asks for it with a query.
     id.split("?")[0] === join(WEB_FOLDER, "index.css")
-      ? [code, ...modules.map(({ file }) => `@source ${JSON.stringify(dirname(file))};`)].join("\n")
+      ? [code, ...modules().map(({ file }) => `@source ${JSON.stringify(dirname(file))};`)].join(
+          "\n",
+        )
       : undefined,
 })
 
@@ -58,9 +73,10 @@ const api = (handler: NodeHandler): Plugin => ({
 export const serveWeb = Effect.fn("serveWeb")(function* (options: {
   readonly port: number
   readonly handler: NodeHandler
-  readonly modules: ReadonlyArray<WebModule>
+  /** All of them, always; whether each one runs, as it is now. */
+  readonly modules: () => ReadonlyArray<WebModule>
 }) {
-  const files = options.modules.map(({ file }) => file)
+  const files = options.modules().map(({ file }) => file)
   return yield* Effect.acquireRelease(
     Effect.promise(async () => {
       const server = await createServer({

@@ -13,13 +13,16 @@ import { Shell } from "./shell/Shell.tsx"
 /** The app, with the plugins of the project. */
 export const App = ({
   plugins,
+  idle = [],
   failed = [],
 }: {
   readonly plugins: ReadonlyArray<WebPlugin>
+  /** Those that do not run: only known by their name. */
+  readonly idle?: ReadonlyArray<WebPlugin>
   readonly failed?: ReadonlyArray<FailedPlugin>
 }) => {
   const [{ app, registry }] = useState(() => {
-    const app = assemble(coreContribution, [automationsWeb, ...plugins])
+    const app = assemble(coreContribution, [automationsWeb, ...plugins], idle)
     const registry = new CatalogRegistry()
     for (const catalog of new Set([...componentsCatalogs, ...app.catalogs]))
       registry.register(catalog)

@@ -1,8 +1,9 @@
-import { readFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { request } from "node:http"
-import { join } from "node:path"
-import { Effect } from "effect"
+import { basename, join } from "node:path"
+import { Effect, Redacted } from "effect"
 import { afterEach, assert, beforeEach, describe, it } from "vitest"
+import { automations } from "../shared/automations.ts"
 import { core } from "../shared/core.ts"
 import { notes } from "../testing/notes/plugin.ts"
 import { ask, makeProject, NOTES, withDaive as start } from "../testing/startForTest.ts"
@@ -40,7 +41,11 @@ describe("startDaive", () => {
       ).text()
       assert.include(styles, ".bg-canvas")
       assert.include(styles, ".text-display-lg")
-      assert.deepStrictEqual(await listPlugins(url), { plugins: [], configProblem: null })
+      assert.deepStrictEqual(await listPlugins(url), {
+        project: basename(project.projectFolder),
+        plugins: [],
+        configProblem: null,
+      })
     }))
 
   it("runs a plugin of the config: what it answers, its page, its styles, its files", () =>
@@ -100,6 +105,65 @@ describe("startDaive", () => {
       )
     })
   })
+
+  it("turns a plugin off and on again at once, and remembers it", async () => {
+    const config = `import notes from ${NOTES}\nexport default { plugins: [notes({ greeting: "Hi" })] }`
+    const state = async (url: string) => {
+      const [listed] = (await listPlugins(url)).plugins
+      const pages = await (await fetch(`${url}@id/__x00__virtual:daive/plugins`)).text()
+      const offered = await ask(url, automations, (client) => client.ListActions())
+      const events = await ask(url, automations, (client) => client.ListEvents())
+      return {
+        on: listed?.on,
+        answers: (await statusOf(url, "/api/rpc/notes", { host: new URL(url).host })) !== 404,
+        pages: pages.includes("runs: true"),
+        actions: offered.length,
+        events: events.types.length,
+      }
+    }
+    const turn = (url: string, on: boolean) =>
+      ask(url, core, (client) => client.TurnPlugin({ plugin: "notes", on }))
+    const running = { on: true, answers: true, pages: true, actions: 3, events: 1 }
+    const stopped = { on: false, answers: false, pages: false, actions: 0, events: 0 }
+    await withDaive(config, async (url) => {
+      assert.deepStrictEqual(await state(url), running)
+      await ask(url, notes, (client) => client.AddNote({ note: "kept" }))
+      await turn(url, false)
+      assert.deepStrictEqual(await state(url), stopped)
+    })
+    await withDaive(config, async (url) => {
+      assert.deepStrictEqual(await state(url), stopped)
+      await turn(url, true)
+      assert.deepStrictEqual(await state(url), running)
+      assert.deepStrictEqual(await ask(url, notes, (client) => client.ListNotes()), ["Hi", "kept"])
+      const unknown = await ask(url, core, (client) =>
+        Effect.flip(client.TurnPlugin({ plugin: "nobody", on: true })),
+      )
+      assert.include(String(unknown), 'no plugin "nobody"')
+    })
+  })
+
+  it("reads and changes Claude Code's settings, and gives no secret to the page", () =>
+    withDaive(null, async (url) => {
+      const folder = join(project.projectFolder, "claude")
+      await mkdir(folder)
+      await writeFile(join(folder, "settings.json"), '{ "env": { "A_TOKEN": "s3cret" } }')
+      const read = () => ask(url, core, (client) => client.ReadClaudeSettings())
+      const { path, state } = await read()
+      assert.strictEqual(path, join(folder, "settings.json"))
+      assert.notInclude(JSON.stringify(state), "s3cret")
+      await ask(url, core, (client) =>
+        client.SaveClaudeSettings({
+          on: state._tag === "Present" ? state.document : {},
+          change: { _tag: "Patch", patch: { model: "opus" } },
+          secrets: { B_TOKEN: Redacted.make("new") },
+        }),
+      )
+      assert.deepStrictEqual(JSON.parse(await readFile(path, "utf8")), {
+        env: { A_TOKEN: "s3cret", B_TOKEN: "new" },
+        model: "opus",
+      })
+    }))
 
   it("says why a plugin does not run, and runs the others", () =>
     withDaive(

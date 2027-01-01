@@ -122,7 +122,7 @@ const CART_PATCH = `@@ -12,9 +12,12 @@ export const readCart = (storage: Storage
    storage.setItem("cart", JSON.stringify({ lines }))
 +  if (discount !== null) storage.setItem("discount", discount.code)
  }`
-const CART_TEST_PATCH = `@@ -30,3 +30,10 @@ describe("the cart", () => {
+const CART_TEST_PATCH = `@@ -30,3 +30,9 @@ describe("the cart", () => {
      assert.deepStrictEqual(readCart(storage).lines, lines)
    })
 +
@@ -210,7 +210,7 @@ export const seedPulls = (url: string): Array<FakePull> => {
         { filename: "src/cart/storage.ts", additions: 6, deletions: 2, patch: CART_PATCH },
         {
           filename: "src/cart/storage.test.ts",
-          additions: 7,
+          additions: 6,
           deletions: 0,
           patch: CART_TEST_PATCH,
         },

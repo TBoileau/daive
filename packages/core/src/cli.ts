@@ -10,6 +10,8 @@ const main = Effect.gen(function* () {
   const server = yield* startDaive({
     projectFolder: process.cwd(),
     homeFolder: process.env.DAIVE_HOME ?? join(homedir(), ".daive"),
+    // As Claude Code finds it.
+    claudeFolder: process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
   })
   server.printUrls()
   return yield* Effect.never

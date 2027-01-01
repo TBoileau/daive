@@ -6,6 +6,7 @@ import { AutomationsMessages } from "../shared/automationsMessages.ts"
 import { CoreMessages } from "../shared/messages.ts"
 import notes from "../testing/notes/web.tsx"
 import { App } from "./App.tsx"
+import { ClaudeMessages } from "./settings/claude/messages.ts"
 
 // No server here: what the pages ask stays asked.
 vi.stubGlobal("fetch", () => new Promise(() => {}))
@@ -27,6 +28,24 @@ describe("the app", () => {
     assert.match(html, /<a href="\/notes" aria-current="page"/)
   })
 
+  it("has a menu of Settings, its page lit, and keeps the plugins out of the navigation", () => {
+    for (const [path, title] of [
+      ["/settings", "General"],
+      ["/settings/claude/hooks", "Claude Code"],
+      ["/settings/permissions", "Permissions of agents"],
+      ["/settings/limits", "Limits of my plan"],
+    ] as const) {
+      const html = at(path)
+      assert.match(html, new RegExp(`<h2[^>]*>${title}</h2>`))
+      assert.match(html, /<nav aria-label="Settings"/)
+      assert.notInclude(html, 'href="/plugins"')
+    }
+  })
+
+  it("puts Work before Automations", () => {
+    assert.match(at("/"), /Work.*Automations/s)
+  })
+
   it("says so when there is no page at the address", () => {
     const html = at("/nope")
     assert.match(html, /<h1[^>]*>Page not found<\/h1>/)
@@ -36,5 +55,6 @@ describe("the app", () => {
   it("keeps to the writing rules", () => {
     assert.deepStrictEqual(copyIssues(CoreMessages), [])
     assert.deepStrictEqual(copyIssues(AutomationsMessages), [])
+    assert.deepStrictEqual(copyIssues(ClaudeMessages), [])
   })
 })

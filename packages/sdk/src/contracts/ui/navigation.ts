@@ -6,8 +6,8 @@ import type { IconComponent } from "./look.ts"
 /** The categories of the navigation, in their order. Nobody adds one. */
 export const NAV_CATEGORIES = [
   "claude",
-  "automations",
   "work",
+  "automations",
   "knowledge",
   "interfaces",
   "tooling",

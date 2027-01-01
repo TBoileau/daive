@@ -4,6 +4,7 @@ declare module "virtual:daive/plugins" {
 
   const plugins: ReadonlyArray<{
     readonly id: string
+    readonly runs: boolean
     readonly load: () => Promise<{ readonly default: WebPlugin }>
   }>
   export default plugins

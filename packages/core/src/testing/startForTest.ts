@@ -37,6 +37,7 @@ export const withDaive = async (
     const server = await startDaive({
       projectFolder,
       homeFolder: join(projectFolder, "home"),
+      claudeFolder: join(projectFolder, "claude"),
       port: 0,
       claude,
     }).pipe(Scope.provide(scope), Effect.provide(NodeServices.layer), Effect.runPromise)

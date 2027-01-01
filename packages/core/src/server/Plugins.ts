@@ -12,18 +12,21 @@ import {
   Settings,
   Waiting,
 } from "@daive/sdk/server"
-import { Effect, Exit, Layer, Scope } from "effect"
+import { Effect, Exit, Layer, Schema, Scope, Semaphore } from "effect"
 import { AutomationHub } from "./automations/AutomationHub.ts"
 import { ChangeHub } from "./ChangeHub.ts"
 import { makeFileDocuments, STATE_FOLDER } from "./FileDocuments.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
 import { WaitingList } from "./WaitingList.ts"
 
-/** A plugin of the config, once Daive tried to start it. */
-export interface StartedPlugin {
+/** A plugin of the config, and what became of it. */
+export interface HostedPlugin {
   readonly entry: PluginEntry
+  /** Whether I want it here. */
+  readonly on: boolean
   /** What answers its requests; `null` when it does not run, or has no server side. */
   readonly app: PluginApp | null
+  /** Why it does not run though it is on. */
   readonly problem: Text | null
 }
 
@@ -56,7 +59,7 @@ const servicesOf = (
         ),
         Layer.effect(
           Waiting,
-          Effect.map(WaitingList, (list) => list.of(plugin.id)),
+          WaitingList.use((list) => list.of(plugin.id)),
         ),
         Layer.unwrap(Effect.map(AutomationHub, (hub) => hub.of(plugin))),
         Layer.effect(Documents, makeFileDocuments(stateFolder, plugin.id)),
@@ -103,29 +106,89 @@ const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, folder
   })
 })
 
+/** The plugins of the config, which I turn on and off while Daive runs. */
+export interface PluginHost {
+  /** In the order of the config. */
+  readonly all: () => ReadonlyArray<HostedPlugin>
+  /** Starts or stops a plugin now, and remembers it for this project, on this computer. */
+  readonly turn: (id: string, on: boolean) => Effect.Effect<void, Failure>
+}
+
 /**
- * Starts the plugins of the config. One that fails gives back what it took and says why; the
- * others run.
+ * Starts the plugins of the config that I did not turn off. One that fails gives back what it took
+ * and says why; the others run.
  */
-export const startPlugins = Effect.fn("startPlugins")(function* (
+export const hostPlugins = Effect.fn("hostPlugins")(function* (
   entries: ReadonlyArray<PluginEntry>,
   folders: Folders,
 ) {
+  const hub = yield* ChangeHub
+  const services = yield* Effect.context<Effect.Services<ReturnType<typeof startEntry>>>()
+  const whole = yield* Effect.scope
+  const documents = yield* makeFileDocuments(ownFolderOf(folders, "projects"), "core")
+  const off = yield* documents.open("plugins-off", Schema.Array(Schema.String), [])
+  const turning = yield* Semaphore.make(1)
+  const scopes = new Map<string, Scope.Closeable>()
+
+  const start = Effect.fnUntraced(function* (entry: PluginEntry) {
+    const { id } = entry.plugin
+    const scope = yield* Scope.fork(whole)
+    const exit = yield* startEntry(entry, folders).pipe(
+      // First: the services hold the scope of them all, which would outlive this one.
+      Scope.provide(scope),
+      Effect.provide(services),
+      Effect.exit,
+    )
+    if (Exit.isSuccess(exit)) {
+      scopes.set(id, scope)
+      return { entry, on: true, app: exit.value, problem: null }
+    }
+    yield* Scope.close(scope, exit)
+    yield* Effect.logError(`The plugin "${id}" does not run`, exit.cause)
+    return { entry, on: true, app: null, problem: Failure.reasonOf(exit.cause) }
+  })
+  const stop = Effect.fnUntraced(function* (entry: PluginEntry) {
+    const scope = scopes.get(entry.plugin.id)
+    scopes.delete(entry.plugin.id)
+    if (scope !== undefined) yield* Scope.close(scope, Exit.void)
+    return { entry, on: false, app: null, problem: null }
+  })
+
+  const unwanted = yield* off.get
   const seen = new Set<string>()
-  return yield* Effect.forEach(
+  const hosted: Array<HostedPlugin> = yield* Effect.forEach(
     entries,
     Effect.fnUntraced(function* (entry) {
       const { id } = entry.plugin
       if (seen.has(id)) {
-        return { entry, app: null, problem: Failure.of(`"${id}" is listed twice.`).reason }
+        return {
+          entry,
+          on: true,
+          app: null,
+          problem: Failure.of(`"${id}" is listed twice.`).reason,
+        }
       }
       seen.add(id)
-      const scope = yield* Scope.fork(yield* Effect.scope)
-      const exit = yield* startEntry(entry, folders).pipe(Scope.provide(scope), Effect.exit)
-      if (Exit.isSuccess(exit)) return { entry, app: exit.value, problem: null }
-      yield* Scope.close(scope, exit)
-      yield* Effect.logError(`The plugin "${id}" does not run`, exit.cause)
-      return { entry, app: null, problem: Failure.reasonOf(exit.cause) }
+      return yield* unwanted.includes(id) ? stop(entry) : start(entry)
     }),
   )
+
+  return {
+    all: () => hosted,
+    turn: Effect.fn("PluginHost.turn")(
+      function* (id, on) {
+        const at = hosted.findIndex(({ entry }) => entry.plugin.id === id)
+        const found = hosted[at]
+        if (found === undefined) {
+          return yield* Failure.of(`daive.config.ts lists no plugin "${id}".`)
+        }
+        if (found.on === on) return
+        yield* off.update((ids) => (on ? ids.filter((one) => one !== id) : [...ids, id]))
+        hosted[at] = yield* on ? start(found.entry) : stop(found.entry)
+        yield* hub.publish("core")
+      },
+      // Half started or half stopped, it could be neither used nor turned again.
+      (turned) => Effect.uninterruptible(turning.withPermits(1)(turned)),
+    ),
+  } satisfies PluginHost
 })
