@@ -5,6 +5,7 @@ import {
   EmptyState,
   LimitButton,
   LimitsPanel,
+  type LimitsPanelProps,
   ListSkeleton,
   Popover,
   useNow,
@@ -13,17 +14,16 @@ import { useFormatters, useT } from "@daive/ui/i18n/react"
 import { Gauge, Settings } from "lucide-react"
 import { useState } from "react"
 import { CoreMessages } from "../../shared/messages.ts"
-import type { QuotaWindow } from "../../shared/quotas.ts"
+import type { Quotas, QuotaWindow } from "../../shared/quotas.ts"
 import { drawnOf, elapsedOf, quotasAtom, reachedAt } from "./quotas.ts"
 
 const DAY = 24 * 60 * 60 * 1000
 
-/** Each limit of my Claude plan: how much is used, and when it starts again. */
-export const Limits = ({ onLeave }: { readonly onLeave?: () => void }) => {
+/** The limits in words, and what to know of them: the first one used up at this pace. */
+export const useDrawnLimits = ({ windows, readAt }: Quotas) => {
   const t = useT(CoreMessages)
   const f = useFormatters()
   const now = useNow()
-  const { state, retry } = useLoadable(quotasAtom)
   const nameOf = ({ kind, model }: QuotaWindow) =>
     kind === "session"
       ? t("quotaSession")
@@ -32,6 +32,32 @@ export const Limits = ({ onLeave }: { readonly onLeave?: () => void }) => {
         : t("quotaModel", { model: model ?? "" })
   const when = (at: number) =>
     at - now < DAY ? t("quotaAt", { time: f.time(at) }) : f.distance(at, now)
+  const [first] = windows
+    .flatMap((window) => {
+      const at = reachedAt(window, now)
+      return at === null ? [] : [{ window, at }]
+    })
+    .toSorted((a, b) => a.at - b.at)
+  return {
+    windows: windows.map((window) => ({
+      key: `${window.kind}:${window.model}`,
+      label: nameOf(window),
+      share: window.used / 100,
+      elapsed: elapsedOf(window, now),
+      resets:
+        window.resetsAt === null ? undefined : t("quotaResets", { when: when(window.resetsAt) }),
+    })),
+    note:
+      first === undefined
+        ? t("quotaReadAt", { time: f.time(readAt) })
+        : t("quotaPace", { limit: nameOf(first.window), when: when(first.at) }),
+  }
+}
+
+/** Each limit of my Claude plan: how much is used, and when it starts again. */
+export const Limits = ({ onLeave }: { readonly onLeave?: () => void }) => {
+  const t = useT(CoreMessages)
+  const { state, retry } = useLoadable(quotasAtom)
   return (
     <AsyncContent
       state={state}
@@ -53,49 +79,37 @@ export const Limits = ({ onLeave }: { readonly onLeave?: () => void }) => {
         />
       }
     >
-      {({ windows, readAt }) => {
-        const [first] = windows
-          .flatMap((window) => {
-            const at = reachedAt(window, now)
-            return at === null ? [] : [{ window, at }]
-          })
-          .toSorted((a, b) => a.at - b.at)
-        return (
-          <LimitsPanel
-            title={t("quotas")}
-            windows={windows.map((window) => ({
-              key: `${window.kind}:${window.model}`,
-              label: nameOf(window),
-              share: window.used / 100,
-              elapsed: elapsedOf(window, now),
-              resets:
-                window.resetsAt === null
-                  ? undefined
-                  : t("quotaResets", { when: when(window.resetsAt) }),
-            }))}
-            note={
-              first === undefined
-                ? t("quotaReadAt", { time: f.time(readAt) })
-                : t("quotaPace", { limit: nameOf(first.window), when: when(first.at) })
-            }
-            actions={
-              onLeave === undefined ? undefined : (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={Settings}
-                  href="/settings/limits"
-                  onClick={onLeave}
-                >
-                  {t("quotasOpen")}
-                </Button>
-              )
-            }
-          />
-        )
-      }}
+      {(quotas) => (
+        <Drawn
+          quotas={quotas}
+          actions={
+            onLeave === undefined ? undefined : (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={Settings}
+                href="/settings/limits"
+                onClick={onLeave}
+              >
+                {t("quotasOpen")}
+              </Button>
+            )
+          }
+        />
+      )}
     </AsyncContent>
   )
+}
+
+const Drawn = ({
+  quotas,
+  actions,
+}: {
+  readonly quotas: Quotas
+  readonly actions: LimitsPanelProps["actions"]
+}) => {
+  const t = useT(CoreMessages)
+  return <LimitsPanel title={t("quotas")} {...useDrawnLimits(quotas)} actions={actions} />
 }
 
 /** In the bar on the right: the week as a ring, and every limit on a click. */

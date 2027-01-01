@@ -13,6 +13,7 @@ export const WorkMessages = defineMessages("work", {
     becauseRule: (p: { workspace: string }) => `A rule of ${p.workspace} says so.`,
     becauseClone: (p: { workspace: string }) => `${p.workspace} is a clone of its repository.`,
     workspaces: "Workspaces",
+    workspace: "Workspace",
     workspacesHint:
       "The folders work is done in. Their rules say which issues, pull requests and other things belong to each.",
     workspacesUnreadable: "The workspaces could not be read",

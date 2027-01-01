@@ -9,6 +9,7 @@ import {
   WaitingItem,
   writes,
 } from "@daive/sdk/plugin"
+import { HOME_HREF } from "@daive/sdk/work"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import {
@@ -18,6 +19,7 @@ import {
 } from "./claudeSettings.ts"
 import { CoreMessages } from "./messages.ts"
 import { Quotas } from "./quotas.ts"
+import { TemplateMessages } from "./templateMessages.ts"
 
 /** A plugin of `daive.config.ts`: it runs when it is on and has no problem. */
 export const PluginStatus = Schema.Struct({
@@ -110,6 +112,11 @@ export const WatchChanges = Rpc.make("WatchChanges", { success: Schema.String, s
   personal(),
 )
 
+/** The template of plain data that Claude gives. */
+export const DRAWING = "core.drawing"
+
+const about = TemplateMessages.text
+
 /** The core itself, declared as anyone else would. */
 export const core = definePlugin("core", {
   name: CoreMessages.text("core"),
@@ -130,7 +137,79 @@ export const core = definePlugin("core", {
       kind: "text",
       label: CoreMessages.text("homeView"),
       help: CoreMessages.text("homeViewHint"),
-      initial: "/",
+      initial: HOME_HREF,
+    },
+  },
+  templates: {
+    waiting: {
+      ...{ name: about("waiting"), description: about("waitingHint"), icon: "inbox" },
+      when: "To show all that waits for the person: questions, permissions, reviews.",
+      ...{ least: { w: 4, h: 3 }, size: { w: 8, h: 5 } },
+      atHome: {},
+    },
+    quota: {
+      ...{ name: CoreMessages.text("quotas"), description: about("quotaHint"), icon: "gauge" },
+      when: "To show how much of the Claude plan of the person is used.",
+      ...{ least: { w: 3, h: 3 }, size: { w: 4, h: 5 } },
+      atHome: {},
+    },
+    text: {
+      ...{ name: about("text"), description: about("textHint"), icon: "file-text" },
+      when: "To keep a text of the person in sight, in Markdown.",
+      inputs: {
+        title: { kind: "text", label: about("title"), initial: "" },
+        text: {
+          kind: "text",
+          label: about("text"),
+          help: about("inMarkdown"),
+          initial: "",
+          long: true,
+        },
+      },
+      places: ["home", "space"],
+      ...{ least: { w: 2, h: 2 }, size: { w: 4, h: 3 } },
+    },
+    links: {
+      ...{ name: about("links"), description: about("linksHint"), icon: "link" },
+      when: "To keep links of the person at hand.",
+      inputs: {
+        title: { kind: "text", label: about("title"), initial: "" },
+        links: {
+          kind: "list",
+          label: about("links"),
+          help: about("linksHelp"),
+          pattern: "^(.*\\s)?(https?://|/)\\S+$",
+          initial: [],
+        },
+      },
+      places: ["home", "space"],
+      ...{ least: { w: 2, h: 2 }, size: { w: 4, h: 3 } },
+    },
+    deadline: {
+      ...{ name: about("deadline"), description: about("deadlineHint"), icon: "calendar-clock" },
+      when: "To count down to a date.",
+      inputs: {
+        title: { kind: "text", label: about("title"), initial: "" },
+        at: {
+          kind: "text",
+          label: about("deadlineAt"),
+          help: about("deadlineAtHint"),
+          pattern: "^(\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2})?)?$",
+          placeholder: "2026-12-31",
+          initial: "",
+        },
+      },
+      places: ["home", "space"],
+      ...{ least: { w: 2, h: 2 }, size: { w: 3, h: 2 } },
+    },
+    drawing: {
+      ...{ name: about("drawing"), description: about("drawingHint"), icon: "shapes" },
+      when: "To draw plain data that no other template shows.",
+      inputs: {
+        title: { kind: "text", label: about("title"), initial: "" },
+        content: { kind: "content", label: about("content") },
+      },
+      ...{ least: { w: 2, h: 2 }, size: { w: 6, h: 4 } },
     },
   },
   rpcs: RpcGroup.make(

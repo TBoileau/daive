@@ -1,4 +1,5 @@
 import { useLoadable } from "@daive/sdk/web"
+import { HOME_HREF } from "@daive/sdk/work"
 import {
   EmptyState,
   GroupLabel,
@@ -68,13 +69,15 @@ export const GeneralPage = () => {
               <Select
                 aria-label={t("homeView")}
                 className="w-52"
-                value={values?.home ?? "/"}
+                value={
+                  navigation.some(({ href }) => href === values?.home)
+                    ? (values?.home ?? HOME_HREF)
+                    : HOME_HREF
+                }
                 onChange={(home) => choose({ home })}
-                options={navigation.map(({ href, label, icon }) =>
-                  href === "/"
-                    ? { value: href, label: t("homeWaiting"), icon }
-                    : { value: href, label: text(label), icon },
-                )}
+                options={navigation.map(({ href, label, icon }) => ({
+                  ...{ value: href, label: text(label), icon },
+                }))}
               />
             }
           />

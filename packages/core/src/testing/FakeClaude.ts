@@ -107,14 +107,20 @@ const talk = (transcripts: Transcripts) =>
         }
         case "use": {
           const [tool = "", ...json] = rest
-          const exit = yield* Effect.exit(
-            job.act(tool, json.length === 0 ? {} : JSON.parse(json.join(" ")), false),
-          )
-          return yield* write(
-            Exit.isSuccess(exit)
-              ? `It gave:\n\n\`\`\`json\n${JSON.stringify(exit.value, null, 2)}\n\`\`\``
-              : "It could not be done.",
-          )
+          const input = json.length === 0 ? {} : JSON.parse(json.join(" "))
+          const entry = {
+            ...({ kind: "tool", id: nextId(), at: yield* Clock.currentTimeMillis } as const),
+            ...{ tool, input: JSON.stringify(input, null, 2), target: "" },
+          }
+          yield* put({ ...entry, status: "running", output: "" })
+          const exit = yield* Effect.exit(job.act(tool, input, false))
+          const done = Exit.isSuccess(exit)
+          yield* put({
+            ...entry,
+            status: done ? "done" : "failed",
+            output: done ? (JSON.stringify(exit.value) ?? "") : "It could not be done.",
+          })
+          return yield* write(done ? "It is done." : "It could not be done.")
         }
         default:
           return yield* write(

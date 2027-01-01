@@ -3,6 +3,7 @@ import { useLoadable } from "@daive/sdk/web"
 import { useText } from "@daive/ui/i18n/react"
 import type { LucideIcon } from "@daive/ui/types"
 import {
+  Blocks,
   BookOpen,
   Bot,
   CalendarClock,
@@ -15,6 +16,7 @@ import {
   Plug,
   Search,
   Send,
+  Shapes,
   Sparkles,
   Terminal,
   Zap,
@@ -49,9 +51,20 @@ const OWN = new Map<string, { readonly words: OwnWords; readonly icon: LucideIco
   ["read", { words: "toolRead", icon: BookOpen }],
   ["launch", { words: "toolLaunch", icon: Play }],
   ["tell", { words: "toolTell", icon: Send }],
+  ["templates", { words: "toolTemplates", icon: Blocks }],
+  ["display", { words: "toolDisplay", icon: Blocks }],
+  ["draw", { words: "toolDraw", icon: Shapes }],
   ["stop", { words: "toolStop", icon: CircleStop }],
 ])
-type OwnWords = "toolFind" | "toolRead" | "toolLaunch" | "toolTell" | "toolStop"
+type OwnWords =
+  | "toolFind"
+  | "toolRead"
+  | "toolLaunch"
+  | "toolTell"
+  | "toolTemplates"
+  | "toolDisplay"
+  | "toolDraw"
+  | "toolStop"
 
 const groupOf = (tool: string) =>
   TOOL_GROUPS.find((group) => (TOOLS[group] as ReadonlyArray<string>).includes(tool))

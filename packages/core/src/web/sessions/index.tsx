@@ -9,6 +9,7 @@ import { openOf, sessionsAtom, shownOf } from "./client.ts"
 import { MultiplexPage } from "./MultiplexPage.tsx"
 import { SessionPage } from "./SessionPage.tsx"
 import { SessionsPage } from "./SessionsPage.tsx"
+import { sessionsTemplates } from "./templates.tsx"
 
 const words = SessionsMessages.text
 const all = countBadge(sessionsAtom, (sessions) => shownOf(sessions).length)
@@ -22,6 +23,7 @@ const waiting = countBadge(
 /** The pages of the sessions: the core has them, as any plugin would. */
 export const sessionsWeb = defineWebPlugin(sessions, {
   catalogs: [SessionsMessages],
+  templates: sessionsTemplates,
   icon: MessagesSquare,
   pages: [
     { path: "/", component: SessionsPage, title: words("sessions") },

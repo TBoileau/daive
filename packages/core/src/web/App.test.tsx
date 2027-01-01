@@ -22,7 +22,7 @@ const at = (path: string) => {
 
 describe("the app", () => {
   it("opens on the home page, lit in the navigation", () => {
-    assert.match(at("/"), /<a href="\/" aria-current="page"/)
+    assert.match(at("/"), /<a href="\/home" aria-current="page"/)
   })
 
   it("shows the pages of a plugin under its address, and its entry in the navigation", () => {

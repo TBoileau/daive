@@ -16,10 +16,11 @@ import { useT, useText } from "@daive/ui/i18n/react"
 import { useAtom } from "@effect/atom-react"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { Brain, ImageIcon, ImagePlus, ShieldCheck } from "lucide-react"
-import { type ReactNode, useRef, useState } from "react"
+import { type ReactNode, useCallback, useRef, useState } from "react"
 import { MODELS } from "../../shared/models.ts"
 import { IMAGE_TYPES, MODES, type Session, type ThreadEntry } from "../../shared/sessions.ts"
 import { SessionsMessages } from "../../shared/sessionsMessages.ts"
+import { SayContext } from "../templates/say.ts"
 import { WithReferences } from "./Cited.tsx"
 import { client, commandsAtom, draftAtom, followDave, threadAtom } from "./client.ts"
 import { type PickedImage, readImage, refusalOf } from "./images.ts"
@@ -115,6 +116,15 @@ const Talk = ({
     setDraft((since) => [text, since].filter(Boolean).join("\n"))
     setImages((since) => [...given, ...since])
   }
+  // What I pick in a template says so, and leaves what I am writing as it is.
+  const reply = useCallback(
+    async (text: string) => {
+      if (isDave) followDave(id)
+      return (await send({ payload: { id, text, images: [], page: null, drawn: true } })) !== null
+    },
+    // `send` is made again each time, and does the same.
+    [id, isDave],
+  )
   const addFiles = async (files: ReadonlyArray<File>) => {
     for (const file of files) {
       const refusal = refusalOf(file)
@@ -164,7 +174,9 @@ const Talk = ({
       {entries.length === 0 && onItsWay === null && empty !== undefined
         ? empty((text) => void say(text))
         : null}
-      <ThreadView entries={entries} author={author} working={state === "working"} />
+      <SayContext value={reply}>
+        <ThreadView entries={entries} author={author} working={state === "working"} />
+      </SayContext>
       {session.waits.map((why, index) => (
         <Message key={`${index}`} from="system" author="">
           {text(why)}

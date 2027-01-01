@@ -5,11 +5,14 @@ import { templatesOf } from "@daive/sdk/plugin"
 import { TemplateSlot, templatesAtom, type WebPlugin } from "@daive/sdk/web"
 import { RegistryProvider } from "@effect/atom-react"
 import { AsyncResult } from "effect/reactivity"
+import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { assert, describe, it, vi } from "vitest"
+import { core, DRAWING } from "../shared/core.ts"
 import { notes } from "../testing/notes/plugin.ts"
 import notesWeb from "../testing/notes/web.tsx"
 import { App } from "./App.tsx"
+import { type Say, SayContext } from "./templates/say.ts"
 
 vi.stubGlobal("fetch", () => new Promise(() => {}))
 
@@ -17,10 +20,13 @@ vi.stubGlobal("fetch", () => new Promise(() => {}))
 const drawn = (
   slot: Parameters<typeof TemplateSlot>[0],
   all = templatesOf(notes),
-  idle = false,
+  {
+    idle = false,
+    around = (one: ReactNode) => one,
+  }: { readonly idle?: boolean; readonly around?: (slot: ReactNode) => ReactNode } = {},
 ) => {
   history.replaceState(null, "", "/notes/slot")
-  const component = () => <TemplateSlot {...slot} />
+  const component = () => around(<TemplateSlot {...slot} />)
   const holder: WebPlugin = {
     plugin: notes,
     contribution: {
@@ -35,6 +41,30 @@ const drawn = (
   )
 }
 
+describe("what Claude draws", () => {
+  const content = { type: "comparison", choices: [{ name: "Postgres" }, { name: "SQLite" }] }
+  const choice = (say: Say | null) => {
+    const info = templatesOf(core).find(({ id }) => id === DRAWING)
+    if (info === undefined) throw new Error("no drawing")
+    return drawn(
+      { template: DRAWING, inputs: { title: "Which", content }, place: "session" },
+      [info],
+      {
+        around: (slot) => <SayContext value={say}>{slot}</SayContext>,
+      },
+    )
+  }
+  it("is chosen from in a session, and only looked at elsewhere", () => {
+    assert.include(
+      choice(async () => true),
+      "Pick Postgres",
+    )
+    const looked = choice(null)
+    assert.include(looked, "SQLite")
+    assert.notInclude(looked, "Pick Postgres")
+  })
+})
+
 describe("a template in its place", () => {
   it("is drawn by its plugin with its inputs", () => {
     assert.include(
@@ -44,7 +74,9 @@ describe("a template in its place", () => {
   })
   it("keeps its place and says why when it cannot be shown", () => {
     assert.include(drawn({ template: "notes.one", place: "home" }), "“Note” is missing")
-    const off = drawn({ template: "notes.one", inputs: { note: "1" }, place: "home" }, [], true)
+    const off = drawn({ template: "notes.one", inputs: { note: "1" }, place: "home" }, [], {
+      idle: true,
+    })
     assert.include(off, "One note")
     assert.include(off, "Notes does not run.")
     assert.include(drawn({ template: "mine.gone", place: "home", name: "My board" }), "My board")

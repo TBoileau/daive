@@ -1,6 +1,8 @@
-import { useLoadable, useRun } from "@daive/sdk/web"
+import type { TemplateGiven } from "@daive/sdk/contracts/ui"
+import { TemplateBox, useLoadable, useRun, workspacesAtom } from "@daive/sdk/web"
 import {
   AsyncContent,
+  actionIconOf,
   ConfirmDialog,
   IconButton,
   List,
@@ -11,7 +13,7 @@ import {
 import { useT } from "@daive/ui/i18n/react"
 import { GitBranch, Trash2 } from "lucide-react"
 import { useState } from "react"
-import type { Worktree } from "../../shared/work.ts"
+import { type Worktree, workspaceHref } from "../../shared/work.ts"
 import { WorkMessages } from "../../shared/workMessages.ts"
 import { client, worktreesAtom } from "./client.ts"
 
@@ -19,9 +21,6 @@ import { client, worktreesAtom } from "./client.ts"
 export const Worktrees = ({ workspace }: { readonly workspace: string }) => {
   const t = useT(WorkMessages)
   const { state, value, retry } = useLoadable(worktreesAtom(workspace))
-  const { run } = useRun(client.mutation("RemoveWorktree"))
-  const [removed, setRemoved] = useState<Worktree | null>(null)
-  const nameOf = ({ branch, path }: Worktree) => branch ?? path
   return (
     <Section title={t("worktreesOf")} count={value?.length} description={t("worktreesOfHint")}>
       <AsyncContent
@@ -32,34 +31,79 @@ export const Worktrees = ({ workspace }: { readonly workspace: string }) => {
         isEmpty={(all) => all.length === 0}
         empty={<p className="text-body text-tertiary">{t("noWorktree")}</p>}
       >
-        {(all) => (
-          <List
-            aria-label={t("worktreesOf")}
-            items={all}
-            getKey={({ path }) => path}
-            renderRow={(one) => (
-              <Row
-                leading={<GitBranch aria-hidden className="size-4 text-tertiary" />}
-                title={nameOf(one)}
-                meta={[
-                  t("changedFiles", { count: one.changed }),
-                  <span key="path" className="font-mono text-mono">
-                    {one.path}
-                  </span>,
-                ]}
-                controls={
-                  <IconButton
-                    icon={Trash2}
-                    size="sm"
-                    label={t("removeWorktree")}
-                    onClick={() => setRemoved(one)}
-                  />
-                }
+        {(all) => <WorktreeList workspace={workspace} worktrees={all} />}
+      </AsyncContent>
+    </Section>
+  )
+}
+
+/** The same, wherever they are shown. */
+export const WorktreesTemplate = ({
+  template,
+  inputs: { workspace },
+}: TemplateGiven<{ readonly workspace: string }>) => {
+  const t = useT(WorkMessages)
+  const { state, value, retry } = useLoadable(worktreesAtom(workspace))
+  const { value: known } = useLoadable(workspacesAtom)
+  return (
+    <TemplateBox
+      title={known?.workspaces.find(({ id }) => id === workspace)?.name ?? t("worktreesOf")}
+      icon={actionIconOf(template.icon)}
+      count={value?.length}
+      href={workspaceHref(workspace)}
+      padding="none"
+      state={state}
+      errorTitle={t("worktreesUnreadable")}
+      onRetry={retry}
+      isEmpty={(all) => all.length === 0}
+      empty={t("noWorktree")}
+    >
+      {(all) => <WorktreeList workspace={workspace} worktrees={all} variant="plain" />}
+    </TemplateBox>
+  )
+}
+
+const WorktreeList = ({
+  workspace,
+  worktrees,
+  variant,
+}: {
+  readonly workspace: string
+  readonly worktrees: ReadonlyArray<Worktree>
+  readonly variant?: "plain"
+}) => {
+  const t = useT(WorkMessages)
+  const { run } = useRun(client.mutation("RemoveWorktree"))
+  const [removed, setRemoved] = useState<Worktree | null>(null)
+  const nameOf = ({ branch, path }: Worktree) => branch ?? path
+  return (
+    <>
+      <List
+        aria-label={t("worktreesOf")}
+        items={worktrees}
+        variant={variant}
+        getKey={({ path }) => path}
+        renderRow={(one) => (
+          <Row
+            leading={<GitBranch aria-hidden className="size-4 text-tertiary" />}
+            title={nameOf(one)}
+            meta={[
+              t("changedFiles", { count: one.changed }),
+              <span key="path" className="font-mono text-mono">
+                {one.path}
+              </span>,
+            ]}
+            controls={
+              <IconButton
+                icon={Trash2}
+                size="sm"
+                label={t("removeWorktree")}
+                onClick={() => setRemoved(one)}
               />
-            )}
+            }
           />
         )}
-      </AsyncContent>
+      />
       <ConfirmDialog
         open={removed !== null}
         onOpenChange={() => setRemoved(null)}
@@ -84,6 +128,6 @@ export const Worktrees = ({ workspace }: { readonly workspace: string }) => {
           await run({ payload: { id: workspace, path, force: changed > 0 } })
         }}
       />
-    </Section>
+    </>
   )
 }

@@ -28,6 +28,7 @@ import type { Permission } from "../../shared/permission.ts"
 import type { ClaudeCode } from "../claude/ClaudeCode.ts"
 import { cut } from "../cut.ts"
 import type { Data } from "../data/makeData.ts"
+import { byShort } from "../shortOf.ts"
 import type { Stores } from "../work/makeStores.ts"
 import { type AutomationHub, offerOf, readInput } from "./AutomationHub.ts"
 import { Caller, type Station } from "./Caller.ts"
@@ -270,8 +271,9 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
       )
     })
 
+  /** By its id, or as it is cited. */
   const find = Effect.fnUntraced(function* (id: string) {
-    const run = (yield* kept.get).find((one) => one.id === id)
+    const run = byShort(yield* kept.get, id)
     return run ?? (yield* Failure.of("This run is not kept any more."))
   })
 

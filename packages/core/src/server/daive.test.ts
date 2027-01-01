@@ -41,7 +41,7 @@ describe("startDaive", () => {
         await fetch(`${url}index.css`, { headers: { accept: "text/css" } })
       ).text()
       assert.include(styles, ".bg-canvas")
-      assert.include(styles, ".text-display-lg")
+      assert.include(styles, ".text-display-sm")
       assert.deepStrictEqual(await listPlugins(url), {
         project: basename(project.projectFolder),
         plugins: [],
@@ -118,7 +118,7 @@ describe("startDaive", () => {
       assert.deepStrictEqual(notes.values, { loud: true, most: 20, tags: [] })
       assert.deepStrictEqual(notes.fixed, ["loud"])
       const mine = await ask(url, core, (client) => client.ReadSettings({ plugin: "core" }))
-      assert.deepStrictEqual(mine.values, { theme: "dark", home: "/" })
+      assert.deepStrictEqual(mine.values, { theme: "dark", home: "/home" })
       const quotas = await ask(url, core, (client) => client.ReadQuotas())
       assert.deepStrictEqual(
         quotas.windows.map(({ used }) => used),

@@ -57,6 +57,10 @@ const texts = (entries: ReadonlyArray<ThreadEntry>) =>
     entry.kind === "me" || entry.kind === "claude" ? [`${entry.kind}: ${entry.text}`] : [],
   )
 
+/** What the last tool it used gave. */
+const gave = (entries: ReadonlyArray<ThreadEntry>) =>
+  entries.flatMap((entry) => (entry.kind === "tool" ? [entry.output] : [])).at(-1)
+
 describe("a session", () => {
   it("is talked to, and read again by another page", () =>
     daive(async (url) => {
@@ -154,7 +158,7 @@ describe("a session", () => {
       // Its own file says that it only reads.
       await answer(url, id, { type: "yes" })
       await settled(url, id)
-      assert.include(texts(await thread(url, id)).at(-1), '"total": 1')
+      assert.include(gave(await thread(url, id)), '"total":1')
       const [run] = await runsOf(url)
       assert.deepInclude(run, { name: "Count", status: "done" })
       assert.strictEqual(run?.by.type, "session")
@@ -250,7 +254,7 @@ describe("Dave", () => {
       const id = await openDave(url)
       await say(url, id, "use daive.work.ListWorkspaces")
       assert.strictEqual((await settled(url, id)).state, "idle")
-      assert.include(texts(await thread(url, id)).at(-1), project.projectFolder.split("/").at(-1))
+      assert.include(gave(await thread(url, id)), project.projectFolder.split("/").at(-1))
 
       await say(url, id, 'use daive.notes.AddNote {"note":"By Dave"}')
       const asking = await settled(url, id)
