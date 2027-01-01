@@ -33,7 +33,10 @@ const service = (pulls: Array<PullRequest>): PullRequestSource => {
       pulls.find((one) => one.id === id)?.head === head
         ? Effect.sync(() => change(id, { state: "merged" }))
         : Effect.fail(Failure.of("Its branch moved.")),
-    moveOnto: ({ id }, base) => Effect.sync(() => change(id, { base })),
+    moveOnto: ({ id }, base) =>
+      id === "acme:stuck"
+        ? Effect.fail(Failure.of("It is locked."))
+        : Effect.sync(() => change(id, { base })),
     create: () => Effect.sync(() => pull("new")),
   }
 }
@@ -54,9 +57,11 @@ describe("pull requests, for scripts and agents", () => {
       const ask = yield* connected(pulls)
       const failed = { name: "test", state: "failed", url: null } as const
       pulls[0] = pull("a", { mine: true, checks: [failed] })
-      pulls.push(pull("new", { createdAt: Date.now(), reviewAsked: true }))
+      pulls.push(pull("new", { createdAt: Date.now(), updatedAt: Date.now(), reviewAsked: true }))
       // One that is old, and was not listed before.
-      pulls.push(pull("old", { createdAt: -1e9 }))
+      pulls.push(
+        pull("old", { createdAt: -1e9, updatedAt: -1e9, reviewAsked: true, checks: [failed] }),
+      )
       yield* ask.RefreshPullRequests()
       pulls[0] = pull("a", { state: "merged" })
       yield* ask.RefreshPullRequests()
@@ -90,7 +95,7 @@ describe("the pull requests", () => {
       const stacked = yield* Effect.flip(merge("acme:top"))
       assert.deepInclude(stacked.reason, { key: "pullRequests.blockNotLowest" })
       const moved = yield* Effect.flip(merge("acme:low", "another"))
-      assert.strictEqual(moved.message, "Its branch moved.")
+      assert.deepInclude(moved.reason, { key: "pullRequests.hasMoved" })
 
       yield* merge("acme:low")
       yield* merge("acme:top")
@@ -102,6 +107,25 @@ describe("the pull requests", () => {
           ["merged", "main"],
         ],
       )
+    }).pipe(Effect.scoped, Effect.provide(plugin)),
+  )
+
+  it.effect("are merged even when one stacked on them cannot be moved", () =>
+    Effect.gen(function* () {
+      const ask = yield* connected([
+        pull("low"),
+        pull("stuck", { base: "low" }),
+        pull("top", { base: "low" }),
+      ])
+      const unmoved = yield* ask.MergePullRequest({
+        ...{ id: "acme:low", head: "c0ffee", moveChildren: true },
+      })
+      assert.deepStrictEqual(
+        unmoved.map(({ key }) => key),
+        ["api#stuck"],
+      )
+      const { pulls } = yield* ask.ListPullRequests()
+      assert.strictEqual(pulls.find(({ title }) => title === "top")?.base, "main")
     }).pipe(Effect.scoped, Effect.provide(plugin)),
   )
 

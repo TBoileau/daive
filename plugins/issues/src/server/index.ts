@@ -1,5 +1,6 @@
 import { Failure } from "@daive/sdk/plugin"
 import {
+  Changes,
   Contracts,
   Documents,
   defineServerPlugin,
@@ -47,6 +48,7 @@ const waitingIn = (feeds: ReadonlyArray<Feed<Issue, IssueSource>>) =>
 export const answers = (options: (typeof issues.options)["Type"]) =>
   issues.rpcs.toLayer(
     Effect.gen(function* () {
+      const changes = yield* Changes
       const contracts = yield* Contracts
       const documents = yield* Documents
       const waiting = yield* Waiting
@@ -93,7 +95,7 @@ export const answers = (options: (typeof issues.options)["Type"]) =>
       const comment = Effect.fnUntraced(function* (id: string, body: string) {
         const { item, source } = yield* mirror.find(id)
         yield* source.comment(item, body)
-        yield* mirror.put(source.id, item)
+        yield* changes.publish
       })
       const move = Effect.fnUntraced(function* (id: string, to: StateType) {
         const { item, source } = yield* mirror.find(id)
@@ -159,6 +161,7 @@ export const answers = (options: (typeof issues.options)["Type"]) =>
             return yield* Failure.of("daive.config.ts says where new issues go.")
           }
           yield* choice.update(() => ({ target }))
+          yield* changes.publish
         }),
       }
     }),

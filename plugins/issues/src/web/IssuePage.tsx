@@ -39,6 +39,7 @@ export const IssuePage = ({ params }: PageProps) => {
   const update = useRun(client.mutation("UpdateIssue"))
   const comment = useRun(client.mutation("CommentIssue"))
   const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState("")
   const patch = (change: IssuePatch) => update.run({ payload: { id, patch: change } })
   return (
     <AsyncContent
@@ -95,13 +96,13 @@ export const IssuePage = ({ params }: PageProps) => {
             ) : (
               <Markdown source={issue.body} variant="docs" />
             )}
-            {live === null ? null : (
-              <Comments
-                comments={live.comments}
-                pending={comment.pending}
-                onSend={async (body) => (await comment.run({ payload: { id, body } })) !== null}
-              />
-            )}
+            <Comments
+              comments={live?.comments ?? null}
+              draft={draft}
+              onDraft={setDraft}
+              pending={comment.pending}
+              onSend={async (body) => (await comment.run({ payload: { id, body } })) !== null}
+            />
           </div>
         </Page>
       )}
@@ -123,9 +124,18 @@ const IssueEditor = ({
   const t = useT(IssuesMessages)
   const [title, setTitle] = useState(issue.title)
   const [body, setBody] = useState(issue.body)
-  const save = () => onSave({ title, body })
+  // What it was when I opened it: only what I changed is sent, others may have changed the rest.
+  const [opened] = useState(issue)
+  const change: IssuePatch = {
+    ...(title === opened.title ? {} : { title }),
+    ...(body === opened.body ? {} : { body }),
+  }
+  const overwrites =
+    (change.title !== undefined && issue.title !== opened.title) ||
+    (change.body !== undefined && issue.body !== opened.body)
   return (
-    <Form onSubmit={save} aria-label={t("edit")}>
+    <Form onSubmit={() => onSave(change)} aria-label={t("edit")}>
+      {overwrites ? <Banner tone="warning">{t("overwrites")}</Banner> : null}
       <Field label={t("title")} required>
         {(ids) => (
           <Input

@@ -1,5 +1,5 @@
 import { useRun } from "@daive/sdk/web"
-import { Button, Dialog, Switch } from "@daive/ui"
+import { Button, Dialog, Switch, toast } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { useState } from "react"
 import { PullRequestsMessages } from "../shared/messages.ts"
@@ -23,7 +23,12 @@ export const MergeDialog = ({
   const { id, key, place, head, branch, base } = pull
   const confirm = async () => {
     const payload = { id, head, moveChildren: moveChildren && stacked.length > 0 }
-    if ((await merge.run({ payload })) !== null) onClose()
+    const done = await merge.run({ payload })
+    if (done === null) return
+    for (const { key: child, reason } of done.value) {
+      toast({ tone: "warning", title: t("unmoved", { key: child, reason }) })
+    }
+    onClose()
   }
   return (
     <Dialog

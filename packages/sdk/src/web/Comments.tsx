@@ -2,10 +2,11 @@ import { Avatar, Button, Card, EmptyState, Form, RelativeTime, Section, Textarea
 import { Markdown } from "@daive/ui/content"
 import { useT } from "@daive/ui/i18n/react"
 import { MessageSquare } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import type { ReactNode } from "react"
 import { SdkMessages } from "./messages.ts"
 
 export interface CommentsProps {
+  /** `null` when they could not be read: one may still be written. */
   readonly comments: ReadonlyArray<{
     readonly id: string
     readonly author: string
@@ -14,26 +15,28 @@ export interface CommentsProps {
     readonly at: number
     /** What it is about, beside its author: a file and a line. */
     readonly about?: ReactNode
-  }>
+  }> | null
+  /** What is being written, kept by the page: it stays when this is hidden for a while. */
+  readonly draft: string
+  readonly onDraft: (draft: string) => void
   readonly pending: boolean
   /** Resolves to whether it was sent: the text stays when it was not. */
   readonly onSend: (body: string) => Promise<boolean>
 }
 
 /** What people said of something, and a field to answer. */
-export const Comments = ({ comments, pending, onSend }: CommentsProps) => {
+export const Comments = ({ comments, draft, onDraft, pending, onSend }: CommentsProps) => {
   const t = useT(SdkMessages)
-  const [body, setBody] = useState("")
   const send = async () => {
-    if (body.trim() !== "" && (await onSend(body))) setBody("")
+    if (draft.trim() !== "" && (await onSend(draft))) onDraft("")
   }
   return (
-    <Section title={t("comments")} count={comments.length}>
+    <Section title={t("comments")} count={comments?.length}>
       <div className="flex flex-col gap-3">
-        {comments.length === 0 ? (
+        {comments?.length === 0 ? (
           <EmptyState size="inline" icon={MessageSquare} description={t("noComment")} />
         ) : (
-          comments.map(({ id, author, body: said, at, about }) => (
+          comments?.map(({ id, author, body: said, at, about }) => (
             <Card key={id}>
               <div className="mb-2 flex flex-wrap items-center gap-2 text-small text-secondary">
                 <Avatar size="sm" name={author} labelled={false} />
@@ -50,11 +53,11 @@ export const Comments = ({ comments, pending, onSend }: CommentsProps) => {
             aria-label={t("commentPlaceholder")}
             placeholder={t("commentPlaceholder")}
             autosize={{ minRows: 3, maxRows: 12 }}
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
+            value={draft}
+            onChange={(event) => onDraft(event.target.value)}
           />
           <div className="flex justify-end">
-            <Button type="submit" pending={pending} disabled={body.trim() === ""}>
+            <Button type="submit" pending={pending} disabled={draft.trim() === ""}>
               {t("comment")}
             </Button>
           </div>

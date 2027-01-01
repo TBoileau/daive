@@ -4,6 +4,7 @@ export const IssuesMessages = defineMessages("issues", {
   en: {
     issues: "Issues",
     description: "What there is to do, from my notes and from the services I connect.",
+    overwrites: "Someone else changed it meanwhile: saving replaces what they wrote.",
     unreadable: "The issues could not be read",
     newIssue: "New issue",
     notes: "My notes",

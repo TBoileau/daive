@@ -8,6 +8,7 @@ import {
   type PullRequest,
   type PullRequestComment,
   PullRequestDraft,
+  type Unmoved,
   Verdict,
 } from "../shared/pullRequest.ts"
 import { stageOf } from "../shared/rules.ts"
@@ -35,11 +36,12 @@ const eventsOf = ({ before, after, since }: Renewal<PullRequest>) => {
   const known = new Map(before.map((pull) => [pull.id, pull]))
   return after.flatMap((pull) => {
     const was = known.get(pull.id)
+    // One that is old may only now be listed, with its repository for instance: nothing happened.
+    const isNews = pull.state === "open" && (was !== undefined || pull.updatedAt > since - MARGIN)
     const holds = {
       opened: was === undefined && pull.state === "open" && pull.createdAt > since - MARGIN,
-      reviewAsked: pull.state === "open" && pull.reviewAsked && was?.reviewAsked !== true,
-      checksFailed:
-        pull.state === "open" && hasFailed(pull) && !(was !== undefined && hasFailed(was)),
+      reviewAsked: isNews && pull.reviewAsked && was?.reviewAsked !== true,
+      checksFailed: isNews && hasFailed(pull) && !(was !== undefined && hasFailed(was)),
       merged: pull.state === "merged" && was?.state === "open",
     } satisfies Record<keyof typeof pullRequests.events, boolean>
     return (["opened", "reviewAsked", "checksFailed", "merged"] as const)
@@ -78,7 +80,7 @@ interface Deeds {
   readonly create: (place: string, draft: PullRequestDraft) => Effect.Effect<PullRequest, Failure>
   readonly comment: (id: string, body: string) => Effect.Effect<void, Failure>
   readonly review: (id: string, verdict: Verdict, body: string) => Effect.Effect<void, Failure>
-  readonly merge: (id: string, head: string) => Effect.Effect<void, Failure>
+  readonly merge: (id: string, head: string) => Effect.Effect<ReadonlyArray<Unmoved>, Failure>
 }
 
 const byId = { id: Schema.String }
@@ -155,7 +157,11 @@ export const offerActions = Effect.fnUntraced(function* (deeds: Deeds) {
       Effect.map(deeds.find(id), (pull) =>
         words("aboutMerge", { pull: titleOf(pull), base: pull.base, place: pull.place }),
       ),
-    run: ({ id, head }) => deeds.merge(id, head),
+    run: ({ id, head }) =>
+      Effect.map(deeds.merge(id, head), (unmoved) => ({
+        merged: true,
+        notMoved: unmoved.map(({ key }) => key),
+      })),
   })
 })
 

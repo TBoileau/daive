@@ -116,6 +116,7 @@ const PullRequestTabs = ({
   const t = useT(PullRequestsMessages)
   const comment = useRun(client.mutation("CommentPullRequest"))
   const [tab, setTab] = useState("conversation")
+  const [draft, setDraft] = useState("")
   return (
     <div className="flex flex-col gap-6">
       <Tabs
@@ -137,9 +138,9 @@ const PullRequestTabs = ({
           ) : (
             <Markdown source={pull.body} variant="docs" />
           )}
-          {live === null ? null : (
-            <Comments
-              comments={live.comments.map(({ where, verdict, ...said }) => ({
+          <Comments
+            comments={
+              live?.comments.map(({ where, verdict, ...said }) => ({
                 ...said,
                 about: (
                   <>
@@ -151,13 +152,15 @@ const PullRequestTabs = ({
                     )}
                   </>
                 ),
-              }))}
-              pending={comment.pending}
-              onSend={async (body) =>
-                (await comment.run({ payload: { id: pull.id, body } })) !== null
-              }
-            />
-          )}
+              })) ?? null
+            }
+            draft={draft}
+            onDraft={setDraft}
+            pending={comment.pending}
+            onSend={async (body) =>
+              (await comment.run({ payload: { id: pull.id, body } })) !== null
+            }
+          />
         </>
       ) : null}
     </div>
