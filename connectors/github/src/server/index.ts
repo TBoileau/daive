@@ -10,11 +10,14 @@ import {
   makeSend,
   PluginContext,
   Settings,
+  servePeople,
 } from "@daive/sdk/server"
 import { Cause, Effect, FiberHandle, type Scope, Stream } from "effect"
+import { GitHubMessages } from "../shared/messages.ts"
 import { github } from "../shared/plugin.ts"
 import { makeApi, problemIn } from "./api.ts"
 import { makeIssueSource } from "./issueSource.ts"
+import { peopleOf } from "./people.ts"
 import { makePullRequestSource } from "./pullRequestSource.ts"
 import { followed } from "./repositories.ts"
 import { makeSignIn } from "./signIn.ts"
@@ -62,6 +65,10 @@ export const answers = () =>
           const issues = makeIssueSource({ ...shared, account })
           yield* whileOn("pulls", contracts.provide(PullRequestSources, pulls))
           yield* whileOn("issues", contracts.provide(IssueSources, issues))
+          yield* servePeople({
+            ...{ prefix: "github-user", name: GitHubMessages.text("user"), icon: "user" },
+            all: peopleOf(shared),
+          })
         }),
       })
 

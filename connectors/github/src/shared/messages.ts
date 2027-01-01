@@ -3,6 +3,7 @@ import { defineMessages } from "@daive/sdk/i18n"
 export const GitHubMessages = defineMessages("github", {
   en: {
     github: "GitHub",
+    user: "GitHub user",
     description: "Brings the pull requests and the issues of my repositories.",
     repositories: "Repositories",
     repositoriesHint: "As owner/name. The one this project is cloned from when there is none.",

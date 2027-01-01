@@ -32,7 +32,9 @@ const STATES = [OPEN, COMPLETED, NOT_PLANNED]
 
 const FIELDS = `id number title body url state stateReason createdAt updatedAt
   repository { name url owner { login } } assignees(first: 10) { nodes { id login avatarUrl } }
-  labels(first: 20) { nodes { name } } milestone { title url }`
+  labels(first: 20) { nodes { name } } milestone { title url state }`
+/** Apart: a company server may not know it, and an app may not be let see pull requests. */
+const PULLS = "closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { url } }"
 
 const LINKED = "nodes { id number title url state repository { name url owner { login } } }"
 
@@ -51,7 +53,13 @@ const Node = Schema.Struct({
     Schema.Struct({ id: Schema.String, login: Schema.String, avatarUrl: Schema.String }),
   ),
   labels: Schema.NullOr(Nodes(Schema.Struct({ name: Schema.String }))),
-  milestone: Schema.NullOr(Schema.Struct({ title: Schema.String, url: Schema.String })),
+  milestone: Schema.NullOr(
+    Schema.Struct({ title: Schema.String, url: Schema.String, state: Schema.String }),
+  ),
+  /** What I may not see comes as `null`, and all of it where pull requests are off. */
+  closedByPullRequestsReferences: Schema.optionalKey(
+    Schema.NullOr(Nodes(Schema.NullOr(Schema.Struct({ url: Schema.String })))),
+  ),
 })
 type Node = typeof Node.Type
 
@@ -76,6 +84,14 @@ const issueOf = (node: Node, me: string): Issue => {
     labels: node.labels?.nodes.map(({ name }) => name) ?? [],
     repository,
     ...(node.milestone === null ? {} : { milestone: node.milestone.title }),
+    closed: node.milestone?.state === "CLOSED" ? ["milestone"] : [],
+    ...(node.closedByPullRequestsReferences === undefined
+      ? {}
+      : {
+          pullRequests: (node.closedByPullRequestsReferences?.nodes ?? []).flatMap((pull) =>
+            pull === null ? [] : [pull.url],
+          ),
+        }),
     url: node.url,
     createdAt: Date.parse(node.createdAt),
     updatedAt: Date.parse(node.updatedAt),
@@ -165,19 +181,29 @@ export const makeIssueSource = ({
       listParts(all, {
         nameOf,
         isOf: ({ target }, repository) => target === placeOf(repository),
-        list: (repository) =>
-          Effect.map(
+        list: (repository) => {
+          const listWith = (fields: string) =>
             api.graphql(
               "Issues",
               `query Issues($owner: String!, $name: String!, $over: Int!) { repository(owner: $owner, name: $name) {
-                open: issues(states: OPEN, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } }
-                over: issues(states: CLOSED, first: $over, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } } } }`,
+                open: issues(states: OPEN, first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${fields} } }
+                over: issues(states: CLOSED, first: $over, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${fields} } } } }`,
               { ...repository, over: kept },
               Listed(Node),
+            )
+          return listWith(`${FIELDS} ${PULLS}`).pipe(
+            Effect.catch((failure) =>
+              /doesn't exist on type|doesn't accept argument|not accessible by/i.test(
+                failure.message,
+              )
+                ? listWith(FIELDS)
+                : Effect.fail(failure),
             ),
-            ({ repository: { open, over } }) =>
+            Effect.map(({ repository: { open, over } }) =>
               [...open.nodes, ...over.nodes].map((node) => issueOf(node, account.id)),
-          ),
+            ),
+          )
+        },
       }),
     ),
     targets: Effect.map(repositories, (all) =>
@@ -287,7 +313,8 @@ export const makeIssueSource = ({
       else if (state !== undefined) {
         yield* run("closeIssue", "CloseIssueInput", { issueId: id, stateReason: state })
       }
-      return yield* read(id)
+      const { pullRequests } = issue
+      return { ...(yield* read(id)), ...(pullRequests === undefined ? {} : { pullRequests }) }
     }),
     comment: ({ id }, body) => addComment(api, id, body),
   }

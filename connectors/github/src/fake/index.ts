@@ -12,6 +12,7 @@ import {
   type FakePull,
   ME,
   OWNER,
+  PEOPLE,
   REPOSITORIES,
   runningAgain,
   seedIssues,
@@ -206,6 +207,14 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
     return issue
   }
 
+  const closing = (one: FakeIssue) => ({
+    nodes: pulls.filter(
+      ({ number, repository }) =>
+        one.closedBy.includes(number) && repository.name === one.repository.name,
+    ),
+  })
+  const shown = (one: FakeIssue) => ({ ...one, closedByPullRequestsReferences: closing(one) })
+
   const reviewComments = () =>
     pulls.flatMap(({ reviews }) => reviews.nodes).flatMap(({ comments }) => comments.nodes)
 
@@ -237,6 +246,17 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
     switch (operationName) {
       case "Viewer":
         return data({ viewer: ME })
+      case "People":
+        return repository === undefined
+          ? missing
+          : data({
+              repository: {
+                assignableUsers: {
+                  nodes: PEOPLE.map(({ login }) => ({ login, name: null })),
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                },
+              },
+            })
       case "Repository":
       case "Place":
         return repository === undefined
@@ -255,7 +275,7 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
       case "PullRequests":
       case "Issues": {
         if (repository === undefined) return missing
-        const all = (operationName === "Issues" ? issues : pulls).filter(inIt)
+        const all = (operationName === "Issues" ? issues.map(shown) : pulls).filter(inIt)
         return data({
           repository: {
             open: { nodes: all.filter(({ state }) => state === "OPEN") },
@@ -273,16 +293,14 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
           node: {
             blockedBy: { nodes: mine.filter(({ number }) => issue.waitsFor.includes(number)) },
             blocking: { nodes: mine.filter(({ waitsFor }) => waitsFor.includes(issue.number)) },
-            closedByPullRequestsReferences: {
-              nodes: pulls.filter(({ number }) => issue.closedBy.includes(number)),
-            },
+            closedByPullRequestsReferences: closing(issue),
           },
         })
       }
       case "Issue":
       case "Comments":
       case "Conversation":
-        return data({ node: pull ?? issue ?? null })
+        return data({ node: pull ?? (issue === undefined ? null : shown(issue)) })
       case "ReviewComment":
         return data({ node: reviewComments().find((one) => one.id === variables.id) ?? null })
       case "addComment":
@@ -311,7 +329,7 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
       case "createPullRequest":
         return data({ changed: { pullRequest: openPull(origin, input, input.draft) } })
       case "createIssue":
-        return data({ createIssue: { issue: openIssue(origin, input) } })
+        return data({ createIssue: { issue: shown(openIssue(origin, input)) } })
       case "updateIssue":
         if (issue !== undefined) {
           issue.title = input.title ?? issue.title
