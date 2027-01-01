@@ -1,0 +1,125 @@
+import { Banner, Button, Message, RelativeTime, Thinking, ToolCall } from "@daive/ui"
+import { Markdown } from "@daive/ui/content"
+import { useT, useText } from "@daive/ui/i18n/react"
+import { memo, useMemo, useState } from "react"
+import type { ThreadEntry } from "../../shared/sessions.ts"
+import { SessionsMessages } from "../../shared/sessionsMessages.ts"
+import { useToolLook } from "../automations/toolLook.ts"
+import { ToolDetail } from "./ToolDetail.tsx"
+import { goesOn, type Turn, turnsOf } from "./thread.ts"
+
+/** How many entries are drawn at first: a long conversation is read from its end. */
+const DRAWN = 150
+
+/** All that was said in a session, the last of it first drawn. */
+export const ThreadView = ({
+  entries,
+  author,
+  working,
+}: {
+  readonly entries: ReadonlyArray<ThreadEntry>
+  /** Who answers: Claude, or Dave. */
+  readonly author: string
+  readonly working: boolean
+}) => {
+  const t = useT(SessionsMessages)
+  // Counted from the start: what comes does not push out what one reads.
+  const [from, setFrom] = useState(() => Math.max(0, entries.length - DRAWN))
+  const first = Math.min(from, entries.length)
+  const turns = useMemo(() => turnsOf(entries.slice(first)), [entries, first])
+  return (
+    <>
+      {first === 0 ? null : (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="self-center"
+          onClick={() => setFrom(Math.max(0, first - DRAWN))}
+        >
+          {t("showBefore")}
+        </Button>
+      )}
+      {turns.map((turn) => (
+        <TurnView key={turn.id} turn={turn} author={author} />
+      ))}
+      {working && !goesOn(entries.at(-1)) ? <Thinking active /> : null}
+    </>
+  )
+}
+
+const TurnView = ({
+  turn: { from, entries },
+  author,
+}: {
+  readonly turn: Turn
+  readonly author: string
+}) => {
+  const t = useT(SessionsMessages)
+  const [first] = entries
+  const at = first?.at ?? null
+  const time = at === null ? undefined : <RelativeTime at={at} />
+  const all = entries.map((entry) => <EntryView key={entry.id} entry={entry} />)
+  if (from === "note") return all
+  if (from === "me") {
+    const images = first?.kind === "me" ? first.images : 0
+    return (
+      <Message
+        from="user"
+        author={t("me")}
+        time={time}
+        attachments={
+          images === 0 ? undefined : (
+            <span className="text-small text-tertiary">{t("countImages", { count: images })}</span>
+          )
+        }
+      >
+        {all}
+      </Message>
+    )
+  }
+  return (
+    <Message from="assistant" author={author} time={time}>
+      <div className="flex min-w-0 flex-col gap-3">{all}</div>
+    </Message>
+  )
+}
+
+/** Drawn again only when it changes: the one being written does, many times a second. */
+const EntryView = memo(({ entry }: { readonly entry: ThreadEntry }) => {
+  const text = useText()
+  switch (entry.kind) {
+    case "me":
+      return <span className="break-words whitespace-pre-wrap">{entry.text}</span>
+    case "claude":
+      return <Markdown source={entry.text} streaming={entry.writing} />
+    case "thinking":
+      return (
+        <Thinking active={entry.writing} durationMs={entry.ms ?? undefined}>
+          {entry.text === "" ? undefined : <Markdown source={entry.text} variant="compact" />}
+        </Thinking>
+      )
+    case "tool":
+      return <ToolView entry={entry} />
+    case "note":
+      return entry.tone === "danger" ? (
+        <Banner tone="danger">{text(entry.text)}</Banner>
+      ) : (
+        <Message from="system" author="">
+          {text(entry.text)}
+        </Message>
+      )
+  }
+})
+
+const ToolView = ({
+  entry,
+}: {
+  readonly entry: Extract<ThreadEntry, { readonly kind: "tool" }>
+}) => {
+  const look = useToolLook()(entry.tool)
+  return (
+    <ToolCall {...look} target={entry.target || undefined} status={entry.status}>
+      <ToolDetail {...entry} />
+    </ToolCall>
+  )
+}

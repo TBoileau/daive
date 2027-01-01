@@ -1,35 +1,163 @@
-import { Clock, Effect, Layer } from "effect"
-import { type AgentJob, ClaudeCode } from "../server/claude/ClaudeCode.ts"
+import { Clock, Effect, Exit, Fiber, Layer } from "effect"
+import { type AgentJob, ClaudeCode, type TalkJob } from "../server/claude/ClaudeCode.ts"
+import type { ThreadEntry } from "../shared/sessions.ts"
 
 const HOUR = 60 * 60 * 1000
 
-/** Reads what its event is about, then comments it, when it may. */
-const readAndComment = Effect.fnUntraced(function* ({ event, actions, act, say }: AgentJob) {
+/** Reads the issue it works on, then comments it, when it may. */
+const readAndComment = Effect.fnUntraced(function* ({ event, item, actions, act, say }: AgentJob) {
   const may = (action: string) => actions.some(({ id }) => id === action)
-  const subject = event?.data
+  const subject = item ?? event?.data
   if (typeof subject !== "object" || subject === null || !("id" in subject)) {
-    return yield* say("There is nothing to look at.")
+    yield* say("There is nothing to look at.")
+    return null
   }
-  yield* say(`I look at ${event?.title}.`)
+  yield* say(`I look at ${item?.title ?? event?.title}.`)
   if (may("issues.read")) yield* act("issues.read", { id: subject.id })
   if (may("issues.comment")) {
     const body = "A simulated agent read this issue: it is clear, and ready to be worked on."
     yield* act("issues.comment", { id: subject.id, body })
   }
   yield* say("I am done.")
+  return null
 })
+
+/** What was said in each simulated session: nothing keeps a transcript of them. */
+type Transcripts = Map<string, Map<string, ThreadEntry>>
+
+/** Answers each message by what it is: “run …” uses a tool, “ask …” asks, “plan …” plans. */
+const talk = (transcripts: Transcripts) =>
+  Effect.fnUntraced(function* (job: TalkJob) {
+    const scope = yield* Effect.scope
+    const said = transcripts.get(job.id) ?? new Map<string, ThreadEntry>()
+    transcripts.set(job.id, said)
+    let turn: Fiber.Fiber<void> | null = null
+    let count = said.size
+    const put = (entry: ThreadEntry) => {
+      said.set(entry.id, entry)
+      return job.heard({ type: "entry", entry })
+    }
+    const nextId = () => {
+      count += 1
+      return `${job.id}:${count}`
+    }
+    const write = Effect.fnUntraced(function* (text: string) {
+      const at = yield* Clock.currentTimeMillis
+      const entry = { kind: "claude", id: nextId(), at } as const
+      const words = text.split(" ")
+      for (let n = 4; n < words.length; n += 4) {
+        yield* put({ ...entry, text: words.slice(0, n).join(" "), writing: true })
+        yield* Effect.sleep("40 millis")
+      }
+      yield* put({ ...entry, text, writing: false })
+    })
+    const use = Effect.fnUntraced(function* (tool: string, input: unknown, target: string) {
+      const entry = {
+        ...({ kind: "tool", id: nextId(), at: yield* Clock.currentTimeMillis } as const),
+        ...{ tool, input: JSON.stringify(input, null, 2), target },
+      }
+      yield* put({ ...entry, status: "running", output: "" })
+      const reply = yield* job.ask({ type: "tool", tool, input, rules: [`${tool}(${target}:*)`] })
+      const allowed = reply.type === "yes" || reply.type === "always"
+      yield* put({
+        ...entry,
+        status: allowed ? "done" : "failed",
+        output: allowed ? "Simulated: nothing ran." : "The person refused.",
+      })
+      return allowed
+    })
+    const answer = Effect.fnUntraced(function* (text: string) {
+      const [verb = "", ...rest] = text.trim().split(/\s+/)
+      // “Use …” in a sentence names no tool.
+      const isTool = rest[0]?.includes(".") === true && /^\{|^$/.test(rest[1] ?? "")
+      switch (verb.toLowerCase() === "use" && !isTool ? "" : verb.toLowerCase()) {
+        case "run":
+          yield* write("I run it.")
+          return yield* (yield* use("Bash", { command: rest.join(" ") }, rest.join(" ")))
+            ? write("It is done, and nothing was touched: I am a simulated Claude.")
+            : write("I do not run it, then.")
+        case "ask": {
+          const reply = yield* job.ask({
+            type: "question",
+            questions: [
+              {
+                ...{ header: "Scope", text: "What do I look at first?", many: false },
+                options: [
+                  { label: "The tests", description: "What fails, and why." },
+                  { label: "The code", description: "How it is made." },
+                ],
+              },
+            ],
+          })
+          return yield* write(
+            reply.type === "answers"
+              ? `Then I start with: ${Object.values(reply.answers).join(", ")}.`
+              : "I go on without an answer.",
+          )
+        }
+        case "plan": {
+          const reply = yield* job.ask({
+            type: "plan",
+            plan: "## Plan\n\n1. Read what is there.\n2. Change it.\n3. Check that it holds.",
+          })
+          return yield* write(
+            reply.type === "approved" ? "I follow the plan." : "I keep thinking about it.",
+          )
+        }
+        case "use": {
+          const [tool = "", ...json] = rest
+          const exit = yield* Effect.exit(
+            job.act(tool, json.length === 0 ? {} : JSON.parse(json.join(" ")), false),
+          )
+          return yield* write(
+            Exit.isSuccess(exit)
+              ? `It gave:\n\n\`\`\`json\n${JSON.stringify(exit.value, null, 2)}\n\`\`\``
+              : "It could not be done.",
+          )
+        }
+        default:
+          return yield* write(
+            `I am a simulated Claude: I heard “${text.trim()}”. Say **run**, **ask** or **plan** to see what I ask you.`,
+          )
+      }
+    })
+    return {
+      say: ({ id, text, images }) =>
+        Effect.gen(function* () {
+          const at = yield* Clock.currentTimeMillis
+          said.set(id, { kind: "me", id, at, text, images: images.length })
+          const before = turn
+          turn = yield* Effect.gen(function* () {
+            if (before !== null) yield* Fiber.await(before)
+            yield* answer(text)
+          }).pipe(
+            Effect.ensuring(Effect.suspend(() => job.heard({ type: "ended", problem: null }))),
+            Effect.forkIn(scope),
+          )
+        }),
+      interrupt: Effect.suspend(() => (turn === null ? Effect.void : Fiber.interrupt(turn))),
+      setModel: () => Effect.void,
+      setMode: () => Effect.void,
+      commands: Effect.succeed([
+        { name: "review", description: "Review the changes", hint: "[branch]" },
+        { name: "compact", description: "Make the conversation shorter", hint: "" },
+      ]),
+    } satisfies Effect.Success<ReturnType<ClaudeCode["Service"]["converse"]>>
+  })
 
 /** A Claude Code that is not one: nothing is started, and nobody's account is read. */
 export const makeFakeClaude = (run: ClaudeCode["Service"]["run"] = readAndComment) =>
-  Layer.succeed(
-    ClaudeCode,
-    ClaudeCode.of({
+  Layer.sync(ClaudeCode, () => {
+    const transcripts: Transcripts = new Map()
+    return ClaudeCode.of({
       run: (job) => Effect.andThen(job.started(Effect.void), run(job)),
+      converse: talk(transcripts),
+      history: (id) => Effect.sync(() => [...(transcripts.get(id)?.values() ?? [])]),
       quotas: Effect.map(Clock.currentTimeMillis, (now) => [
         { kind: "session", model: null, used: 38, resetsAt: now + 2 * HOUR },
         { kind: "week", model: null, used: 62, resetsAt: now + 75 * HOUR },
       ]),
-    }),
-  )
+    })
+  })
 
 export const FakeClaude = makeFakeClaude()

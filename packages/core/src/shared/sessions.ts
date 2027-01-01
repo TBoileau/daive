@@ -1,0 +1,283 @@
+import { Text } from "@daive/sdk/i18n"
+import { definePlugin, Failure, personal, reads, writes } from "@daive/sdk/plugin"
+import { ItemRef, WorkState } from "@daive/sdk/work"
+import { Schema } from "effect"
+import { Rpc, RpcGroup } from "effect/rpc"
+import { MODEL_OPTIONS } from "./models.ts"
+import { SessionsMessages } from "./sessionsMessages.ts"
+
+/** How much Claude Code does before it asks me, by its own names. */
+export const SessionMode = Schema.Literals(["default", "acceptEdits", "plan", "auto"])
+export type SessionMode = typeof SessionMode.Type
+
+const said = { id: Schema.String, at: Schema.NullOr(Schema.Number) }
+
+/** One thing of a conversation. It may come again under the same id, further along. */
+export const ThreadEntry = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("me"),
+    ...said,
+    text: Schema.String,
+    /** How many images go with it. */
+    images: Schema.Number,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("claude"),
+    ...said,
+    text: Schema.String,
+    writing: Schema.Boolean,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("thinking"),
+    ...said,
+    text: Schema.String,
+    /** How long it took; `null` while it goes on, or when nobody measured it. */
+    ms: Schema.NullOr(Schema.Number),
+    writing: Schema.Boolean,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("tool"),
+    ...said,
+    /** `Bash`, `issues.comment` */
+    tool: Schema.String,
+    /** As JSON. */
+    input: Schema.String,
+    /** On what, in short: a path, a command. */
+    target: Schema.String,
+    status: Schema.Literals(["running", "done", "failed"]),
+    output: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("note"),
+    ...said,
+    tone: Schema.Literals(["quiet", "danger"]),
+    text: Text,
+  }),
+])
+export type ThreadEntry = typeof ThreadEntry.Type
+
+const asks = { id: Schema.String, at: Schema.Number }
+
+/** What a session waits for me to say. */
+export const SessionRequest = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("permission"),
+    ...asks,
+    tool: Schema.String,
+    about: Text,
+    input: Schema.String,
+    /** What “always” would allow from then on. */
+    always: Schema.Array(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("question"),
+    ...asks,
+    questions: Schema.Array(
+      Schema.Struct({
+        header: Schema.String,
+        text: Schema.String,
+        many: Schema.Boolean,
+        options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.String })),
+      }),
+    ),
+  }),
+  Schema.Struct({ kind: Schema.Literal("plan"), ...asks, plan: Schema.String }),
+])
+export type SessionRequest = typeof SessionRequest.Type
+
+/** What I say to a request. */
+export const SessionAnswer = Schema.Union([
+  Schema.Struct({ type: Schema.Literals(["yes", "always"]) }),
+  /** With what to do instead, if anything. */
+  Schema.Struct({ type: Schema.Literal("no"), words: Schema.String }),
+  /** By the text of each question. */
+  Schema.Struct({
+    type: Schema.Literal("answers"),
+    answers: Schema.Record(Schema.String, Schema.String),
+  }),
+  Schema.Struct({ type: Schema.Literal("approved"), mode: SessionMode }),
+])
+export type SessionAnswer = typeof SessionAnswer.Type
+
+/** What is kept of a session: what it said is in the transcript of Claude Code. */
+export const KeptSession = Schema.Struct({
+  /** The one Claude Code knows it by. */
+  id: Schema.String,
+  /** Empty until something is said in it. */
+  title: Schema.String,
+  /** `dave`: the one that helps me with Daive itself. */
+  origin: Schema.Literals(["me", "dave"]),
+  item: Schema.NullOr(
+    Schema.Struct({ ...ItemRef.fields, title: Schema.String, href: Schema.String }),
+  ),
+  workspace: Schema.NullOr(Schema.String),
+  folder: Schema.String,
+  branch: Schema.NullOr(Schema.String),
+  model: Schema.NullOr(Schema.String),
+  mode: SessionMode,
+  createdAt: Schema.Number,
+  /** When something was last said in it. */
+  lastAt: Schema.Number,
+  /** It is in the bar on the right, and in Multiplex. */
+  open: Schema.Boolean,
+  /** Something was said in it: there is a transcript to read. */
+  begun: Schema.Boolean,
+})
+export type KeptSession = typeof KeptSession.Type
+
+export const Session = Schema.Struct({
+  ...KeptSession.fields,
+  state: WorkState,
+  requests: Schema.Array(SessionRequest),
+})
+export type Session = typeof Session.Type
+
+/** What a page that shows a session hears. */
+export const SessionNews = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("thread"), entries: Schema.Array(ThreadEntry) }),
+  Schema.Struct({ type: Schema.Literal("entry"), entry: ThreadEntry }),
+  Schema.Struct({ type: Schema.Literal("session"), session: Session }),
+  /** Dave shows me a page. */
+  Schema.Struct({ type: Schema.Literal("show"), href: Schema.String }),
+])
+export type SessionNews = typeof SessionNews.Type
+
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const
+
+export const SessionImage = Schema.Struct({
+  type: Schema.Literals(IMAGE_TYPES),
+  /** In base64. */
+  data: Schema.String.check(Schema.isMaxLength(7_000_000)),
+})
+export type SessionImage = typeof SessionImage.Type
+
+export const SessionCommand = Schema.Struct({
+  name: Schema.String,
+  description: Schema.String,
+  hint: Schema.String,
+})
+export type SessionCommand = typeof SessionCommand.Type
+
+export const sessionHref = (id: string) => `/sessions/${id}`
+export const MULTIPLEX = "/sessions/multiplex"
+
+const byId = { id: Schema.String }
+const words = SessionsMessages.text
+
+/** How much a session does before it asks. */
+export const MODES = [
+  { value: "default", label: words("modeDefault") },
+  { value: "acceptEdits", label: words("modeEdits") },
+  { value: "plan", label: words("modePlan") },
+  { value: "auto", label: words("modeAuto") },
+] as const satisfies ReadonlyArray<{ readonly value: SessionMode; readonly label: Text }>
+
+/** Conversations with Claude, Dave and Multiplex: part of the core, built as any plugin. */
+export const sessions = definePlugin("sessions", {
+  name: words("sessions"),
+  description: words("description"),
+  settings: {
+    model: {
+      kind: "choice",
+      label: words("model"),
+      help: words("modelHint"),
+      initial: "default",
+      options: [{ value: "default", label: words("modelDefault") }, ...MODEL_OPTIONS],
+    },
+    mode: {
+      kind: "choice",
+      label: words("mode"),
+      help: words("modeHint"),
+      initial: "default",
+      options: [...MODES],
+    },
+    mine: {
+      kind: "toggle",
+      label: words("mine"),
+      help: words("mineHint"),
+      initial: true,
+    },
+    sleepAfter: {
+      kind: "number",
+      label: words("sleepAfter"),
+      help: words("sleepAfterHint"),
+      unit: words("minutes"),
+      initial: 30,
+      min: 1,
+      max: 1440,
+    },
+    dave: {
+      kind: "choice",
+      group: words("dave"),
+      label: words("daveWrites"),
+      help: words("daveWritesHint"),
+      initial: "ask",
+      options: [
+        { value: "ask", label: words("daveAsks") },
+        { value: "allow", label: words("daveDoes") },
+      ],
+    },
+  },
+  rpcs: RpcGroup.make(
+    Rpc.make("ListSessions", { success: Schema.Array(Session) }).pipe(
+      reads("The sessions of Claude, those that are open first in the order of the person."),
+    ),
+    Rpc.make("WatchSession", {
+      payload: byId,
+      success: SessionNews,
+      error: Failure,
+      stream: true,
+    }).pipe(reads()),
+    Rpc.make("SendMessage", {
+      payload: {
+        ...byId,
+        text: Schema.String,
+        images: Schema.Array(SessionImage),
+        /** The page I look at, for Dave. */
+        page: Schema.NullOr(Schema.Struct({ href: Schema.String, title: Schema.String })),
+      },
+      error: Failure,
+    }).pipe(writes("Says something in a session, which wakes up if it sleeps.")),
+    Rpc.make("InterruptSession", { payload: byId, error: Failure }).pipe(
+      writes("Stops what a session is doing. It can be talked to again."),
+    ),
+    Rpc.make("AnswerSession", {
+      payload: { ...byId, request: Schema.String, answer: SessionAnswer },
+      error: Failure,
+    }).pipe(personal()),
+    Rpc.make("RenameSession", {
+      payload: { ...byId, title: Schema.NonEmptyString },
+      error: Failure,
+    }).pipe(writes()),
+    Rpc.make("SetSessionModel", {
+      payload: { ...byId, model: Schema.NullOr(Schema.String) },
+      error: Failure,
+    }).pipe(writes("Changes the model of a session: opus, sonnet, haiku, or null.")),
+    Rpc.make("SetSessionMode", { payload: { ...byId, mode: SessionMode }, error: Failure }).pipe(
+      personal(),
+    ),
+    Rpc.make("OpenSession", { payload: byId, error: Failure }).pipe(
+      writes("Puts a session back in the bar on the right and in Multiplex."),
+    ),
+    Rpc.make("CloseSession", { payload: byId, error: Failure }).pipe(
+      writes("Stops a session and takes it out of the bar. It can be opened again."),
+    ),
+    Rpc.make("RemoveSession", { payload: byId, error: Failure }).pipe(
+      writes("Forgets a session. Claude Code keeps its transcript."),
+    ),
+    Rpc.make("OrderSessions", {
+      payload: { ids: Schema.Array(Schema.String) },
+      error: Failure,
+    }).pipe(writes("The order of the open sessions, in the bar and in Multiplex.")),
+    Rpc.make("ListCommands", {
+      payload: byId,
+      success: Schema.Array(SessionCommand),
+      error: Failure,
+    }).pipe(reads("What a message of a session may start with: /review.")),
+    Rpc.make("OpenDave", {
+      payload: { fresh: Schema.Boolean },
+      success: Schema.String,
+      error: Failure,
+    }).pipe(personal()),
+  ),
+})

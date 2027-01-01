@@ -128,3 +128,9 @@ export const ToolMessages = defineMessages("tools", {
     EndConversation: "End the conversation",
   },
 })
+
+/** `ListWorkspaces` is "List workspaces". */
+export const sentenceOf = (request: string) => {
+  const words = request.replace(/(?<=[a-z])(?=[A-Z])/g, " ").toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}

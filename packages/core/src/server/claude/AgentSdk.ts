@@ -3,6 +3,7 @@ import { query } from "@anthropic-ai/claude-agent-sdk"
 import { Failure } from "@daive/sdk/plugin"
 import { Effect, Layer } from "effect"
 import { ClaudeCode } from "./ClaudeCode.ts"
+import { converse, historyOf } from "./converse.ts"
 import { isolated } from "./isolated.ts"
 import { quotasOf } from "./quotasOf.ts"
 import { runAgent } from "./runAgent.ts"
@@ -17,6 +18,8 @@ export const AgentSdk = Layer.succeed(
   ClaudeCode,
   ClaudeCode.of({
     run: runAgent,
+    converse,
+    history: historyOf,
     quotas: Effect.acquireUseRelease(
       Effect.try({
         try: () =>

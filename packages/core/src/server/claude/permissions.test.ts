@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { PermissionUpdate } from "@anthropic-ai/claude-agent-sdk"
 import { assert, describe, it } from "@effect/vitest"
-import { isOutside, permissionsOf, rulesOf } from "./runAgent.ts"
+import { isOutside, permissionsOf, rulesOf } from "./permissions.ts"
 
 const rule = (toolName: string, ruleContent: string): PermissionUpdate => ({
   type: "addRules",
