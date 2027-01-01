@@ -1,5 +1,5 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
-import { useLoadable } from "@daive/sdk/web"
+import { HomeButton, useLoadable } from "@daive/sdk/web"
 import { Breadcrumb, Chip, StateMark, useDocumentTitle } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { Link2 } from "lucide-react"
@@ -43,6 +43,7 @@ const Head = ({ session }: { readonly session: Session }) => {
         {place === undefined ? null : (
           <span className="truncate text-small text-tertiary">{place}</span>
         )}
+        <HomeButton prefix="session" id={session.id} size="sm" />
         <SessionMenu session={session} />
       </span>
     </header>

@@ -5,17 +5,29 @@ import {
   FileProblems,
   personal,
   reads,
+  type TemplateInfo,
+  type TemplateSpec,
+  templateInfo,
   WasVersion,
   writes,
 } from "@daive/sdk/plugin"
 import { SchemaFields } from "@daive/sdk/schema"
-import { Conditions, ItemRef, RunPlace, StoreField, type WorkState } from "@daive/sdk/work"
+import {
+  Conditions,
+  ItemRef,
+  type RunnableKindInfo,
+  RunPlace,
+  StoreField,
+  type WorkState,
+  WorkTemplatesMessages,
+} from "@daive/sdk/work"
 import { conditionIsWhole } from "@daive/ui/model"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { AutomationsMessages } from "./automationsMessages.ts"
 import { MODEL_OPTIONS } from "./models.ts"
 import { Permission } from "./permission.ts"
+import { TemplateMessages } from "./templateMessages.ts"
 import { ToolRules } from "./toolRules.ts"
 
 /** The conditions, what starts, and where: a file of the project, `daive/hooks/<id>.json`. */
@@ -229,6 +241,41 @@ export const NEW_HOOK = "/automations/hooks/+new"
 const byId = { id: Schema.String }
 const words = AutomationsMessages.text
 
+const about = TemplateMessages.text
+const theRun = { kind: "reference", of: "run", label: words("oneRun") } as const
+const MOST = {
+  kind: "number",
+  label: WorkTemplatesMessages.text("most"),
+  initial: 10,
+  min: 1,
+  max: 100,
+} as const
+
+/** What anything that runs has besides its last runs, which the page of the runs draws. */
+export const templatesOfRuns = ({ id, name }: RunnableKindInfo): ReadonlyArray<TemplateInfo> => {
+  const inputs = { runnable: { kind: "reference", of: id, label: name } } as const
+  const made = (template: string, spec: TemplateSpec) =>
+    templateInfo(spec, {
+      ...{ id: `${id}.${template}`, from: words("runs"), of: id },
+      draws: { plugin: "automations", name: template },
+    })
+  return [
+    made("results", {
+      ...{ name: about("results", { kind: name }), description: about("resultsHint") },
+      icon: "list-checks",
+      when: `To show what one ${id} gave the last times it ran.`,
+      inputs: { ...inputs, most: { ...MOST, initial: 3, max: 10 } },
+      ...{ least: { w: 3, h: 3 }, size: { w: 6, h: 5 } },
+    }),
+    made("start", {
+      ...{ name: about("start", { kind: name }), description: about("startHint"), icon: "play" },
+      when: `To give the person a button that starts one ${id}.`,
+      inputs,
+      ...{ least: { w: 2, h: 2 }, size: { w: 3, h: 2 } },
+    }),
+  ]
+}
+
 /** Runs, hooks, events and permissions: part of the core, built as any plugin. */
 export const automations = definePlugin("automations", {
   name: words("automations"),
@@ -300,6 +347,37 @@ export const automations = definePlugin("automations", {
       initial: 200,
       min: 20,
       max: 1000,
+    },
+  },
+  templates: {
+    run: {
+      ...{ name: about("run"), description: about("runHint"), icon: "play" },
+      when: "To follow one run live: where it is at, what it asks the person, then its result.",
+      inputs: { run: theRun },
+      ...{ least: { w: 4, h: 3 }, size: { w: 6, h: 5 } },
+    },
+    log: {
+      ...{ name: about("log"), description: about("logHint"), icon: "scroll-text" },
+      when: "To show all that a run said and did, line by line.",
+      inputs: { run: theRun },
+      ...{ least: { w: 4, h: 3 }, size: { w: 8, h: 6 } },
+    },
+    running: {
+      ...{ name: about("running"), description: about("runningHint"), icon: "activity" },
+      when: "To show all that runs now: agents, scripts and sessions.",
+      ...{ least: { w: 3, h: 2 }, size: { w: 6, h: 4 } },
+      atHome: {},
+    },
+    hooks: {
+      ...{ name: words("hooks"), description: about("hooksHint"), icon: "webhook" },
+      when: "To show the hooks, whether each listens, and what each started last.",
+      ...{ least: { w: 4, h: 3 }, size: { w: 6, h: 4 } },
+    },
+    events: {
+      ...{ name: words("events"), description: about("eventsHint"), icon: "zap" },
+      when: "To show what happened lately in the plugins.",
+      inputs: { most: MOST },
+      ...{ least: { w: 3, h: 3 }, size: { w: 6, h: 5 } },
     },
   },
   rpcs: RpcGroup.make(

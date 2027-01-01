@@ -1,6 +1,6 @@
 import { actionIconOf, List, RelativeTime, Row, StateMark, Table } from "@daive/ui"
 import { useFormatters, useT, useText } from "@daive/ui/i18n/react"
-import type { TemplateComponent, TemplateProps } from "../../contracts/ui/index.ts"
+import type { TemplateComponent, TemplateGiven } from "../../contracts/ui/index.ts"
 import {
   ME,
   type StoreField,
@@ -14,9 +14,7 @@ import { useLoadable } from "../query.ts"
 import { itemsAtom, runnablesAtom, storesAtom, viewsAtom, workOfAtom } from "../work/client.ts"
 import { TemplateBox } from "./TemplateBox.tsx"
 
-type StoreTemplate = Omit<TemplateProps, "inputs"> & {
-  readonly inputs: { readonly view: string | null; readonly most?: number }
-}
+type StoreTemplate = TemplateGiven<{ readonly view: string | null; readonly most?: number }>
 
 /** The items of a view, in a store that nothing here knows, and what says them in a frame. */
 const useItems = ({ template, inputs: { view: asked, most = 0 } }: StoreTemplate) => {
@@ -136,9 +134,7 @@ const goesOn = ({ state }: WorkEntry) =>
 const Progress = ({
   template,
   inputs: { runnable: id, most },
-}: Omit<TemplateProps, "inputs"> & {
-  readonly inputs: { readonly runnable: string; readonly most: number }
-}) => {
+}: TemplateGiven<{ readonly runnable: string; readonly most: number }>) => {
   const t = useT(SdkMessages)
   const text = useText()
   const kind = template.of ?? ""

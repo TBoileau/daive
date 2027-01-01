@@ -7,7 +7,7 @@ import {
   workspacesAtom,
   workTemplates,
 } from "@daive/sdk/web"
-import { WorkTemplatesMessages } from "@daive/sdk/work"
+import { HOME_HREF, WorkTemplatesMessages } from "@daive/sdk/work"
 import { Braces, FolderGit2, House, Variable } from "lucide-react"
 import { DataMessages } from "../shared/dataMessages.ts"
 import { CoreMessages } from "../shared/messages.ts"
@@ -18,7 +18,8 @@ import { schemasAtom, variablesAtom } from "./data/client.ts"
 import { SchemaPage } from "./data/SchemaPage.tsx"
 import { SchemasPage } from "./data/SchemasPage.tsx"
 import { VariablesPage } from "./data/VariablesPage.tsx"
-import { HomePage, waitingAtom } from "./home/HomePage.tsx"
+import { waitingAtom } from "./home/client.ts"
+import { HomePage } from "./home/HomePage.tsx"
 import { PluginPage } from "./plugins/PluginPage.tsx"
 import { LimitsPage } from "./quotas/LimitsPage.tsx"
 import { ClaudePage } from "./settings/claude/ClaudePage.tsx"
@@ -29,16 +30,20 @@ import {
   SessionSettingsPage,
   WorkSettingsPage,
 } from "./settings/PartSettingsPages.tsx"
+import { TemplatesPage } from "./settings/TemplatesPage.tsx"
 import { viewsSection } from "./work/viewsSection.ts"
 import { WorkspacePage } from "./work/WorkspacePage.tsx"
 import { WorkspacesPage } from "./work/WorkspacesPage.tsx"
+import { WorktreesTemplate } from "./work/Worktrees.tsx"
 
 const words = CoreMessages.text
 const work = WorkMessages.text
 const data = DataMessages.text
 
 /** What draws the templates of any store and of what runs. */
-export const workWeb = defineWebPlugin(workPlugin, { templates: workTemplates })
+export const workWeb = defineWebPlugin(workPlugin, {
+  templates: { ...workTemplates, worktrees: WorktreesTemplate },
+})
 
 /** What the core itself brings to the interface, declared as anyone else would. */
 export const coreContribution = {
@@ -52,7 +57,7 @@ export const coreContribution = {
     WorkTemplatesMessages,
   ],
   pages: [
-    { path: "/", component: HomePage, title: words("home") },
+    { path: HOME_HREF, component: HomePage, title: words("home") },
     { path: "/settings", component: GeneralPage, title: words("settings") },
     ...["/settings/claude", "/settings/claude/:section"].map((path) => ({
       path,
@@ -61,6 +66,7 @@ export const coreContribution = {
       frame: "claude",
     })),
     { path: "/settings/permissions", component: PermissionsPage, title: words("agentPermissions") },
+    { path: "/settings/templates", component: TemplatesPage, title: words("templates") },
     { path: "/settings/limits", component: LimitsPage, title: words("quotas") },
     {
       path: "/settings/automations",
@@ -81,7 +87,7 @@ export const coreContribution = {
     {
       label: words("home"),
       icon: House,
-      path: "/",
+      path: HOME_HREF,
       badge: countBadge(
         waitingAtom,
         (waiting) => waiting.reduce((sum, { items }) => sum + items.length, 0),

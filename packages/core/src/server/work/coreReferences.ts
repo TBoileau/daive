@@ -68,7 +68,7 @@ const kindsOf = (parts: Parts): ReadonlyArray<ReferenceKind> => {
         all
           .filter(({ title }) => title !== "")
           .map(({ id, title, state }) => ({
-            ...{ ...PLAIN, id: shortOf(id), title, state, href: sessionHref(id) },
+            ...{ ...PLAIN, id: shortOf(id), whole: id, title, state, href: sessionHref(id) },
           })),
       ),
       read: Effect.fnUntraced(function* (id) {
@@ -86,7 +86,8 @@ const kindsOf = (parts: Parts): ReadonlyArray<ReferenceKind> => {
       idOf: wholeId(runs.all),
       all: Effect.map(runs.all, (all) =>
         all.map((run) => ({
-          ...{ ...PLAIN, id: shortOf(run.id), state: stateOf(run), href: runHref(run.id) },
+          ...{ ...PLAIN, id: shortOf(run.id), whole: run.id, state: stateOf(run) },
+          href: runHref(run.id),
           title: run.item === null ? run.name : `${run.name}, ${run.item.title}`,
         })),
       ),

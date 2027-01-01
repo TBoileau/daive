@@ -6,7 +6,7 @@ import { cut } from "../cut.ts"
 import { tagged, toldAs, toldIn } from "./tagged.ts"
 
 /** How much of what a tool was given and gave is kept: a file may be long. */
-const KEPT = 20_000
+export const KEPT = 20_000
 
 type Tool = Extract<ThreadEntry, { readonly kind: "tool" }>
 

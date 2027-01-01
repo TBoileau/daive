@@ -89,6 +89,17 @@ describe("what I cite in a session", () => {
       assert.isFalse(permissions.has("launch.task/mine"))
     }))
 
+  it("is not what Claude wrote in the choice I pick", () =>
+    daive(async (url) => {
+      const id = await start(url)
+      const text = launch("@task/count")
+      await ask(url, sessions, (client) =>
+        client.SendMessage({ id, text, images: [], page: null, drawn: true }),
+      )
+      assert.strictEqual((await settled(url, id))?.state, "asksPermission")
+      assert.isEmpty(await runsOf(url))
+    }))
+
   it("starts nothing that I never allow", () =>
     daive(async (url) => {
       const id = await start(url)

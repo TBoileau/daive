@@ -64,4 +64,25 @@ describe("the catalog of templates", () => {
         ...{ runnable: "count", most: 5 },
       })
     }))
+
+  it("shows one in the place of another, until I bring the first back", () =>
+    daive(async (url) => {
+      const replace = (template: string, by: string) =>
+        ask(url, work, (client) => Effect.result(client.ReplaceTemplate({ template, by })))
+      const shownFor = async (template: string) =>
+        (await ask(url, work, (client) => client.ListTemplates())).find(({ id }) => id === template)
+          ?.replacedBy
+      await replace("notes.notes.list", "notes.notes.table")
+      assert.strictEqual(await shownFor("notes.notes.list"), "notes.notes.table")
+      await replace("notes.notes.list", "notes.notes.list")
+      assert.isNull(await shownFor("notes.notes.list"))
+      // Both ways, the last one says which is shown.
+      await replace("notes.notes.list", "notes.notes.table")
+      await replace("notes.notes.table", "notes.notes.list")
+      assert.isNull(await shownFor("notes.notes.list"))
+      assert.strictEqual(await shownFor("notes.notes.table"), "notes.notes.list")
+      // It would ask for a run, which a list of notes does not have.
+      assert.strictEqual((await replace("notes.notes.list", "automations.run"))._tag, "Failure")
+      assert.strictEqual((await replace("notes.notes.list", "notes.gone"))._tag, "Failure")
+    }))
 })

@@ -9,12 +9,14 @@ import { HookPage, NewHookPage } from "./HookPage.tsx"
 import { HooksPage } from "./HooksPage.tsx"
 import { RunPage } from "./RunPage.tsx"
 import { RunsPage } from "./RunsPage.tsx"
+import { automationsTemplates } from "./templates.tsx"
 
 const words = AutomationsMessages.text
 
 /** What starts by itself, what happened and what ran: the core has them, as any plugin would. */
 export const automationsWeb = defineWebPlugin(automations, {
   catalogs: [AutomationsMessages, ToolMessages],
+  templates: automationsTemplates,
   pages: [
     { path: "/hooks", component: HooksPage, title: words("hooks") },
     { path: "/hooks/+new", component: NewHookPage, title: words("newHook") },

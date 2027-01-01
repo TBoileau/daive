@@ -1,8 +1,9 @@
 import { Text } from "@daive/sdk/i18n"
-import { definePlugin, Failure, personal, reads, writes } from "@daive/sdk/plugin"
+import { definePlugin, Failure, personal, reads, TemplateValues, writes } from "@daive/sdk/plugin"
 import { Reference, StoreItem, WORK, Workspace, WorkspaceRule, workRpcs } from "@daive/sdk/work"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { Home, HomePlace } from "./home.ts"
 import { WorkMessages } from "./workMessages.ts"
 
 const words = WorkMessages.text
@@ -47,6 +48,16 @@ export const work = definePlugin(WORK, {
       help: words("branchesHint"),
       initial: "daive/",
       pattern: "^([A-Za-z0-9][\\w.-]*/)*([A-Za-z0-9][\\w.-]*)?$",
+    },
+  },
+  templates: {
+    worktrees: {
+      ...{ name: words("worktreesOf"), description: words("worktreesOfHint"), icon: "git-branch" },
+      when: "To show the worktrees of a workspace, and what each has to commit.",
+      inputs: {
+        workspace: { kind: "reference", of: "workspace", label: words("workspace") },
+      },
+      ...{ least: { w: 4, h: 2 }, size: { w: 6, h: 4 } },
     },
   },
   rpcs: workRpcs.merge(
@@ -108,6 +119,34 @@ export const work = definePlugin(WORK, {
         success: Schema.Struct({ item: StoreItem, text: Schema.String }),
         error: Failure,
       }).pipe(reads("All there is to know of an item of a store.")),
+      Rpc.make("ReplaceTemplate", {
+        payload: { template: Schema.String, by: Schema.String },
+        error: Failure,
+      }).pipe(
+        writes(
+          "Shows the template `by` wherever the other was placed: pages, home page, sessions. The same id twice brings the first one back.",
+        ),
+      ),
+      Rpc.make("ReadHome", { success: Home }).pipe(
+        reads("The home page of the person: the templates on it, in a grid of 12 columns."),
+      ),
+      Rpc.make("ChangeOnHome", {
+        payload: { ...byId, inputs: TemplateValues },
+        error: Failure,
+      }).pipe(writes("Replaces all the inputs of a template of the home page.")),
+      Rpc.make("ArrangeHome", {
+        payload: { places: Schema.Array(HomePlace) },
+        error: Failure,
+      }).pipe(writes("Moves and resizes templates of the home page. The others make room.")),
+      Rpc.make("TakeOffHome", { payload: byId, error: Failure }).pipe(
+        writes("Takes a template off the home page."),
+      ),
+      Rpc.make("PutBackOnHome", { payload: byId, error: Failure }).pipe(
+        writes("Puts back a template that was taken off the home page."),
+      ),
+      Rpc.make("ResetHome", { error: Failure }).pipe(
+        writes("Makes the home page again as Daive has it at first: what was composed is lost."),
+      ),
     ),
   ),
 })

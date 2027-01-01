@@ -10,6 +10,7 @@ import type { FailedPlugin } from "./plugins/loadPlugins.ts"
 import { sessionsWeb } from "./sessions/index.tsx"
 import { AppContext, assemble } from "./shell/app.ts"
 import { Shell } from "./shell/Shell.tsx"
+import { coreWeb } from "./templates/coreTemplates.tsx"
 
 /** The app, with the plugins of the project. */
 export const App = ({
@@ -23,7 +24,11 @@ export const App = ({
   readonly failed?: ReadonlyArray<FailedPlugin>
 }) => {
   const [{ app, registry }] = useState(() => {
-    const app = assemble(coreContribution, [workWeb, sessionsWeb, automationsWeb, ...plugins], idle)
+    const app = assemble(
+      coreContribution,
+      [coreWeb, workWeb, sessionsWeb, automationsWeb, ...plugins],
+      idle,
+    )
     const registry = new CatalogRegistry()
     for (const catalog of new Set([...componentsCatalogs, ...app.catalogs]))
       registry.register(catalog)

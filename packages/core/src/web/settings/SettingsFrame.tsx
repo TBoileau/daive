@@ -1,7 +1,8 @@
-import { useLoadable } from "@daive/sdk/web"
+import { templatesAtom, useLoadable } from "@daive/sdk/web"
 import { Banner, Page, PageHeader, PageMenu, type PageMenuPlace, StatusDot } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
 import {
+  Blocks,
   Bot,
   FolderGit2,
   Gauge,
@@ -27,6 +28,7 @@ const OWN = [
   { href: "/settings/workspaces", label: "workspaces", icon: FolderGit2 },
   { href: "/settings/automations", label: "runSettings", icon: Bot },
   { href: "/settings/permissions", label: "agentPermissions", icon: ShieldCheck },
+  { href: "/settings/templates", label: "templates", icon: Blocks },
   { href: "/settings/limits", label: "quotas", icon: Gauge },
 ] as const
 
@@ -65,6 +67,11 @@ export const SettingsFrame = ({
   const { icons } = useApp()
   const { value } = useLoadable(pluginsAtom)
   const { value: offered } = useLoadable(actionsAtom)
+  const { value: templates } = useLoadable(templatesAtom)
+  const counts: Partial<Record<(typeof OWN)[number]["label"], number | undefined>> = {
+    agentPermissions: offered === undefined ? undefined : offered.length + TOOL_NAMES.length,
+    templates: templates?.length,
+  }
   const heading = useId()
   const plugins = byId(value?.plugins ?? [])
   return (
@@ -93,10 +100,7 @@ export const SettingsFrame = ({
               label: t(label),
               icon,
               places: href === current ? places : undefined,
-              count:
-                label === "agentPermissions" && offered !== undefined
-                  ? offered.length + TOOL_NAMES.length
-                  : undefined,
+              count: counts[label],
             })),
           },
           ...KINDS.map(({ kind, title: words, icon }) => ({

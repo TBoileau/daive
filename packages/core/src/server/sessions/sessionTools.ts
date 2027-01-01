@@ -1,8 +1,17 @@
 import type { Text } from "@daive/sdk/i18n"
-import { Failure } from "@daive/sdk/plugin"
+import {
+  DrawnContent,
+  Failure,
+  inputFor,
+  type TemplateInfo,
+  type TemplateInput,
+  TemplateValues,
+} from "@daive/sdk/plugin"
 import type { Contracts, RunnableKind } from "@daive/sdk/server"
 import { type Reference, type Runnable, referencesIn, writtenAs } from "@daive/sdk/work"
 import { Effect, Option, Schema } from "effect"
+import { DRAWING } from "../../shared/core.ts"
+import type { Shown } from "../../shared/sessions.ts"
 import { SessionsMessages } from "../../shared/sessionsMessages.ts"
 import { describe, type Offered, readInput } from "../automations/AutomationHub.ts"
 import { Caller } from "../automations/Caller.ts"
@@ -10,9 +19,11 @@ import type { Runs } from "../automations/makeRuns.ts"
 import { startsOf } from "../automations/makeTools.ts"
 import { runnableAt, runnablesIn } from "../automations/runnablesIn.ts"
 import type { ToolOffer } from "../claude/actionServer.ts"
+import { KEPT } from "../claude/hearing.ts"
 import { byShort, shortOf } from "../shortOf.ts"
 import type { Launcher } from "../work/makeLauncher.ts"
 import type { References } from "../work/makeReferences.ts"
+import type { Templates } from "../work/makeTemplates.ts"
 import type { Sessions } from "./makeSessions.ts"
 
 const words = SessionsMessages.text
@@ -55,6 +66,20 @@ const Launch = Schema.Struct({
   on: Schema.optionalKey(Schema.NullOr(reference)),
 })
 const Tell = Schema.Struct({ reference, text: Schema.NonEmptyString })
+const Catalog = Schema.Struct({
+  words: Schema.optionalKey(Schema.String),
+  reference: Schema.optionalKey(reference),
+})
+const Display = Schema.Struct({
+  template: Schema.String,
+  inputs: Schema.optionalKey(TemplateValues),
+  now: Schema.optionalKey(Schema.String),
+})
+const Draw = Schema.Struct({
+  title: Schema.NonEmptyString,
+  content: DrawnContent,
+  now: Schema.optionalKey(Schema.String),
+})
 
 /** What a permission is about: these are never called by their name. */
 const permission = (id: string, title: Text, more: Partial<Offered> = {}): Offered => ({
@@ -89,6 +114,21 @@ const OFFERS: ReadonlyArray<ToolOffer> = [
     Launch,
   ),
   tool("tell", "Writes to another session, by its reference. It sees that it is from you.", Tell),
+  tool(
+    "templates",
+    "The pieces of interface you can show in your answer, when each is the one to show, and its inputs. `words` keeps those about them, `reference` those that show what it points at.",
+    Catalog,
+  ),
+  tool(
+    "display",
+    "Shows a template of `daive_templates` in your answer: it follows what it shows, and has its buttons. An input of the kind `reference` takes @prefix/id. `now` is what it shows at this moment, in one short sentence: it is read later, when that has changed.",
+    Display,
+  ),
+  tool(
+    "draw",
+    "Draws plain data in your answer, when no template shows it: a list, a table, a number, a chart, steps, links, a deadline, two or three choices to compare, a form. The choice or the form comes back as a message of the person.",
+    Draw,
+  ),
   tool("stop", "Stops what another session does, or a run, by its reference.", Read),
 ]
 
@@ -118,6 +158,15 @@ const asRead = ({ href: _, icon: __, tint: ___, ...one }: Reference) => ({
   reference: writtenAs(one),
 })
 
+/** What Claude has to know of an input: its words are for the person. */
+const asAsked = ({ label: _, help: __, ...input }: TemplateInput) => input
+
+const holds = ({ id, when }: TemplateInfo, words: string) =>
+  words
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => `${id} ${when}`.toLowerCase().includes(word))
+
 /** What every session does with what it cites, and with what I cite in it. */
 export const sessionTools = ({
   contracts,
@@ -125,12 +174,14 @@ export const sessionTools = ({
   launcher,
   runs,
   sessions,
+  templates,
 }: {
   readonly contracts: Contracts["Service"]
   readonly references: References
   readonly launcher: Launcher
   readonly runs: Runs
   readonly sessions: Sessions
+  readonly templates: Templates
 }): SessionTools => {
   const sessionAt = Effect.fnUntraced(function* (id: string) {
     const found = byShort(yield* sessions.all, id)
@@ -141,6 +192,18 @@ export const sessionTools = ({
     if (caller?.by.type === "session" && caller.by.id === id) {
       return yield* Failure.of("This is the session you are in.")
     }
+  })
+  const show = Effect.fnUntraced(function* (id: string, given: TemplateValues, now = "") {
+    const { template, inputs } = yield* templates.check(id, given)
+    if (!template.places.includes("session")) {
+      return yield* Failure.of(`"${id}" is not shown in a session.`)
+    }
+    const shown: Shown = { template: template.id, inputs, now }
+    // It is drawn from what the conversation keeps of this, which is cut past that.
+    if (JSON.stringify({ shown }).length >= KEPT) {
+      return yield* Failure.of("It is too much to show: keep what matters most.")
+    }
+    return { shown }
   })
   const all: Readonly<Record<string, (given: unknown) => Effect.Effect<Use, Failure>>> = {
     find: Effect.fnUntraced(function* (given) {
@@ -201,12 +264,44 @@ export const sessionTools = ({
         run: sessions.send(id, { text: asked.text, images: [], page: null }),
       }
     }),
+    templates: Effect.fnUntraced(function* (given) {
+      const { words = "", reference: cited } = yield* readInput("daive.templates", Catalog)(given)
+      const on = cited === undefined ? null : yield* pointedAt(cited)
+      return {
+        needs: null,
+        run: Effect.map(templates.all, (all) =>
+          all
+            .filter((one) => one.places.includes("session") && one.id !== DRAWING)
+            .filter((one) => holds(one, words))
+            .flatMap((one) => {
+              const { id, when } = one
+              const input = on === null ? null : inputFor(one, on.prefix)
+              if (on !== null && input === null) return []
+              const inputs = Object.entries(one.inputs).map(
+                ([name, asked]) =>
+                  [name, name === input && on ? writtenAs(on) : asAsked(asked)] as const,
+              )
+              return [{ id, when, inputs: Object.fromEntries(inputs) }]
+            }),
+        ),
+      }
+    }),
+    display: Effect.fnUntraced(function* (given) {
+      const { template, inputs = {}, now } = yield* readInput("daive.display", Display)(given)
+      return { needs: null, run: show(template, inputs, now) }
+    }),
+    draw: Effect.fnUntraced(function* (given) {
+      const { title, content, now } = yield* readInput("daive.draw", Draw)(given)
+      return {
+        needs: null,
+        run: show(DRAWING, { title, content: content as TemplateValues[string] }, now),
+      }
+    }),
     stop: Effect.fnUntraced(function* (given) {
       const asked = yield* readInput("daive.stop", Read)(given)
       const { prefix, id: short } = yield* pointedAt(asked.reference)
       if (prefix === "run") {
-        const run = byShort(yield* runs.all, short)
-        if (run === undefined) return yield* Failure.of(`There is no run "${short}".`)
+        const run = yield* runs.find(short)
         const caller = yield* Caller
         const isOwn =
           run.by.type === "session" && caller?.by.type === "session" && run.by.id === caller.by.id

@@ -20,6 +20,7 @@ import { RpcSerialization } from "effect/rpc"
 import { automations } from "../shared/automations.ts"
 import { core } from "../shared/core.ts"
 import { data } from "../shared/data.ts"
+import { HOME } from "../shared/home.ts"
 import { sessions } from "../shared/sessions.ts"
 import { work } from "../shared/work.ts"
 import { AutomationHub } from "./automations/AutomationHub.ts"
@@ -59,6 +60,7 @@ import { WaitingList } from "./WaitingList.ts"
 import { serveWeb } from "./web.ts"
 import { type NodeHandler, webHandler } from "./webHandler.ts"
 import { coreReferences } from "./work/coreReferences.ts"
+import { makeHome } from "./work/makeHome.ts"
 import { makeLauncher } from "./work/makeLauncher.ts"
 import { makeReferences } from "./work/makeReferences.ts"
 import { makeStores } from "./work/makeStores.ts"
@@ -207,7 +209,23 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
   yield* served(contracts.changes(templateContract))
 
   yield* launcher.catchUp
-  const tools = sessionTools({ contracts, references, launcher, runs, sessions: allSessions })
+  const templates = yield* workPart.with(
+    makeTemplates({
+      ...{ contracts, stores, references },
+      plugins: () => [
+        ...[core, work, automations, data, sessions],
+        ...plugins
+          .all()
+          .flatMap(({ entry, on, problem }) => (on && problem === null ? [entry.plugin] : [])),
+      ],
+      publish: hub.publish(WORK),
+    }),
+  )
+  const home = yield* workPart.with(makeHome({ templates, publish: hub.publish(HOME) }))
+  const tools = sessionTools({
+    ...{ contracts, references, launcher, runs, templates },
+    sessions: allSessions,
+  })
 
   // Before the plugins: a prefix is of the first that takes it, and these are of Daive.
   yield* coreReferences({
@@ -244,18 +262,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
         workPlugin({
           ...{ contracts, hub: automationHub, mayRead, workspaces },
           ...{ stores, references, launcher, runs },
-          templates: makeTemplates({
-            ...{ contracts, stores, references },
-            plugins: () => [
-              ...[core, work, automations, data, sessions],
-              ...plugins
-                .all()
-                .flatMap(({ entry, on, problem }) =>
-                  on && problem === null ? [entry.plugin] : [],
-                ),
-            ],
-          }),
-          ...{ data: keptData, sessions: allSessions },
+          ...{ templates, home, data: keptData, sessions: allSessions },
         }),
       ),
     },

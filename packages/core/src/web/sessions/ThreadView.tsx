@@ -1,10 +1,21 @@
+import { KeepOnHome, TemplateSlot } from "@daive/sdk/web"
 import { writtenAs } from "@daive/sdk/work"
-import { Banner, Button, Message, RelativeTime, Thinking, ToolCall } from "@daive/ui"
+import {
+  Banner,
+  Button,
+  Message,
+  RelativeTime,
+  TemplateInAnswer,
+  Thinking,
+  ToolCall,
+} from "@daive/ui"
 import { Markdown } from "@daive/ui/content"
 import { useT, useText } from "@daive/ui/i18n/react"
 import { memo, useMemo, useState } from "react"
-import type { ThreadEntry } from "../../shared/sessions.ts"
+import { DRAWING } from "../../shared/core.ts"
+import type { Shown, ThreadEntry } from "../../shared/sessions.ts"
 import { SessionsMessages } from "../../shared/sessionsMessages.ts"
+import { shownBy } from "../../shared/shownBy.ts"
 import { useToolLook } from "../automations/toolLook.ts"
 import { CitedText, useChip, useCited, WithNames } from "./Cited.tsx"
 import { ToolDetail } from "./ToolDetail.tsx"
@@ -152,6 +163,32 @@ const ToolView = ({
 }: {
   readonly entry: Extract<ThreadEntry, { readonly kind: "tool" }>
 }) => {
+  const shown = useMemo(() => shownBy(entry), [entry])
+  return shown === null ? <Used entry={entry} /> : <ShownView shown={shown} at={entry.at} />
+}
+
+/** A piece of Daive in the answer. It goes on: what it showed then is under it. */
+const ShownView = ({
+  shown: { template, inputs, now },
+  at,
+}: {
+  readonly shown: Shown
+  readonly at: number | null
+}) => (
+  <TemplateInAnswer then={now} time={at === null ? undefined : <RelativeTime at={at} />}>
+    <TemplateSlot
+      template={template}
+      inputs={inputs}
+      place="session"
+      actions={
+        // What is answered is answered here.
+        template === DRAWING ? null : <KeepOnHome template={template} inputs={inputs} />
+      }
+    />
+  </TemplateInAnswer>
+)
+
+const Used = ({ entry }: { readonly entry: Extract<ThreadEntry, { readonly kind: "tool" }> }) => {
   const look = useToolLook()(entry.tool)
   return (
     <ToolCall {...look} target={entry.target || undefined} status={entry.status}>

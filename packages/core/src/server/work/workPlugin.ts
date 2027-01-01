@@ -12,6 +12,7 @@ import type { Runs } from "../automations/makeRuns.ts"
 import { runnablesIn } from "../automations/runnablesIn.ts"
 import type { Data } from "../data/makeData.ts"
 import type { Sessions } from "../sessions/makeSessions.ts"
+import type { Home } from "./makeHome.ts"
 import type { Launcher } from "./makeLauncher.ts"
 import type { References } from "./makeReferences.ts"
 import type { Stores } from "./makeStores.ts"
@@ -38,6 +39,7 @@ export const workPlugin = (parts: {
   readonly stores: Stores
   readonly references: References
   readonly templates: Templates
+  readonly home: Home
   readonly data: Data
   readonly launcher: Launcher
   readonly runs: Runs
@@ -51,6 +53,7 @@ export const workPlugin = (parts: {
     stores,
     references,
     templates,
+    home,
     data,
     launcher,
     runs,
@@ -61,7 +64,16 @@ export const workPlugin = (parts: {
       ListStores: () => stores.all,
       ListViews: () => stores.views,
       ListTemplates: () => templates.all,
-      CheckTemplate: ({ template, inputs }) => templates.check(template, inputs),
+      CheckTemplate: ({ template, inputs }) =>
+        Effect.map(templates.check(template, inputs), (checked) => checked.inputs),
+      ReplaceTemplate: ({ template, by }) => templates.replace(template, by),
+      ReadHome: () => home.read,
+      PlaceOnHome: ({ template, inputs, at }) => home.place(template, inputs, at ?? null),
+      ChangeOnHome: ({ id, inputs }) => home.setInputs(id, inputs),
+      ArrangeHome: ({ places }) => home.arrange(places),
+      TakeOffHome: ({ id }) => home.takeOff(id),
+      PutBackOnHome: ({ id }) => home.putBack(id),
+      ResetHome: () => home.reset,
       SaveView: ({ id, was, ...view }) => stores.saveView(id, was, view),
       RemoveView: ({ id }) => stores.removeView(id),
       ListWorkspaces: () =>

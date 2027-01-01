@@ -687,6 +687,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
     readonly text: string
     readonly images: ReadonlyArray<SessionImage>
     readonly page: { readonly href: string; readonly title: string } | null
+    readonly drawn?: boolean
   }
   type Other = CallerOf & { readonly by: Exclude<CallerOf["by"], { readonly type: "me" }> }
   const isOther = (caller: CallerOf | null): caller is Other =>
@@ -722,7 +723,9 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       }),
       whole,
     )
-    cited.set(id, yield* (yield* parts.tools).cite(said.text))
+    // What I cite, I let it use. In what Claude drew, it is Claude that wrote it.
+    if (said.drawn === true) cited.delete(id)
+    else cited.set(id, yield* (yield* parts.tools).cite(said.text))
     yield* Effect.forkIn(parts.remember(said.text), whole)
     // Taken before it is said: two messages at once do not tell it twice.
     let told: ReadonlyArray<Told> = []

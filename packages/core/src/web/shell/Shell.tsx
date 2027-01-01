@@ -1,5 +1,6 @@
 import type { NavCategory } from "@daive/sdk/contracts/ui"
 import { usePath, useSearch } from "@daive/sdk/web"
+import { HOME_HREF } from "@daive/sdk/work"
 import {
   AppShell,
   BrandMark,
@@ -37,13 +38,14 @@ const CATEGORY_TITLES = {
 export const Shell = () => {
   const app = useApp()
   const t = useT(CoreMessages)
-  const path = usePath()
+  const asked = usePath()
   const [withDave, setWithDave] = useState(false)
   const chosen = useAtomValue(coreValuesAtom)
-  // Home is the page I chose for it; what waits for me when that one is gone.
-  const route =
-    (path === "/" && chosen !== null ? routeAt(app.routes, chosen.home) : undefined) ??
-    routeAt(app.routes, path)
+  // Daive opens on the page I chose for it; on the home page when that one is gone.
+  const opens = chosen?.home ?? HOME_HREF
+  const start = routeAt(app.routes, opens) === undefined ? HOME_HREF : opens
+  const path = asked === "/" ? start : asked
+  const route = routeAt(app.routes, path)
   useAppLinks()
   useAtomMount(changesAtom)
   useEffect(() => {

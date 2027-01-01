@@ -48,6 +48,16 @@ export const workOfAtom = ({ item, runnable }: WorkOf) =>
 export const saveViewAtom = work.mutation("SaveView")
 export const removeViewAtom = work.mutation("RemoveView")
 export const planLaunchAtom = work.mutation("PlanLaunch")
+export const searchReferencesAtom = work.mutation("SearchReferences")
+/** Those that `session/1f8e` finds: the one that has this id, when it is a whole one. */
+export const namedAtom = Atom.family((asked: string) => {
+  const cut = asked.indexOf("/")
+  return work.query("SearchReferences", {
+    prefix: asked.slice(0, cut),
+    typed: asked.slice(cut + 1),
+  })
+})
+export const placeOnHomeAtom = work.mutation("PlaceOnHome")
 export const launchAtom = work.mutation("Launch")
 
 /** What changed is asked again by every page that shows it. */

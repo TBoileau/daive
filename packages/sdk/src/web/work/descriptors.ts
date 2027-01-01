@@ -135,7 +135,8 @@ const given = (
     }),
   )
 
-const ofSetting = (name: string, setting: Setting): FieldDescriptor => {
+/** The field of one setting. */
+export const ofSetting = (name: string, setting: Setting): FieldDescriptor => {
   const base = {
     name,
     label: setting.label,
@@ -154,7 +155,9 @@ const ofSetting = (name: string, setting: Setting): FieldDescriptor => {
     case "secret":
       return { ...base, kind: "secret" }
     case "text":
-      return { ...base, kind: "text", placeholder: setting.placeholder }
+      return setting.long === true
+        ? { ...base, kind: "multiline" }
+        : { ...base, kind: "text", placeholder: setting.placeholder }
   }
 }
 

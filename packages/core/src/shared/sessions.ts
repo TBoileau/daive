@@ -1,10 +1,11 @@
 import { Text } from "@daive/sdk/i18n"
-import { definePlugin, Failure, personal, reads, writes } from "@daive/sdk/plugin"
+import { definePlugin, Failure, personal, reads, TemplateValues, writes } from "@daive/sdk/plugin"
 import { ItemRef, WorkState } from "@daive/sdk/work"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { MODEL_OPTIONS } from "./models.ts"
 import { SessionsMessages } from "./sessionsMessages.ts"
+import { TemplateMessages } from "./templateMessages.ts"
 
 /** How much Claude Code does before it asks me, by its own names. */
 export const SessionMode = Schema.Literals(["default", "acceptEdits", "plan", "auto"])
@@ -70,6 +71,15 @@ export const ThreadEntry = Schema.Union([
   }),
 ])
 export type ThreadEntry = typeof ThreadEntry.Type
+
+/** The template an answer shows, as the tool that showed it says it. */
+export const Shown = Schema.Struct({
+  template: Schema.String,
+  inputs: TemplateValues,
+  /** What it showed then, in a sentence; empty when nothing was said of it. */
+  now: Schema.String,
+})
+export type Shown = typeof Shown.Type
 
 const asks = { id: Schema.String, at: Schema.Number }
 
@@ -198,6 +208,9 @@ export const MODES = [
   { value: "auto", label: words("modeAuto") },
 ] as const satisfies ReadonlyArray<{ readonly value: SessionMode; readonly label: Text }>
 
+const about = TemplateMessages.text
+const theSession = { kind: "reference", of: "session", label: words("session") } as const
+
 /** Conversations with Claude, Dave and Multiplex: part of the core, built as any plugin. */
 export const sessions = definePlugin("sessions", {
   name: words("sessions"),
@@ -264,6 +277,26 @@ export const sessions = definePlugin("sessions", {
       ],
     },
   },
+  templates: {
+    session: {
+      ...{ name: about("session"), description: about("sessionHint"), icon: "messages-square" },
+      when: "To follow one session: where it is at, what it said last, what it asks the person.",
+      inputs: { session: theSession },
+      ...{ least: { w: 4, h: 3 }, size: { w: 6, h: 5 } },
+    },
+    request: {
+      ...{ name: about("request"), description: about("requestHint"), icon: "circle-help" },
+      when: "To show only what one session asks the person: a question, a permission, a plan.",
+      inputs: { session: theSession },
+      ...{ least: { w: 4, h: 3 }, size: { w: 6, h: 4 } },
+    },
+    changes: {
+      ...{ name: about("changes"), description: about("changesHint"), icon: "file-diff" },
+      when: "To show what one session changed in the files.",
+      inputs: { session: theSession },
+      ...{ least: { w: 4, h: 3 }, size: { w: 8, h: 6 } },
+    },
+  },
   rpcs: RpcGroup.make(
     Rpc.make("ListSessions", { success: Schema.Array(Session) }).pipe(
       reads("The sessions of Claude, those that are open first in the order of the person."),
@@ -281,6 +314,8 @@ export const sessions = definePlugin("sessions", {
         images: Schema.Array(SessionImage),
         /** The page I look at, for Dave. */
         page: Schema.NullOr(Schema.Struct({ href: Schema.String, title: Schema.String })),
+        /** I picked or filled in what Claude drew: the words are its own, so they cite nothing. */
+        drawn: Schema.optionalKey(Schema.Boolean),
       },
       error: Failure,
     }).pipe(writes("Says something in a session, which wakes up if it sleeps.")),
