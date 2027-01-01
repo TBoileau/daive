@@ -5,7 +5,6 @@ import {
   Button,
   Chip,
   EmptyState,
-  FilterMenu,
   List,
   ListSkeleton,
   Page,
@@ -14,6 +13,7 @@ import {
   Row,
   SearchField,
   SegmentedControl,
+  Select,
   SyncStatus,
   useNow,
 } from "@daive/ui"
@@ -28,6 +28,9 @@ import { filtered, useFilters } from "./filters.ts"
 import { IssuesBoard } from "./IssuesBoard.tsx"
 import { IssuePriority, IssueStateBadge } from "./look.tsx"
 import { NewIssueDialog } from "./NewIssueDialog.tsx"
+
+/** All the sources, in a list whose options cannot be empty. */
+const EVERY = "*"
 
 export const IssuesPage = () => {
   const t = useT(IssuesMessages)
@@ -73,12 +76,14 @@ export const IssuesPage = () => {
                 ]}
               />
               {sources.length < 2 ? null : (
-                <FilterMenu
-                  mode="single"
-                  label={t("source")}
-                  options={sources.map(({ id, name }) => ({ value: id, label: text(name) }))}
-                  value={filters.source === "" ? [] : [filters.source]}
-                  onChange={([source = ""]) => change({ source })}
+                <Select
+                  aria-label={t("source")}
+                  value={filters.source || EVERY}
+                  onChange={(source) => change({ source: source === EVERY ? "" : source })}
+                  options={[
+                    { value: EVERY, label: t("everySource") },
+                    ...sources.map(({ id, name }) => ({ value: id, label: text(name) })),
+                  ]}
                 />
               )}
               <SegmentedControl
