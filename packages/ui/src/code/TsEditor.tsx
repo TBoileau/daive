@@ -38,6 +38,11 @@ export interface TsEditorHandle {
     snippet: string,
     importing?: { readonly name: string; readonly specifier: string },
   ) => void
+  /**
+   * Puts `text` in place of the `length` characters from `offset`: what the page changes besides
+   * what I type, the caret staying on what it was on.
+   */
+  readonly replace: (offset: number, length: number, text: string) => void
   /** Moves the caret to `line` (1-based), `column`, and shows it. */
   readonly reveal: (line: number, column?: number) => void
   readonly focus: () => void
@@ -60,6 +65,8 @@ export interface TsEditorProps {
   readonly files?: ReadonlyArray<TsFile> | undefined
   /** TypeScript's problems in the file, each time they change. */
   readonly onDiagnostics?: ((diagnostics: ReadonlyArray<TsDiagnostic>) => void) | undefined
+  /** The caret is in the editor: what the page inserts from then on goes where I put it. */
+  readonly onFocus?: (() => void) | undefined
   /** Keys the page answers while the caret is in the editor. */
   readonly commands?: ReadonlyArray<TsEditorCommand> | undefined
   readonly readOnly?: boolean | undefined
