@@ -1,5 +1,5 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
-import { Comments, SourceProblems, useLoadable, useRun } from "@daive/sdk/web"
+import { Comments, SourceMark, SourceProblems, useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
   Avatar,
@@ -81,7 +81,12 @@ const PullRequestView = ({ pull, source, stack, live, problem }: PullRequestDeta
           breadcrumb={[{ label: t("pullRequests"), href: "/pull-requests" }]}
           title={pull.title}
           documentTitle={titleOf(pull)}
-          description={`${pull.key}, ${t("into", { branch: pull.branch, base: pull.base })}`}
+          description={
+            <span className="inline-flex items-center gap-1.5">
+              <SourceMark source={pull.source} />
+              {pull.key}, {t("into", { branch: pull.branch, base: pull.base })}
+            </span>
+          }
           status={<StageBadge stage={stageOf(pull, stack)} />}
           actions={
             <>
