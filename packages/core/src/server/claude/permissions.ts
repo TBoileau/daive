@@ -1,11 +1,11 @@
 import { realpathSync } from "node:fs"
-import { homedir } from "node:os"
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import type { CanUseTool, PermissionUpdate, Query } from "@anthropic-ai/claude-agent-sdk"
 import { Failure } from "@daive/sdk/plugin"
 import type { Document } from "@daive/sdk/server"
 import { Deferred, Effect, Stream } from "effect"
 import { EDITING, READING, type ToolRules } from "../../shared/toolRules.ts"
+import { atHome } from "../atHome.ts"
 
 /** Where `path` leads once its links are followed, as far as it exists. */
 const real = (path: string): string => {
@@ -17,8 +17,7 @@ const real = (path: string): string => {
   }
 }
 
-const within = (folder: string, path: string) =>
-  resolve(folder, path.replace(/^~(?=$|[/\\])/, homedir()))
+const within = (folder: string, path: string) => resolve(folder, atHome(path))
 
 /** Whether a tool that reads is pointed out of the project. */
 export const isOutside = (folder: string, tool: string, input: unknown) => {
