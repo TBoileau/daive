@@ -47,7 +47,7 @@ export const ContextMenu = ({ children, items, ...aria }: ContextMenuProps) => (
               </RadixContextMenu.Label>
             )
           }
-          if (entry.items !== undefined) return null
+          if (entry.type === "choice" || entry.items !== undefined) return null
           const Icon = entry.icon
           const danger = entry.tone === "danger"
           const blocked = entry.disabled === true || present(entry.disabledReason)

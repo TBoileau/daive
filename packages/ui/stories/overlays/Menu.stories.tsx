@@ -1,4 +1,16 @@
-import { Archive, Copy, Ellipsis, FilePen, FolderGit2, Trash2 } from "lucide-react"
+import {
+  Archive,
+  Copy,
+  Ellipsis,
+  FilePen,
+  FolderGit2,
+  Monitor,
+  Moon,
+  Palette,
+  Settings,
+  Sun,
+  Trash2,
+} from "lucide-react"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import preview from "../../.storybook/preview.tsx"
@@ -136,4 +148,51 @@ ContextWithBlockedLink.test("does not follow a link it blocks", async ({ canvas,
   await expect(item).toHaveTextContent("It is being written.")
   await userEvent.click(item)
   await expect(location.href).toBe(before)
+})
+
+const themed = fn()
+
+/** A small choice made in the menu, which stays open: the theme. */
+export const Choice = meta.story({
+  tags: ["new"],
+  render: function Choice(args) {
+    const [theme, setTheme] = useState("system")
+    return (
+      <Menu
+        {...args}
+        width="wide"
+        items={[
+          { key: "settings", label: "Settings", icon: Settings, href: "#settings" },
+          { type: "separator", key: "line" },
+          {
+            type: "choice",
+            key: "theme",
+            label: "Theme",
+            icon: Palette,
+            value: theme,
+            onChange: (next) => {
+              themed(next)
+              setTheme(next)
+            },
+            options: [
+              { value: "system", label: "System", icon: Monitor },
+              { value: "light", label: "Light", icon: Sun },
+              { value: "dark", label: "Dark", icon: Moon },
+            ],
+          },
+        ]}
+      />
+    )
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "More" }))
+    await waitFor(() => expect(screen.getByRole("menu")).toBeVisible())
+  },
+})
+
+Choice.test("is made from the keyboard, and the menu stays", async ({ userEvent }) => {
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{Enter}")
+  await expect(themed).toHaveBeenCalledWith("light")
+  await expect(screen.getByRole("menuitemradio", { name: "Light" })).toBeChecked()
+  await expect(screen.getByRole("menu")).toBeVisible()
 })
