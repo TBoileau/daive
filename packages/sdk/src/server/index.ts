@@ -1,0 +1,9 @@
+/** The server side of a plugin (`@daive/sdk/server`). It runs in Node, never in the page. */
+export { type Contract, Contracts, defineContract } from "./Contracts.ts"
+export {
+  defineServerPlugin,
+  type PluginApp,
+  type PluginServices,
+  type ServerPlugin,
+} from "./defineServerPlugin.ts"
+export { Changes, type Document, Documents, PluginContext } from "./services.ts"
