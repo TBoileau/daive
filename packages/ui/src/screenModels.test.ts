@@ -122,12 +122,9 @@ describe("a condition", () => {
 
 describe("a schema", () => {
   it("says what is wrong with each name", () => {
-    expect(nameProblems([text(""), text("a b"), text("a"), text("a")])).toEqual([
-      "missing",
-      "invalid",
-      null,
-      "twice",
-    ])
+    expect(
+      nameProblems([text(""), text("a b"), text("constructor"), text("a"), text("a")]),
+    ).toEqual(["missing", "invalid", "invalid", null, "twice"])
   })
   it("is whole once nothing is missing at any depth", () => {
     const within = (type: SchemaField["type"]) => schemaIsWhole([{ ...text("a"), type }])

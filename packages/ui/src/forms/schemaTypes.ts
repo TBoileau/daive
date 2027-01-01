@@ -18,7 +18,11 @@ export interface SchemaField {
 export type SchemaKind = SchemaType["kind"]
 
 /** A name that reads as one word wherever it is used: `dueDate`, `due_date`. */
-export const FIELD_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+const FIELD_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+/** What every object has already (`constructor`) is no name: it would be read as a value. */
+export const isFieldName = (name: string): boolean =>
+  FIELD_NAME.test(name) && !(name in Object.prototype)
 
 /** A list holds no list, and nothing is deeper: a form of it would not be readable. */
 export const MAX_DEPTH = 3
@@ -53,7 +57,7 @@ export const nameProblems = (
   fields.map((field, index) =>
     field.name === ""
       ? "missing"
-      : !FIELD_NAME.test(field.name)
+      : !isFieldName(field.name)
         ? "invalid"
         : fields.findIndex((one) => one.name === field.name) !== index
           ? "twice"
