@@ -194,5 +194,6 @@ WithReferences.test("offers again after it was left", async ({ canvas, userEvent
   await userEvent.keyboard("{Escape}")
   await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull())
   await userEvent.keyboard("{Backspace}@")
-  await expect(await screen.findByRole("listbox")).toBeVisible()
+  // It fades in.
+  await waitFor(() => expect(screen.getByRole("listbox")).toBeVisible())
 })
