@@ -11,10 +11,12 @@ import { Launcher, type LaunchRequest, useLaunching } from "./Launcher.tsx"
 export interface RunMenuProps {
   readonly item: ItemRef & { readonly title: string }
   readonly size?: Extract<Size, "sm" | "md"> | undefined
+  /** "secondary" beside the main action of a page. */
+  readonly variant?: "primary" | "secondary"
 }
 
 /** What can be started on an item: the agents and scripts that work on it, or a session. */
-export const RunMenu = ({ item, size }: RunMenuProps) => {
+export const RunMenu = ({ item, size, variant = "primary" }: RunMenuProps) => {
   const t = useT(SdkMessages)
   const { value } = useLoadable(runnablesAtom)
   const [request, setRequest] = useState<LaunchRequest | null>(null)
@@ -47,7 +49,7 @@ export const RunMenu = ({ item, size }: RunMenuProps) => {
         align="end"
         aria-label={t("runOn", { title: item.title })}
         trigger={
-          <Button variant="primary" size={size} icon={Play} pending={launching}>
+          <Button variant={variant} size={size} icon={Play} pending={launching}>
             {t("run")}
           </Button>
         }
