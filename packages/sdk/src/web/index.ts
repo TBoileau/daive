@@ -6,7 +6,14 @@ export { pluginClient } from "./client.ts"
 export { connectorHref } from "./connector.ts"
 export { defineWebConnector } from "./defineWebConnector.tsx"
 export { defineWebPlugin, type WebPlugin } from "./defineWebPlugin.ts"
+export { FieldChips, typesOf } from "./FieldChips.tsx"
 export { FileProblems } from "./FileProblems.tsx"
+export {
+  GuidedForm,
+  type GuidedFormProps,
+  type WizardSection,
+  type WizardStep,
+} from "./GuidedForm.tsx"
 export { SdkMessages } from "./messages.ts"
 export { NameField } from "./NameField.tsx"
 export { hasWords, navigate, oneOf, useFilters, usePath, useSearch } from "./navigation.ts"

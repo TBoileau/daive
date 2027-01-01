@@ -66,5 +66,6 @@ export const SdkMessages = defineMessages("sdk", {
     ruleEmpty: "It needs a condition first.",
     nothingRan: "Nothing ran yet.",
     ruleConditions: "Conditions of the rule",
+    moreFields: (p: { count: number }) => `+${p.count} more`,
   },
 })

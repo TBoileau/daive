@@ -17,6 +17,7 @@ const byText = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(
  */
 export const useDraft = <A, V>(saved: A, version: V, same: (a: A, b: A) => boolean = byText) => {
   const [kept, setKept] = useState<Kept<A, V> | null>(null)
+  const [discards, setDiscards] = useState(0)
   const mine = kept?.over !== undefined && kept.over !== version ? null : kept
   const dirty = mine !== null && mine.over === undefined && !same(mine.value, saved)
   const isBehind = mine?.behind === undefined || mine.behind === version
@@ -26,7 +27,12 @@ export const useDraft = <A, V>(saved: A, version: V, same: (a: A, b: A) => boole
     dirty,
     on,
     change: (value: A) => setKept({ value, on }),
-    discard: () => setKept(null),
+    discard: () => {
+      setKept(null)
+      setDiscards((count) => count + 1)
+    },
+    /** The `key` of a field that holds more than `value`, as a text that does not read yet. */
+    discards,
     /** To call once `value` is saved: what is then read takes its place. */
     settle: (value: A) =>
       setKept((now) =>
