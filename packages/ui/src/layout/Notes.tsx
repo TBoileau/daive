@@ -220,7 +220,7 @@ export const PreferenceRow = ({
         className,
       )}
     >
-      <div className="min-w-0 flex-1 basis-64">
+      <div className={cx("min-w-0", layout === "side" && "flex-1 basis-64")}>
         <p id={id} className="text-body font-medium text-primary">
           {title}
         </p>
