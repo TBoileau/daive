@@ -34,7 +34,8 @@ const pluginModules = (modules: ReadonlyArray<WebModule>): Plugin => ({
           .join(",")}]`
       : undefined,
   transform: (code, id) =>
-    id === join(WEB_FOLDER, "index.css")
+    // A `<link>` asks for it with a query.
+    id.split("?")[0] === join(WEB_FOLDER, "index.css")
       ? [code, ...modules.map(({ file }) => `@source ${JSON.stringify(dirname(file))};`)].join("\n")
       : undefined,
 })
