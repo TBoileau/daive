@@ -3,8 +3,9 @@ import { Button, Dialog, Field, Form, Input, Select, Switch, Textarea } from "@d
 import { useT } from "@daive/ui/i18n/react"
 import { useState } from "react"
 import type { IssueDraft, Priority } from "../shared/issue.ts"
+import { issueHref } from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
-import { client, issueHref, targetsAtom } from "./client.ts"
+import { client, targetsAtom } from "./client.ts"
 import { usePriorityOptions } from "./look.tsx"
 
 const EMPTY: IssueDraft = { title: "", body: "", priority: 0, mine: true }

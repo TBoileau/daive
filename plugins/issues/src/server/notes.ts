@@ -8,6 +8,7 @@ import {
   type IssuePatch,
   type IssueState,
   STATE_TYPES,
+  type StateType,
 } from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
 import type { IssueSource } from "./contract.ts"
@@ -23,12 +24,9 @@ const NAMES = {
   done: "Done",
   canceled: "Canceled",
 } as const
-const STATES: ReadonlyArray<IssueState> = STATE_TYPES.map((type) => ({
-  id: type,
-  name: NAMES[type],
-  type,
-}))
-const TODO: IssueState = { id: "todo", name: NAMES.todo, type: "todo" }
+const stateOf = (type: StateType): IssueState => ({ id: type, name: NAMES[type], type })
+const STATES = STATE_TYPES.map(stateOf)
+const TODO = stateOf("todo")
 
 const Notes = Schema.Struct({
   /** The number of the next one: none is given twice. */

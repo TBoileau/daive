@@ -1,5 +1,5 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
-import { Comments, useLoadable, useRun } from "@daive/sdk/web"
+import { Comments, SourceProblems, useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
   Avatar,
@@ -24,7 +24,13 @@ import { useT, useText } from "@daive/ui/i18n/react"
 import { Atom } from "effect/reactivity"
 import { ExternalLink, Pencil } from "lucide-react"
 import { useState } from "react"
-import type { Issue, IssuePatch, IssueTarget, Priority } from "../shared/issue.ts"
+import {
+  type Issue,
+  type IssuePatch,
+  type IssueTarget,
+  type Priority,
+  titleOf,
+} from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
 import { client } from "./client.ts"
 import { IssueStateBadge, stateIcon, usePriorityOptions } from "./look.tsx"
@@ -39,6 +45,7 @@ export const IssuePage = ({ params }: PageProps) => {
   const update = useRun(client.mutation("UpdateIssue"))
   const comment = useRun(client.mutation("CommentIssue"))
   const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState("")
   const patch = (change: IssuePatch) => update.run({ payload: { id, patch: change } })
   return (
     <AsyncContent
@@ -55,7 +62,7 @@ export const IssuePage = ({ params }: PageProps) => {
               breadcrumb={[{ label: t("issues"), href: "/issues" }]}
               title={issue.title}
               description={issue.key}
-              documentTitle={`${issue.key} ${issue.title}`}
+              documentTitle={titleOf(issue)}
               status={<IssueStateBadge state={issue.state} />}
               actions={
                 <>
@@ -76,11 +83,7 @@ export const IssuePage = ({ params }: PageProps) => {
           aside={<Details issue={issue} target={live?.target ?? null} onChange={patch} />}
         >
           <div className="flex flex-col gap-8">
-            {problem === null ? null : (
-              <Banner tone="warning">
-                {t("sourceFails", { source: text(source), reason: text(problem) })}
-              </Banner>
-            )}
+            <SourceProblems sources={[{ id: issue.source, name: source, problem, readAt: null }]} />
             {editing ? (
               <IssueEditor
                 issue={issue}
@@ -95,13 +98,13 @@ export const IssuePage = ({ params }: PageProps) => {
             ) : (
               <Markdown source={issue.body} variant="docs" />
             )}
-            {live === null ? null : (
-              <Comments
-                comments={live.comments}
-                pending={comment.pending}
-                onSend={async (body) => (await comment.run({ payload: { id, body } })) !== null}
-              />
-            )}
+            <Comments
+              comments={live?.comments ?? null}
+              draft={draft}
+              onDraft={setDraft}
+              pending={comment.pending}
+              onSend={async (body) => (await comment.run({ payload: { id, body } })) !== null}
+            />
           </div>
         </Page>
       )}
@@ -123,9 +126,18 @@ const IssueEditor = ({
   const t = useT(IssuesMessages)
   const [title, setTitle] = useState(issue.title)
   const [body, setBody] = useState(issue.body)
-  const save = () => onSave({ title, body })
+  // What it was when I opened it: only what I changed is sent, others may have changed the rest.
+  const [opened] = useState(issue)
+  const change: IssuePatch = {
+    ...(title === opened.title ? {} : { title }),
+    ...(body === opened.body ? {} : { body }),
+  }
+  const overwrites =
+    (change.title !== undefined && issue.title !== opened.title) ||
+    (change.body !== undefined && issue.body !== opened.body)
   return (
-    <Form onSubmit={save} aria-label={t("edit")}>
+    <Form onSubmit={() => onSave(change)} aria-label={t("edit")}>
+      {overwrites ? <Banner tone="warning">{t("overwrites")}</Banner> : null}
       <Field label={t("title")} required>
         {(ids) => (
           <Input

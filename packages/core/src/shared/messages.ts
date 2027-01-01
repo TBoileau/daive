@@ -35,7 +35,6 @@ export const CoreMessages = defineMessages("core", {
     settingOn: "On",
     settingOff: "Off",
     fixedByConfig: "Fixed in daive.config.ts",
-    claude: "Claude",
     quotas: "Limits of my plan",
     quotasHint: "As Claude Code tells them on this computer.",
     quotasUnreadable: "The limits could not be read",

@@ -38,6 +38,7 @@ export interface FakePull {
   readonly author: typeof ME
   readonly repository: { readonly name: string; readonly owner: { readonly login: string } }
   readonly headRefName: string
+  readonly isCrossRepository: boolean
   baseRefName: string
   readonly headRefOid: string
   reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
@@ -177,6 +178,7 @@ export const seedPulls = (url: string): Array<FakePull> => {
     author: by,
     repository: repository(name),
     headRefName: branch,
+    isCrossRepository: false,
     baseRefName: "main",
     headRefOid: `${over.number}c0ffee`,
     reviewDecision: "APPROVED",

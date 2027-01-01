@@ -1,5 +1,6 @@
 import { Failure } from "@daive/sdk/plugin"
 import {
+  Changes,
   Contracts,
   Documents,
   defineServerPlugin,
@@ -7,12 +8,21 @@ import {
   makeMirror,
   Settings,
   statusOf,
-  Waiting,
 } from "@daive/sdk/server"
-import { Effect, Schema, Stream } from "effect"
-import { byPriority, Issue, type IssuePatch, type IssueTarget } from "../shared/issue.ts"
+import { Effect, Schema } from "effect"
+import {
+  byPriority,
+  Issue,
+  type IssueDraft,
+  type IssuePatch,
+  type IssueTarget,
+  issueHref,
+  type StateType,
+  titleOf,
+} from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
 import { issues } from "../shared/plugin.ts"
+import { makeTell, offerActions } from "./automation.ts"
 import { type IssueSource, IssueSources } from "./contract.ts"
 import { makeNotes, NOTES_TARGET } from "./notes.ts"
 
@@ -29,9 +39,9 @@ const waitingIn = (feeds: ReadonlyArray<Feed<Issue, IssueSource>>) =>
     .toSorted(byPriority)
     .map((issue) => ({
       id: issue.id,
-      title: `${issue.key} ${issue.title}`,
+      title: titleOf(issue),
       reason: reasonOf(issue),
-      href: `/issues/${encodeURIComponent(issue.id)}`,
+      href: issueHref(issue.id),
       at: issue.updatedAt,
     }))
 
@@ -39,48 +49,64 @@ const waitingIn = (feeds: ReadonlyArray<Feed<Issue, IssueSource>>) =>
 export const answers = (options: (typeof issues.options)["Type"]) =>
   issues.rpcs.toLayer(
     Effect.gen(function* () {
+      const changes = yield* Changes
       const contracts = yield* Contracts
       const documents = yield* Documents
-      const waiting = yield* Waiting
       const settings = (yield* Settings).of(issues)
       const choice = yield* documents.open("choice", Schema.Struct({ target: Schema.String }), {
         target: NOTES_TARGET,
       })
 
-      const showWaiting = Effect.fnUntraced(function* (
-        feeds: ReadonlyArray<Feed<Issue, IssueSource>>,
-      ) {
-        const { waiting: wanted } = yield* settings.get
-        yield* waiting.show(wanted ? waitingIn(feeds) : [])
-      })
       yield* contracts.provide(IssueSources, yield* makeNotes())
       const mirror = yield* makeMirror({
         name: "read",
         contract: IssueSources,
         item: Issue,
         every: "1 minute",
-        onChange: showWaiting,
+        waiting: { settings, among: waitingIn },
+        onRenewal: yield* makeTell,
       })
-      yield* settings.changes.pipe(
-        Stream.runForEach(() => Effect.flatMap(mirror.feeds, showWaiting)),
-        Effect.forkScoped,
-      )
-
       const targetOf = Effect.fnUntraced(function* (source: IssueSource, id: string) {
         return (yield* source.targets).find((target) => target.id === id) ?? null
       })
-      const update = Effect.fnUntraced(function* (id: string, patch: IssuePatch) {
+      const update = (id: string, patch: IssuePatch) =>
+        mirror.change(id, (item, source) => source.update(item, patch))
+      const create = (target: string, draft: IssueDraft) =>
+        mirror.create(target, (source) => source.create(target, draft))
+      const comment = Effect.fnUntraced(function* (id: string, body: string) {
         const { item, source } = yield* mirror.find(id)
-        yield* mirror.put(source.id, yield* source.update(item, patch))
+        yield* source.comment(item, body)
+        yield* changes.publish
+      })
+      const move = Effect.fnUntraced(function* (id: string, to: StateType) {
+        const { item, source } = yield* mirror.find(id)
+        if (item.state.type === to) return
+        const target = yield* targetOf(source, item.target)
+        const state = target?.states.find(({ type }) => type === to)
+        if (state === undefined) {
+          return yield* Failure.of(`${target?.name ?? item.target} has no such state.`)
+        }
+        yield* update(id, { state: state.id })
+      })
+      const all = Effect.map(mirror.feeds, (feeds) =>
+        feeds.flatMap(({ items }) => items).toSorted(byPriority),
+      )
+      const chosen = Effect.map(choice.get, ({ target }) => options.createIn ?? target)
+
+      yield* offerActions({
+        all,
+        find: (id) => Effect.map(mirror.find(id), ({ item }) => item),
+        comments: (id) =>
+          Effect.flatMap(mirror.find(id), ({ item, source }) => source.comments(item)),
+        target: chosen,
+        create,
+        comment,
+        move,
       })
 
       return {
         ListIssues: Effect.fnUntraced(function* () {
-          const feeds = yield* mirror.feeds
-          return {
-            issues: feeds.flatMap(({ items }) => items).toSorted(byPriority),
-            sources: feeds.map(statusOf),
-          }
+          return { issues: yield* all, sources: (yield* mirror.feeds).map(statusOf) }
         }),
         ReadIssue: Effect.fnUntraced(function* ({ id }) {
           const { item: issue, source } = yield* mirror.find(id)
@@ -92,30 +118,10 @@ export const answers = (options: (typeof issues.options)["Type"]) =>
             ? { issue, source: source.name, live: live.success, problem: null }
             : { issue, source: source.name, live: null, problem: live.failure.reason }
         }),
-        CreateIssue: Effect.fnUntraced(function* ({ target, draft }) {
-          const sources = yield* contracts.sources(IssueSources)
-          const source = sources.find(({ id }) => target.startsWith(`${id}:`))
-          if (source === undefined) return yield* Failure.of(`Nothing holds "${target}" now.`)
-          const issue = yield* source.create(target, draft)
-          yield* mirror.put(source.id, issue)
-          return issue
-        }),
+        CreateIssue: ({ target, draft }) => create(target, draft),
         UpdateIssue: ({ id, patch }) => update(id, patch),
-        MoveIssue: Effect.fnUntraced(function* ({ id, to }) {
-          const { item, source } = yield* mirror.find(id)
-          if (item.state.type === to) return
-          const target = yield* targetOf(source, item.target)
-          const state = target?.states.find(({ type }) => type === to)
-          if (state === undefined) {
-            return yield* Failure.of(`${target?.name ?? item.target} has no such state.`)
-          }
-          yield* update(id, { state: state.id })
-        }),
-        CommentIssue: Effect.fnUntraced(function* ({ id, body }) {
-          const { item, source } = yield* mirror.find(id)
-          yield* source.comment(item, body)
-          yield* mirror.put(source.id, item)
-        }),
+        MoveIssue: ({ id, to }) => move(id, to),
+        CommentIssue: ({ id, body }) => comment(id, body),
         RefreshIssues: () => mirror.refresh,
         ListTargets: Effect.fnUntraced(function* () {
           const sources = yield* contracts.sources(IssueSources)
@@ -125,11 +131,10 @@ export const answers = (options: (typeof issues.options)["Type"]) =>
             (source) => Effect.orElseSucceed(source.targets, (): ReadonlyArray<IssueTarget> => []),
             { concurrency: "unbounded" },
           )
-          const fixed = options.createIn
           return {
             targets: targets.flat(),
-            chosen: fixed ?? (yield* choice.get).target,
-            fixed: fixed !== undefined,
+            chosen: yield* chosen,
+            fixed: options.createIn !== undefined,
           }
         }),
         ChooseTarget: Effect.fnUntraced(function* ({ target }) {
@@ -137,6 +142,7 @@ export const answers = (options: (typeof issues.options)["Type"]) =>
             return yield* Failure.of("daive.config.ts says where new issues go.")
           }
           yield* choice.update(() => ({ target }))
+          yield* changes.publish
         }),
       }
     }),

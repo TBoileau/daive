@@ -8,6 +8,10 @@
   "bin": {
     "daive": "./src/cli.ts"
   },
+  "exports": {
+    "./server": "./src/server/daive.ts",
+    "./testing": "./src/testing/FakeClaude.ts"
+  },
   "scripts": {
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",

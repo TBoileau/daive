@@ -2,8 +2,6 @@ import type { NavigationEntry, PageContract, UiContribution } from "@daive/sdk/c
 
 /** A page at its whole address. */
 export interface Route {
-  /** `core`, or the id of the plugin it comes from. */
-  readonly owner: string
   readonly pattern: string
   readonly page: PageContract
 }
@@ -36,10 +34,10 @@ const decode = (segment: string) => {
 
 const under = (base: string, path: string) => (path === "/" ? base || "/" : `${base}${path}`)
 
-/** What a contribution of `owner` declares, at the addresses it has in the app. */
-export const placed = (owner: string, base: string, contribution: UiContribution) => ({
+/** What a contribution declares, at the addresses it has in the app. */
+export const placed = (base: string, contribution: UiContribution) => ({
   routes: (contribution.pages ?? []).map(
-    (page): Route => ({ owner, pattern: under(base, page.path), page }),
+    (page): Route => ({ pattern: under(base, page.path), page }),
   ),
   navigation: (contribution.navigation ?? []).map(
     (entry): NavigationEntry & { readonly href: string } => ({

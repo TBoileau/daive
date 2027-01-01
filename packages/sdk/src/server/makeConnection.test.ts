@@ -40,6 +40,19 @@ describe("a connection", () => {
     }).pipe(Effect.scoped, Effect.provide(pluginServices("test"))),
   )
 
+  it.live("keeps a renewed token even when nobody waits for it any more", () =>
+    Effect.gen(function* () {
+      const renewed = { token: "second", refresh: "r2", expiresAt: Number.MAX_SAFE_INTEGER }
+      const connection = yield* makeConnection({
+        renew: () => Effect.as(Effect.sleep("50 millis"), renewed),
+        whileConnected: () => Effect.void,
+      })
+      yield* connection.connect({ ...grant, expiresAt: 0 })
+      yield* Effect.timeoutOption(connection.grant, "10 millis")
+      assert.strictEqual((yield* connection.grant).token, "second")
+    }).pipe(Effect.scoped, Effect.provide(pluginServices("test"))),
+  )
+
   it.live("runs what it brings while connected, and stops it after", () =>
     Effect.gen(function* () {
       const seen: Array<string> = []

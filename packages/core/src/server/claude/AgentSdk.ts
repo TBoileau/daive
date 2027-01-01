@@ -3,37 +3,26 @@ import { query } from "@anthropic-ai/claude-agent-sdk"
 import { Failure } from "@daive/sdk/plugin"
 import { Effect, Layer } from "effect"
 import { ClaudeCode } from "./ClaudeCode.ts"
+import { isolated } from "./isolated.ts"
 import { quotasOf } from "./quotasOf.ts"
+import { runAgent } from "./runAgent.ts"
 
 /** A prompt that never comes: Claude Code starts, answers what it is asked, and sends nothing. */
 const silence: AsyncIterable<never> = {
   [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }),
 }
 
-/** What Claude Code runs with: not the marks of the Claude Code session Daive may run in. */
-const childEnv = () => {
-  const { CLAUDECODE: _, CLAUDE_CODE_ENTRYPOINT: __, ...env } = process.env
-  return env
-}
-
 /** Claude Code, through its Agent SDK. */
 export const AgentSdk = Layer.succeed(
   ClaudeCode,
   ClaudeCode.of({
+    run: runAgent,
     quotas: Effect.acquireUseRelease(
       Effect.try({
         try: () =>
           query({
             prompt: silence,
-            // None of the person's settings, hooks or servers: only the account is asked.
-            options: {
-              cwd: homedir(),
-              env: { ...childEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: "false" },
-              settingSources: [],
-              strictMcpConfig: true,
-              tools: [],
-              persistSession: false,
-            },
+            options: { ...isolated(), cwd: homedir(), tools: [] },
           }),
         catch: Failure.from,
       }),

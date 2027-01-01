@@ -5,13 +5,24 @@ import type {
   PullRequestSource,
 } from "@daive/plugin-pull-requests/contract"
 import { Failure } from "@daive/sdk/plugin"
+import { listParts } from "@daive/sdk/server"
 import { Effect, Schema, type Stream } from "effect"
 import { GitHubMessages } from "../shared/messages.ts"
 import type { Api } from "./api.ts"
-import { ownId, placeOf, type Repository, repositoryOf, SOURCE } from "./repositories.ts"
+import {
+  addComment,
+  authorName,
+  Listed,
+  Nodes,
+  placeAndKeyOf,
+  RepositoryNode,
+  repositoryId,
+  Said,
+} from "./nodes.ts"
+import { nameOf, ownId, placeOf, type Repository, repositoryOf, SOURCE } from "./repositories.ts"
 
 const FIELDS = `id number title body url state isDraft viewerDidAuthor author { login avatarUrl }
-  repository { name owner { login } } headRefName baseRefName headRefOid reviewDecision mergeable
+  repository { name owner { login } } headRefName isCrossRepository baseRefName headRefOid reviewDecision mergeable
   additions deletions createdAt updatedAt
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
   latestOpinionatedReviews(first: 20) { nodes { state } }
@@ -19,11 +30,6 @@ const FIELDS = `id number title body url state isDraft viewerDidAuthor author { 
   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
     ... on CheckRun { name status conclusion detailsUrl }
     ... on StatusContext { context state targetUrl } } } } } } }`
-
-const Nodes = <S extends Schema.Top>(node: S) => Schema.Struct({ nodes: Schema.Array(node) })
-/** An account that was deleted is `null`. */
-const Author = Schema.NullOr(Schema.Struct({ login: Schema.String }))
-const nameOf = (author: typeof Author.Type) => author?.login ?? "ghost"
 
 const CheckRun = Schema.Struct({
   name: Schema.String,
@@ -47,11 +53,9 @@ const Node = Schema.Struct({
   isDraft: Schema.Boolean,
   viewerDidAuthor: Schema.Boolean,
   author: Schema.NullOr(Schema.Struct({ login: Schema.String, avatarUrl: Schema.String })),
-  repository: Schema.Struct({
-    name: Schema.String,
-    owner: Schema.Struct({ login: Schema.String }),
-  }),
+  repository: RepositoryNode,
   headRefName: Schema.String,
+  isCrossRepository: Schema.Boolean,
   baseRefName: Schema.String,
   headRefOid: Schema.String,
   reviewDecision: Schema.NullOr(Schema.String),
@@ -120,19 +124,19 @@ const STATES = { OPEN: "open", MERGED: "merged", CLOSED: "closed" } as const
 const pullOf = (node: Node, me: string): PullRequest => ({
   id: `${SOURCE}:${node.id}`,
   source: SOURCE,
-  place: placeOf({ owner: node.repository.owner.login, name: node.repository.name }),
-  key: `${node.repository.name}#${node.number}`,
+  ...placeAndKeyOf(node),
   title: node.title,
   body: node.body,
   url: node.url,
   state: STATES[node.state],
   draft: node.isDraft,
-  author: { name: nameOf(node.author), avatar: node.author?.avatarUrl ?? null },
+  author: { name: authorName(node.author), avatar: node.author?.avatarUrl ?? null },
   mine: node.viewerDidAuthor,
   reviewAsked: node.reviewRequests.nodes.some(
     ({ requestedReviewer }) => requestedReviewer?.login === me,
   ),
   branch: node.headRefName,
+  fork: node.isCrossRepository,
   base: node.baseRefName,
   head: node.headRefOid,
   review: reviewOf(node),
@@ -147,12 +151,6 @@ const pullOf = (node: Node, me: string): PullRequest => ({
   updatedAt: Date.parse(node.updatedAt),
 })
 
-const Said = Schema.Struct({
-  id: Schema.String,
-  author: Author,
-  body: Schema.String,
-  createdAt: Schema.String,
-})
 const Conversation = Schema.Struct({
   node: Schema.Struct({
     comments: Nodes(Said),
@@ -183,7 +181,7 @@ const commentsOf = ({ node }: typeof Conversation.Type): ReadonlyArray<PullReque
     about: Partial<PullRequestComment> = {},
   ): PullRequestComment => ({
     id,
-    author: nameOf(author),
+    author: authorName(author),
     body,
     at: Date.parse(createdAt),
     verdict: null,
@@ -252,12 +250,11 @@ export const makePullRequestSource = ({
     api.graphql(
       "Place",
       `query Place($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
-        id defaultBranchRef { name }
+        defaultBranchRef { name }
         refs(refPrefix: "refs/heads/", first: 100, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) { nodes { name } } } }`,
       repository,
       Schema.Struct({
         repository: Schema.Struct({
-          id: Schema.String,
           defaultBranchRef: Schema.NullOr(Schema.Struct({ name: Schema.String })),
           refs: Nodes(Schema.Struct({ name: Schema.String })),
         }),
@@ -268,36 +265,40 @@ export const makePullRequestSource = ({
     id: SOURCE,
     name: GitHubMessages.text("github"),
     changes,
-    list: Effect.gen(function* () {
-      const read = yield* Effect.forEach(
-        yield* repositories,
-        (repository) =>
-          api.graphql(
-            "PullRequests",
-            `query PullRequests($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
-              open: pullRequests(states: OPEN, first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } }
-              over: pullRequests(states: [MERGED, CLOSED], first: 10, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } } } }`,
-            repository,
-            Schema.Struct({ repository: Schema.Struct({ open: Nodes(Node), over: Nodes(Node) }) }),
+    list: Effect.flatMap(repositories, (all) =>
+      listParts(all, {
+        nameOf: nameOf,
+        isOf: ({ place }, repository) => place === placeOf(repository),
+        list: (repository) =>
+          Effect.map(
+            api.graphql(
+              "PullRequests",
+              `query PullRequests($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+                open: pullRequests(states: OPEN, first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } }
+                over: pullRequests(states: [MERGED, CLOSED], first: 10, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ${FIELDS} } } } }`,
+              repository,
+              Listed(Node),
+            ),
+            ({ repository: { open, over } }) =>
+              [...open.nodes, ...over.nodes].map((node) => pullOf(node, me)),
           ),
-        { concurrency: 4 },
-      )
-      return read.flatMap(({ repository: { open, over } }) =>
-        [...open.nodes, ...over.nodes].map((node) => pullOf(node, me)),
-      )
-    }),
+      }),
+    ),
     places: Effect.gen(function* () {
-      return yield* Effect.forEach(
+      const [places, failed] = yield* Effect.partition(
         yield* repositories,
         (repository) =>
           Effect.map(placeIn(repository), ({ repository: { defaultBranchRef, refs } }) => ({
             id: placeOf(repository),
-            name: `${repository.owner}/${repository.name}`,
+            name: nameOf(repository),
             base: defaultBranchRef?.name ?? "main",
             branches: refs.nodes.map(({ name }) => name),
           })),
         { concurrency: 4 },
       )
+      // One that does not answer offers no place; when none does, the reason is worth more.
+      const [failure] = failed
+      return places.length === 0 && failure !== undefined ? yield* failure : places
     }),
     comments: ({ id }) =>
       Effect.map(
@@ -326,15 +327,7 @@ export const makePullRequestSource = ({
           })),
       )
     },
-    comment: ({ id }, body) =>
-      api
-        .graphql(
-          "Comment",
-          "mutation Comment($input: AddCommentInput!) { addComment(input: $input) { clientMutationId } }",
-          { input: { subjectId: ownId(id), body } },
-          Schema.Unknown,
-        )
-        .pipe(Effect.asVoid),
+    comment: ({ id }, body) => addComment(api, id, body),
     review: ({ id }, verdict, body) =>
       // Without `body`, GitHub takes an approval that says nothing.
       change(
@@ -358,9 +351,8 @@ export const makePullRequestSource = ({
       place,
       { title, body, branch, base, draft },
     ) {
-      const { repository } = yield* placeIn(repositoryOf(place))
       return yield* change("createPullRequest", {
-        repositoryId: repository.id,
+        repositoryId: yield* repositoryId(api, place),
         title,
         body,
         headRefName: branch,

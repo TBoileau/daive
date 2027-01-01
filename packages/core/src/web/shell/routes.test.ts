@@ -16,7 +16,7 @@ describe("the addresses of the app", () => {
   })
 
   it("are under the one of whoever declares them", () => {
-    const { routes, navigation } = placed("issues", "/issues", {
+    const { routes, navigation } = placed("/issues", {
       pages: [page("/"), page("/new"), page("/:id")],
       navigation: [{ label: literal("Issues"), icon: House }],
     })

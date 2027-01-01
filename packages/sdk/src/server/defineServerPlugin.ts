@@ -2,6 +2,7 @@ import { Effect, Layer, Schema, type Scope } from "effect"
 import type { HttpClient, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { type Rpc, type RpcSerialization, RpcServer } from "effect/rpc"
 import { Failure, type Plugin } from "../plugin/index.ts"
+import type { Actions, Events } from "./automation.ts"
 import type { Contracts } from "./Contracts.ts"
 import type {
   Changes,
@@ -20,6 +21,8 @@ export type PluginServices =
   | Credentials
   | Settings
   | Waiting
+  | Actions
+  | Events
   | Contracts
   | HttpClient.HttpClient
 

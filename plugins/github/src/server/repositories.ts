@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises"
-import { join } from "node:path"
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
 import { Failure } from "@daive/sdk/plugin"
 import { Effect } from "effect"
 
@@ -10,8 +10,10 @@ export interface Repository {
   readonly name: string
 }
 
+export const nameOf = ({ owner, name }: Repository) => `${owner}/${name}`
+
 /** The id of a repository in the contracts: `github:acme/api`. */
-export const placeOf = ({ owner, name }: Repository) => `${SOURCE}:${owner}/${name}`
+export const placeOf = (repository: Repository) => `${SOURCE}:${nameOf(repository)}`
 
 /** The repository of `github:acme/api`. */
 export const repositoryOf = (place: string): Repository => {
@@ -38,22 +40,27 @@ export const repositoriesIn = Effect.fnUntraced(function* (given: string) {
   })
 })
 
-const ORIGIN =
-  /\[remote "origin"\][^[]*?\burl\s*=\s*\S*github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\s/
-
-/** The repository of GitHub that a git config says the project is cloned from. */
-export const originIn = (config: string): Repository | null => {
-  const [, owner, name] = ORIGIN.exec(`${config}\n`) ?? []
+/** The repository of GitHub at an address `git` clones from. */
+export const repositoryAt = (address: string): Repository | null => {
+  const [, owner, name] =
+    /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(address.trim()) ?? []
   return owner === undefined || name === undefined ? null : { owner, name }
 }
+
+/** Where the project is cloned from: `git` knows it in a worktree or a folder of a clone too. */
+const originOf = (projectFolder: string) =>
+  Effect.promise(() =>
+    promisify(execFile)("git", ["-C", projectFolder, "config", "--get", "remote.origin.url"]).then(
+      ({ stdout }) => repositoryAt(stdout),
+      () => null,
+    ),
+  )
 
 /** The repositories that were chosen, else the one the project is cloned from. */
 export const followed = Effect.fnUntraced(function* (chosen: string, projectFolder: string) {
   const named = yield* repositoriesIn(chosen)
   if (named.length > 0) return named
-  const origin = yield* Effect.promise(() =>
-    readFile(join(projectFolder, ".git/config"), "utf8").then(originIn, () => null),
-  )
+  const origin = yield* originOf(projectFolder)
   return origin === null
     ? yield* Failure.of("This project is not cloned from GitHub: name its repositories.")
     : [origin]

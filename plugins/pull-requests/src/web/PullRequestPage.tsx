@@ -1,13 +1,12 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
-import { Comments, useLoadable, useRun } from "@daive/sdk/web"
+import { Comments, SourceProblems, useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
   Avatar,
-  Banner,
   Button,
+  Changes,
   Chip,
   DataList,
-  Diff,
   EmptyState,
   GroupLabel,
   List,
@@ -22,13 +21,28 @@ import {
 import { Markdown } from "@daive/ui/content"
 import { useT, useText } from "@daive/ui/i18n/react"
 import { Atom } from "effect/reactivity"
-import { CircleAlert, CircleCheck, ExternalLink, GitMerge, ListChecks } from "lucide-react"
-import { useState } from "react"
+import {
+  CircleAlert,
+  CircleCheck,
+  ExternalLink,
+  FileDiff,
+  GitMerge,
+  ListChecks,
+} from "lucide-react"
+import { useMemo, useState } from "react"
 import { BLOCK_WORDS } from "../shared/blockWords.ts"
 import { PullRequestsMessages } from "../shared/messages.ts"
-import type { ChangedFile, Check, PullRequest, PullRequestComment } from "../shared/pullRequest.ts"
-import { blocksOf, childrenOf, stageOf } from "../shared/rules.ts"
-import { client, pullHref } from "./client.ts"
+import type { PullRequestDetails } from "../shared/plugin.ts"
+import {
+  type ChangedFile,
+  type Check,
+  type PullRequest,
+  type PullRequestComment,
+  pullHref,
+  titleOf,
+} from "../shared/pullRequest.ts"
+import { blocksOf, childrenOf, mayReview, stageOf } from "../shared/rules.ts"
+import { client } from "./client.ts"
 import { CheckBadge, Size, StageBadge } from "./look.tsx"
 import { MergeDialog } from "./MergeDialog.tsx"
 import { ReviewDialog } from "./ReviewDialog.tsx"
@@ -37,10 +51,7 @@ const pullAtom = Atom.family((id: string) => client.query("ReadPullRequest", { i
 
 export const PullRequestPage = ({ params }: PageProps) => {
   const t = useT(PullRequestsMessages)
-  const text = useText()
   const { state, retry } = useLoadable(pullAtom(params.id ?? ""))
-  const [dialog, setDialog] = useState<"review" | "merge" | null>(null)
-  const close = () => setDialog(null)
   return (
     <AsyncContent
       state={state}
@@ -48,130 +59,149 @@ export const PullRequestPage = ({ params }: PageProps) => {
       errorTitle={t("unreadable")}
       onRetry={retry}
     >
-      {({ pull, source, stack, live, problem }) => {
-        const [block] = blocksOf(pull, stack)
-        return (
-          <Page
-            header={
-              <PageHeader
-                size="detail"
-                breadcrumb={[{ label: t("pullRequests"), href: "/pull-requests" }]}
-                title={pull.title}
-                documentTitle={`${pull.key} ${pull.title}`}
-                description={`${pull.key}, ${t("into", { branch: pull.branch, base: pull.base })}`}
-                status={<StageBadge stage={stageOf(pull, stack)} />}
-                actions={
-                  <>
-                    <Button href={pull.url} target="_blank" iconEnd={ExternalLink}>
-                      {t("openIn", { source: text(source) })}
-                    </Button>
-                    {pull.state !== "open" ? null : (
-                      <>
-                        {pull.mine ? null : (
-                          <Button onClick={() => setDialog("review")}>{t("review")}</Button>
-                        )}
-                        <Button
-                          variant="primary"
-                          icon={GitMerge}
-                          disabledReason={block === undefined ? undefined : t(BLOCK_WORDS[block])}
-                          onClick={() => setDialog("merge")}
-                        >
-                          {t("merge")}
-                        </Button>
-                      </>
-                    )}
-                  </>
-                }
-              />
-            }
-            aside={<Details pull={pull} stack={stack} />}
-          >
-            {problem === null ? null : (
-              <Banner tone="warning">
-                {t("sourceFails", { source: text(source), reason: text(problem) })}
-              </Banner>
-            )}
-            <PullRequestTabs pull={pull} live={live} />
-            {dialog === "review" ? <ReviewDialog pull={pull} onClose={close} /> : null}
-            {dialog === "merge" ? (
-              <MergeDialog pull={pull} stacked={childrenOf(pull, stack)} onClose={close} />
-            ) : null}
-          </Page>
-        )
-      }}
+      {(read) => <PullRequestView key={read.pull.id} {...read} />}
     </AsyncContent>
   )
 }
 
-const PullRequestTabs = ({
+const PullRequestView = ({ pull, source, stack, live, problem }: PullRequestDetails) => {
+  const t = useT(PullRequestsMessages)
+  const text = useText()
+  const [tab, setTab] = useState("conversation")
+  // Here, not in its tab: what is written stays while the changes are read.
+  const [draft, setDraft] = useState("")
+  const [dialog, setDialog] = useState<"review" | "merge" | null>(null)
+  const close = () => setDialog(null)
+  const [block] = blocksOf(pull, stack)
+  return (
+    <Page
+      header={
+        <PageHeader
+          size="detail"
+          breadcrumb={[{ label: t("pullRequests"), href: "/pull-requests" }]}
+          title={pull.title}
+          documentTitle={titleOf(pull)}
+          description={`${pull.key}, ${t("into", { branch: pull.branch, base: pull.base })}`}
+          status={<StageBadge stage={stageOf(pull, stack)} />}
+          actions={
+            <>
+              <Button href={pull.url} target="_blank" iconEnd={ExternalLink}>
+                {t("openIn", { source: text(source) })}
+              </Button>
+              {pull.state !== "open" ? null : (
+                <>
+                  {!mayReview(pull) ? null : (
+                    <Button onClick={() => setDialog("review")}>{t("review")}</Button>
+                  )}
+                  <Button
+                    variant="primary"
+                    icon={GitMerge}
+                    disabledReason={block === undefined ? undefined : t(BLOCK_WORDS[block])}
+                    onClick={() => setDialog("merge")}
+                  >
+                    {t("merge")}
+                  </Button>
+                </>
+              )}
+            </>
+          }
+          toolbar={
+            <Tabs
+              value={tab}
+              onChange={setTab}
+              aria-label={pull.title}
+              items={[
+                { value: "conversation", label: t("conversation"), count: live?.comments.length },
+                { value: "changes", label: t("changes"), count: live?.files.length },
+                { value: "checks", label: t("checks"), count: pull.checks.length },
+              ]}
+            />
+          }
+        />
+      }
+      // Code takes the whole width: what blocks it is said by the button that merges.
+      aside={tab === "changes" ? undefined : <Details pull={pull} stack={stack} />}
+    >
+      <SourceProblems sources={[{ id: pull.source, name: source, problem, readAt: null }]} />
+      {tab === "checks" ? <Checks checks={pull.checks} /> : null}
+      {tab === "changes" && live !== null ? <ChangedFiles files={live.files} /> : null}
+      {tab === "conversation" ? (
+        <Conversation
+          pull={pull}
+          comments={live?.comments ?? null}
+          draft={draft}
+          onDraft={setDraft}
+        />
+      ) : null}
+      {dialog === "review" ? <ReviewDialog pull={pull} onClose={close} /> : null}
+      {dialog === "merge" ? (
+        <MergeDialog pull={pull} stacked={childrenOf(pull, stack)} onClose={close} />
+      ) : null}
+    </Page>
+  )
+}
+
+const Conversation = ({
   pull,
-  live,
+  comments,
+  draft,
+  onDraft,
 }: {
   readonly pull: PullRequest
-  readonly live: {
-    readonly comments: ReadonlyArray<PullRequestComment>
-    readonly files: ReadonlyArray<ChangedFile>
-  } | null
+  readonly comments: ReadonlyArray<PullRequestComment> | null
+  readonly draft: string
+  readonly onDraft: (draft: string) => void
 }) => {
   const t = useT(PullRequestsMessages)
   const comment = useRun(client.mutation("CommentPullRequest"))
-  const [tab, setTab] = useState("conversation")
   return (
     <div className="flex flex-col gap-6">
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        aria-label={pull.title}
-        items={[
-          { value: "conversation", label: t("conversation"), count: live?.comments.length },
-          { value: "files", label: t("files"), count: live?.files.length },
-          { value: "checks", label: t("checks"), count: pull.checks.length },
-        ]}
+      {pull.body.trim() === "" ? (
+        <p className="text-body text-tertiary">{t("noBody")}</p>
+      ) : (
+        <Markdown source={pull.body} variant="docs" />
+      )}
+      <Comments
+        comments={
+          comments?.map(({ where, verdict, ...said }) => ({
+            ...said,
+            about: (
+              <>
+                {where === null ? null : <Chip mono>{where}</Chip>}
+                {verdict === null ? null : (
+                  <Chip tone={verdict === "approved" ? "success" : "danger"}>
+                    {t(verdict === "approved" ? "verdictApproved" : "verdictChanges")}
+                  </Chip>
+                )}
+              </>
+            ),
+          })) ?? null
+        }
+        draft={draft}
+        onDraft={onDraft}
+        pending={comment.pending}
+        onSend={async (body) => (await comment.run({ payload: { id: pull.id, body } })) !== null}
       />
-      {tab === "checks" ? <Checks checks={pull.checks} /> : null}
-      {tab === "files" ? live?.files.map((file) => <FileDiff key={file.path} file={file} />) : null}
-      {tab === "conversation" ? (
-        <>
-          {pull.body.trim() === "" ? (
-            <p className="text-body text-tertiary">{t("noBody")}</p>
-          ) : (
-            <Markdown source={pull.body} variant="docs" />
-          )}
-          {live === null ? null : (
-            <Comments
-              comments={live.comments.map(({ where, verdict, ...said }) => ({
-                ...said,
-                about: (
-                  <>
-                    {where === null ? null : <Chip mono>{where}</Chip>}
-                    {verdict === null ? null : (
-                      <Chip tone={verdict === "approved" ? "success" : "danger"}>
-                        {t(verdict === "approved" ? "verdictApproved" : "verdictChanges")}
-                      </Chip>
-                    )}
-                  </>
-                ),
-              }))}
-              pending={comment.pending}
-              onSend={async (body) =>
-                (await comment.run({ payload: { id: pull.id, body } })) !== null
-              }
-            />
-          )}
-        </>
-      ) : null}
     </div>
   )
 }
 
-const FileDiff = ({ file: { path, patch } }: { readonly file: ChangedFile }) => {
+const ChangedFiles = ({ files }: { readonly files: ReadonlyArray<ChangedFile> }) => {
   const t = useT(PullRequestsMessages)
-  return (
-    <Diff
-      path={path}
-      hunks={patch === null ? [] : parsePatch(patch)}
-      truncated={patch === null ? t("noPatch") : undefined}
-    />
+  const noPatch = t("noPatch")
+  const shown = useMemo(
+    () =>
+      files.map(({ patch, ...file }) => ({
+        ...file,
+        hunks: patch === null ? [] : parsePatch(patch),
+        truncated: patch === null ? noPatch : undefined,
+      })),
+    [files, noPatch],
+  )
+  return files.length === 0 ? (
+    <EmptyState size="section" icon={FileDiff} description={t("noChanges")} />
+  ) : (
+    <Changes aria-label={t("changes")} files={shown} />
   )
 }
 

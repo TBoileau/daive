@@ -1,7 +1,7 @@
 import { literal } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
 import { Contracts } from "@daive/sdk/server"
-import { pluginServices } from "@daive/sdk/testing"
+import { pluginServices, recordAutomation } from "@daive/sdk/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { RpcTest } from "effect/rpc"
@@ -33,7 +33,10 @@ const service = (pulls: Array<PullRequest>): PullRequestSource => {
       pulls.find((one) => one.id === id)?.head === head
         ? Effect.sync(() => change(id, { state: "merged" }))
         : Effect.fail(Failure.of("Its branch moved.")),
-    moveOnto: ({ id }, base) => Effect.sync(() => change(id, { base })),
+    moveOnto: ({ id }, base) =>
+      id === "acme:stuck"
+        ? Effect.fail(Failure.of("It is locked."))
+        : Effect.sync(() => change(id, { base })),
     create: () => Effect.sync(() => pull("new")),
   }
 }
@@ -46,6 +49,43 @@ const connected = Effect.fnUntraced(function* (pulls: Array<PullRequest>) {
 })
 const plugin = answers().pipe(Layer.provideMerge(pluginServices("pull-requests")))
 
+describe("pull requests, for scripts and agents", () => {
+  it.effect("say what happened since they were last read", () => {
+    const { layer, events } = recordAutomation()
+    const pulls = [pull("a", { mine: true })]
+    return Effect.gen(function* () {
+      const ask = yield* connected(pulls)
+      const failed = { name: "test", state: "failed", url: null } as const
+      pulls[0] = pull("a", { mine: true, checks: [failed] })
+      pulls.push(pull("new", { createdAt: Date.now(), updatedAt: Date.now(), reviewAsked: true }))
+      // One that is old, and was not listed before.
+      pulls.push(
+        pull("old", { createdAt: -1e9, updatedAt: -1e9, reviewAsked: true, checks: [failed] }),
+      )
+      yield* ask.RefreshPullRequests()
+      pulls[0] = pull("a", { state: "merged" })
+      yield* ask.RefreshPullRequests()
+      assert.deepStrictEqual(
+        events.map(({ event, title }) => [event, title]),
+        [
+          ["checksFailed", "api#a a"],
+          ["opened", "api#new new"],
+          ["reviewAsked", "api#new new"],
+          ["merged", "api#a a"],
+        ],
+      )
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        answers().pipe(
+          Layer.provideMerge(layer),
+          Layer.provideMerge(pluginServices("pull-requests")),
+        ),
+      ),
+    )
+  })
+})
+
 describe("the pull requests", () => {
   it.effect("are merged from the lowest of a stack, never one that is blocked", () =>
     Effect.gen(function* () {
@@ -55,7 +95,7 @@ describe("the pull requests", () => {
       const stacked = yield* Effect.flip(merge("acme:top"))
       assert.deepInclude(stacked.reason, { key: "pullRequests.blockNotLowest" })
       const moved = yield* Effect.flip(merge("acme:low", "another"))
-      assert.strictEqual(moved.message, "Its branch moved.")
+      assert.deepInclude(moved.reason, { key: "pullRequests.hasMoved" })
 
       yield* merge("acme:low")
       yield* merge("acme:top")
@@ -67,6 +107,25 @@ describe("the pull requests", () => {
           ["merged", "main"],
         ],
       )
+    }).pipe(Effect.scoped, Effect.provide(plugin)),
+  )
+
+  it.effect("are merged even when one stacked on them cannot be moved", () =>
+    Effect.gen(function* () {
+      const ask = yield* connected([
+        pull("low"),
+        pull("stuck", { base: "low" }),
+        pull("top", { base: "low" }),
+      ])
+      const unmoved = yield* ask.MergePullRequest({
+        ...{ id: "acme:low", head: "c0ffee", moveChildren: true },
+      })
+      assert.deepStrictEqual(
+        unmoved.map(({ key }) => key),
+        ["api#stuck"],
+      )
+      const { pulls } = yield* ask.ListPullRequests()
+      assert.strictEqual(pulls.find(({ title }) => title === "top")?.base, "main")
     }).pipe(Effect.scoped, Effect.provide(plugin)),
   )
 

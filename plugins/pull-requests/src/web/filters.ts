@@ -1,4 +1,4 @@
-import { navigate, useSearch } from "@daive/sdk/web"
+import { hasWords, oneOf } from "@daive/sdk/web"
 import type { PullRequest } from "../shared/pullRequest.ts"
 import { askOf } from "../shared/rules.ts"
 
@@ -9,28 +9,15 @@ export interface Filters {
   readonly search: string
 }
 
-/** What the list shows, kept in the address: a link opens the same one. */
-export const useFilters = () => {
-  const query = useSearch()
-  const filters: Filters = {
-    show: SHOWN.find((value) => value === query.get("show")) ?? "open",
-    search: query.get("search") ?? "",
-  }
-  const change = (next: Partial<Filters>) => {
-    const kept = Object.entries({ ...filters, ...next }).filter(([, value]) => value !== "")
-    navigate(`/pull-requests?${new URLSearchParams(kept)}`, { replace: true })
-  }
-  return [filters, change] as const
-}
+export const filtersIn = (query: URLSearchParams): Filters => ({
+  show: oneOf(SHOWN, query.get("show"), "open"),
+  search: query.get("search") ?? "",
+})
 
-/** Those `filters` lets through; every word searched must be there. */
-export const filtered = (all: ReadonlyArray<PullRequest>, { show, search }: Filters) => {
-  const searched = search.toLowerCase().split(/\s+/)
-  return all.filter((pull) => {
-    const words = [pull.key, pull.title, pull.branch, pull.author.name].join(" ").toLowerCase()
-    return (
+/** Those `filters` lets through. */
+export const filtered = (all: ReadonlyArray<PullRequest>, { show, search }: Filters) =>
+  all.filter(
+    (pull) =>
       (show === "all" || (show === "open" ? pull.state === "open" : askOf(pull, all) !== null)) &&
-      searched.every((word) => words.includes(word))
-    )
-  })
-}
+      hasWords([pull.key, pull.title, pull.branch, pull.author.name], search),
+  )

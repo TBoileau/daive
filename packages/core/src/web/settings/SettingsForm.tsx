@@ -76,8 +76,6 @@ const SettingsFields = ({
   const text = useText()
   const [typed, setTyped] = useState<PluginSettings["values"]>({})
   const save = useRun(saveSettingsAtom)
-  const names = Object.keys(read.settings)
-  const free = names.filter((name) => !read.fixed.includes(name))
   const changed = Object.fromEntries(
     Object.entries(typed).filter(([name, value]) => value !== read.values[name]),
   )
@@ -88,10 +86,9 @@ const SettingsFields = ({
     <Form onSubmit={submit} aria-label={t("settings")}>
       <SchemaFields
         variant="card"
-        fields={free.flatMap((name) => {
-          const setting = read.settings[name]
-          return setting === undefined ? [] : [fieldOf(name, setting, text)]
-        })}
+        fields={Object.entries(read.settings)
+          .filter(([name]) => !read.fixed.includes(name))
+          .map(([name, setting]) => fieldOf(name, setting, text))}
         values={{ ...read.values, ...typed }}
         onChange={(name, value) =>
           setTyped((all) => ({ ...all, [name]: value as PluginSettings["values"][string] }))

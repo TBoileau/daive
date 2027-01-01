@@ -1,3 +1,4 @@
+import { Text } from "@daive/sdk/i18n"
 import { Schema } from "effect"
 
 const Person = Schema.Struct({ name: Schema.String, avatar: Schema.NullOr(Schema.String) })
@@ -30,6 +31,8 @@ export const PullRequest = Schema.Struct({
   /** My review is asked. */
   reviewAsked: Schema.Boolean,
   branch: Schema.String,
+  /** Its branch is in a copy of the repository: nothing here is stacked on it. */
+  fork: Schema.Boolean,
   /** What it is merged into. */
   base: Schema.String,
   /** The commit at the end of its branch: what I saw is what I merge. */
@@ -94,3 +97,10 @@ export type Verdict = typeof Verdict.Type
 
 export const MergeMethod = Schema.Literals(["squash", "merge", "rebase"])
 export type MergeMethod = typeof MergeMethod.Type
+
+/** One stacked on what was merged, that could not be moved onto its base. */
+export const Unmoved = Schema.Struct({ key: Schema.String, reason: Text })
+export type Unmoved = typeof Unmoved.Type
+
+export const pullHref = (id: string) => `/pull-requests/${encodeURIComponent(id)}`
+export const titleOf = ({ key, title }: Pick<PullRequest, "key" | "title">) => `${key} ${title}`

@@ -4,6 +4,7 @@ import { CatalogRegistry } from "@daive/ui/i18n"
 import { I18nProvider, useT } from "@daive/ui/i18n/react"
 import { useEffect, useState } from "react"
 import { CoreMessages } from "../shared/messages.ts"
+import { automationsWeb } from "./automations/index.tsx"
 import { coreContribution } from "./contribution.ts"
 import type { FailedPlugin } from "./plugins/loadPlugins.ts"
 import { AppContext, assemble } from "./shell/app.ts"
@@ -18,7 +19,7 @@ export const App = ({
   readonly failed?: ReadonlyArray<FailedPlugin>
 }) => {
   const [{ app, registry }] = useState(() => {
-    const app = assemble(coreContribution, plugins)
+    const app = assemble(coreContribution, [automationsWeb, ...plugins])
     const registry = new CatalogRegistry()
     for (const catalog of new Set([...componentsCatalogs, ...app.catalogs]))
       registry.register(catalog)

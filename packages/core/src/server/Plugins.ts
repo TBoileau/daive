@@ -13,6 +13,7 @@ import {
   Waiting,
 } from "@daive/sdk/server"
 import { Effect, Exit, Layer, Scope } from "effect"
+import { AutomationHub } from "./automations/AutomationHub.ts"
 import { ChangeHub } from "./ChangeHub.ts"
 import { makeFileDocuments, STATE_FOLDER } from "./FileDocuments.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
@@ -57,6 +58,7 @@ const servicesOf = (
           Waiting,
           Effect.map(WaitingList, (list) => list.of(plugin.id)),
         ),
+        Layer.unwrap(Effect.map(AutomationHub, (hub) => hub.of(plugin))),
         Layer.effect(Documents, makeFileDocuments(stateFolder, plugin.id)),
         Layer.effect(Credentials, makeFileDocuments(secretFolder, plugin.id, "private")),
       ),
@@ -79,10 +81,13 @@ export interface Folders {
   readonly homeFolder: string
 }
 
-/** Where the credentials of a project are: two projects may share a name, never a path. */
-const secretFolderOf = ({ projectFolder, homeFolder }: Folders) => {
+/**
+ * Where what is mine in a project is, out of the project: `what` is "credentials" for instance.
+ * Two projects may share a name, never a path.
+ */
+export const ownFolderOf = ({ projectFolder, homeFolder }: Folders, what: string) => {
   const mark = createHash("sha256").update(projectFolder).digest("hex").slice(0, 12)
-  return join(homeFolder, "credentials", `${basename(projectFolder)}-${mark}`)
+  return join(homeFolder, what, `${basename(projectFolder)}-${mark}`)
 }
 
 const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, folders: Folders) {
@@ -92,7 +97,7 @@ const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, folder
   return yield* startServerPlugin(entry.plugin, server?.default ?? null, {
     projectFolder: folders.projectFolder,
     stateFolder: join(folders.projectFolder, STATE_FOLDER),
-    secretFolder: secretFolderOf(folders),
+    secretFolder: ownFolderOf(folders, "credentials"),
     options: entry.options,
     fixed: entry.fixed,
   })

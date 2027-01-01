@@ -9,11 +9,29 @@ import {
   PullRequestComment,
   PullRequestDraft,
   PullRequestPlace,
+  Unmoved,
   Verdict,
 } from "./pullRequest.ts"
 
 const byId = { id: Schema.String }
 const words = PullRequestsMessages.text
+
+/** One, with what its page shows around it. */
+export const PullRequestDetails = Schema.Struct({
+  pull: PullRequest,
+  source: Text,
+  /** The stack it is in, the lowest first, each with what `rules.ts` needs. */
+  stack: Schema.Array(PullRequest),
+  /** `null` when its source did not answer. */
+  live: Schema.NullOr(
+    Schema.Struct({
+      comments: Schema.Array(PullRequestComment),
+      files: Schema.Array(ChangedFile),
+    }),
+  ),
+  problem: Schema.NullOr(Text),
+})
+export type PullRequestDetails = typeof PullRequestDetails.Type
 
 export const pullRequests = definePlugin("pull-requests", {
   name: words("pullRequests"),
@@ -37,6 +55,12 @@ export const pullRequests = definePlugin("pull-requests", {
       initial: true,
     },
   },
+  events: {
+    opened: words("eventOpened"),
+    reviewAsked: words("eventReviewAsked"),
+    checksFailed: words("eventChecksFailed"),
+    merged: words("eventMerged"),
+  },
   rpcs: RpcGroup.make(
     Rpc.make("ListPullRequests", {
       success: Schema.Struct({
@@ -46,20 +70,7 @@ export const pullRequests = definePlugin("pull-requests", {
     }),
     Rpc.make("ReadPullRequest", {
       payload: byId,
-      success: Schema.Struct({
-        pull: PullRequest,
-        source: Text,
-        /** The stack it is in, the lowest first, each with what `rules.ts` needs. */
-        stack: Schema.Array(PullRequest),
-        /** `null` when its source did not answer. */
-        live: Schema.NullOr(
-          Schema.Struct({
-            comments: Schema.Array(PullRequestComment),
-            files: Schema.Array(ChangedFile),
-          }),
-        ),
-        problem: Schema.NullOr(Text),
-      }),
+      success: PullRequestDetails,
       error: Failure,
     }),
     Rpc.make("CommentPullRequest", {
@@ -78,6 +89,7 @@ export const pullRequests = definePlugin("pull-requests", {
         /** Those stacked on it then go into its base, instead of its branch. */
         moveChildren: Schema.Boolean,
       },
+      success: Schema.Array(Unmoved),
       error: Failure,
     }),
     Rpc.make("ListPlaces", { success: Schema.Array(PullRequestPlace), error: Failure }),

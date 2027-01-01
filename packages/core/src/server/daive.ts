@@ -6,14 +6,18 @@ import { Contracts, type PluginApp } from "@daive/sdk/server"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization } from "effect/rpc"
+import { automations } from "../shared/automations.ts"
 import { core } from "../shared/core.ts"
+import { AutomationHub } from "./automations/AutomationHub.ts"
+import { automationsPlugin } from "./automations/automationsPlugin.ts"
+import { makeReadAutomations } from "./automations/readAutomations.ts"
 import { ChangeHub } from "./ChangeHub.ts"
 import { AgentSdk } from "./claude/AgentSdk.ts"
 import { ClaudeCode } from "./claude/ClaudeCode.ts"
 import { corePlugin } from "./corePlugin.ts"
 import { isLocal } from "./LocalOnly.ts"
 import { CONFIG_FILE, loadConfig } from "./loadConfig.ts"
-import { type Folders, startPlugins, startServerPlugin } from "./Plugins.ts"
+import { type Folders, ownFolderOf, startPlugins, startServerPlugin } from "./Plugins.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
 import { WaitingList } from "./WaitingList.ts"
 import { serveWeb } from "./web.ts"
@@ -52,6 +56,23 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
       ),
     ),
   )
+  // Before the plugins: it hears all they say.
+  const automationsApp = yield* startServerPlugin(
+    automations,
+    automationsPlugin({
+      hub: yield* AutomationHub,
+      claude: yield* ClaudeCode,
+      read: yield* makeReadAutomations(projectFolder),
+    }),
+    {
+      projectFolder,
+      // Out of the project, which others write: what may run alone here is mine to say.
+      stateFolder: ownFolderOf(options, "projects"),
+      secretFolder: ownFolderOf(options, "credentials"),
+      options: {},
+      fixed: {},
+    },
+  )
   const plugins = yield* startPlugins(config.plugins ?? [], options)
   const parts = {
     hub: yield* ChangeHub,
@@ -72,6 +93,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
   const apps = new Map<string, PluginApp>()
   for (const { app, entry } of plugins) if (app !== null) apps.set(entry.plugin.id, app)
   if (coreApp !== null) apps.set(core.id, coreApp)
+  if (automationsApp !== null) apps.set(automations.id, automationsApp)
   return yield* serveWeb({
     port: options.port ?? 8100,
     handler: guarded(webHandler(route(apps))),
@@ -87,6 +109,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
 const Shared = Layer.mergeAll(
   Layer.mergeAll(SettingsStore.layer, WaitingList.layer).pipe(Layer.provideMerge(ChangeHub.layer)),
   Contracts.layer,
+  AutomationHub.layer,
   FetchHttpClient.layer,
   RpcSerialization.layerNdjson,
 )

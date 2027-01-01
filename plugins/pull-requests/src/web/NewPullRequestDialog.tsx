@@ -14,7 +14,8 @@ import {
 import { useT } from "@daive/ui/i18n/react"
 import { useState } from "react"
 import { PullRequestsMessages } from "../shared/messages.ts"
-import { client, placesAtom, pullHref } from "./client.ts"
+import { pullHref } from "../shared/pullRequest.ts"
+import { client, placesAtom } from "./client.ts"
 
 const optionsOf = (names: ReadonlyArray<string>) =>
   names.map((name) => ({ value: name, label: name }))

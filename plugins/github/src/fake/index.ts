@@ -221,7 +221,6 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
       case "Comments":
       case "Conversation":
         return data({ node: pull ?? issue ?? null })
-      case "Comment":
       case "addComment":
         ;(pull ?? issue)?.comments.nodes.push(said(input.body))
         touch(pull ?? issue)
