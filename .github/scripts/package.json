@@ -1,0 +1,12 @@
+{
+  "name": "@daive/scripts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the CI decides, and the files at the root of the repository.",
+  "license": "FSL-1.1-MIT",
+  "type": "module",
+  "scripts": {
+    "lint": "biome check . ../../*.json ../../.gitignore",
+    "test": "node --test"
+  }
+}

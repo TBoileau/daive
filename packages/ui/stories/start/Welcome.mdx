@@ -1,0 +1,45 @@
+import { Meta } from "@storybook/addon-docs/blocks"
+
+<Meta title="Start here/Welcome" />
+
+# Daive UI
+
+The interface of Daive as a kit: theme, components, layouts and effects. It knows nothing of Daive
+itself, so that the core, the SDK, the plugins and the connectors can all draw with it.
+
+## Use it
+
+```tsx
+import "@daive/ui/theme.css"
+import { Button, Toaster, TooltipProvider } from "@daive/ui"
+import { Markdown } from "@daive/ui/content"
+import { I18nProvider } from "@daive/ui/i18n/react"
+```
+
+- `theme.css` is a Tailwind 4 theme. Add `@source` for your own files and use its classes:
+  `bg-surface`, `text-secondary`, `rounded-lg`, `shadow-md`, `animate-rise`.
+- Put `TooltipProvider` at the root, and one `Toaster`.
+- `I18nProvider` is required, with a `language` and a `CatalogRegistry` (`@daive/ui/i18n`). Without a
+  translation, the words are in English.
+- The theme follows `data-theme="light"` or `"dark"` on the root element.
+
+## How it is made
+
+- **Props in, events out.** A component never fetches, never stores, never routes. It is given
+  values and says what happened.
+- **A disabled control says why.** `disabledReason` takes its words, and the control stays
+  reachable from the keyboard.
+- **A state is a word and an icon**, never a color alone.
+- **Every state has its place**: loading, empty, failed, stale. `AsyncContent` holds them together.
+- **Motion explains**: where something comes from, what changed. It is gone when the person asked
+  for less motion.
+
+## Read this Storybook
+
+- **Foundations**: colors, type, motion, shapes.
+- **Components** by family, each with its states, its controls and its tests.
+- **Patterns**: whole screens made only of the kit.
+- The `new` tag marks what was drawn for this kit; `pattern`, the composed screens. Filter with them
+  in the sidebar.
+- The Interactions panel replays a test step by step, the Accessibility panel shows what axe found.
+  The same checks run with `pnpm test:stories`, where a violation fails.

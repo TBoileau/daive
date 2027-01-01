@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run of the one before; a commit of main is always proven.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  # The packages that changed, and those that depend on them: `.github/scripts/affected.mjs`.
+  select:
+    name: Select
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.affected.outputs.jobs }}
+      any: ${{ steps.affected.outputs.any }}
+    steps:
+      # A pull request is checked out merged into its base, which is its first parent.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # It needs nothing installed.
+      - id: affected
+        run: node .github/scripts/affected.mjs --since "$SINCE"
+        env:
+          SINCE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+
+  # One job a package. It runs the scripts the package has, among these names.
+  package:
+    name: ${{ matrix.name }}
+    needs: select
+    if: needs.select.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.jobs) }}
+    env:
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: setup
+        uses: ./.github/actions/setup
+      # Each step runs whatever the one before it found.
+      - name: Lint
+        run: pnpm --filter "$PACKAGE" run --if-present lint
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm --filter "$PACKAGE" run --if-present typecheck
+      - name: Test
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm --filter "$PACKAGE" run --if-present test
+      - name: Build
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm --filter "$PACKAGE" run --if-present build
+      - name: Install Chromium
+        id: chromium
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.browser }}
+        run: pnpm --filter "$PACKAGE" exec playwright install --with-deps --only-shell chromium
+      - name: Test in a browser
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: pnpm --filter "$PACKAGE" run test:browser
+      # To look at a pull request without checking it out.
+      - name: Keep its Storybook
+        if: ${{ !cancelled() && hashFiles(format('{0}/storybook-static/index.html', matrix.folder)) != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: storybook-${{ matrix.name }}
+          path: ${{ matrix.folder }}/storybook-static
+          retention-days: 7
+
+  # The one check to require on main. It always runs, as GitHub takes a skipped check for a passed
+  # one: no package job is right only when Select found nothing to run.
+  ci:
+    name: CI
+    if: always()
+    needs: [select, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every job of the change succeeded
+        env:
+          RESULT: ${{ needs.select.result }} ${{ needs.package.result }} ${{ needs.select.outputs.any }}
+        run: |
+          echo "$RESULT"
+          [ "$RESULT" = "success success true" ] || [ "$RESULT" = "success skipped false" ]

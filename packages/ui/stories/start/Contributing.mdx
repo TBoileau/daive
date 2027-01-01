@@ -1,0 +1,36 @@
+import { Meta } from "@storybook/addon-docs/blocks"
+
+<Meta title="Start here/Add a component" />
+
+# Add a component
+
+1. Write it in `src/<family>/`, with a comment over each prop that is not obvious.
+2. Export it from `src/index.ts`. A unit test fails until it has a story.
+3. Write its story: one per state, its controls, and a test per thing one can do with it.
+
+```tsx
+import { expect, fn } from "storybook/test"
+import preview from "../../.storybook/preview.tsx"
+import { Button } from "../../src/index.ts"
+
+const meta = preview.meta({
+  title: "Actions/Button",
+  component: Button,
+  args: { children: "Save", onClick: fn() },
+})
+
+export const Default = meta.story({})
+
+Default.test("does it on click", async ({ canvas, args, userEvent }) => {
+  await userEvent.click(canvas.getByRole("button", { name: "Save" }))
+  await expect(args.onClick).toHaveBeenCalledOnce()
+})
+```
+
+## Before it is done
+
+- It works from the keyboard alone, and its focus is seen.
+- It reads well in both themes: `DAIVE_THEME=dark pnpm test:stories` checks the contrasts.
+- It holds in 320 px, with long words, with nothing, and with too much.
+- Its words are in `src/messages.ts`, not in its code.
+- It imports nothing from Daive.
