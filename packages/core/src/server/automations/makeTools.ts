@@ -12,7 +12,7 @@ import type { Runs } from "./makeRuns.ts"
 import { runnablesIn } from "./runnablesIn.ts"
 
 /** What the tools made from agents and scripts are under: `tool.label_issue`. */
-const TOOL = "tool"
+export const toolId = (name: string) => `tool.${name}`
 
 /** One may call another, which may call the first: it must end somewhere. */
 const DEEPEST = 4
@@ -81,7 +81,7 @@ export const makeTools = ({
               }
         return [
           {
-            ...{ id: `${TOOL}.${tool.name}`, action, digest: runnable.digest },
+            ...{ id: toolId(tool.name), action, digest: runnable.digest },
             input: jsonSchemaOf(inputs, named),
           },
         ]

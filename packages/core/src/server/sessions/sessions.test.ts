@@ -218,6 +218,15 @@ describe("Dave", () => {
       assert.strictEqual((await settled(url, id)).state, "idle")
       assert.deepStrictEqual(await notesOf(url), ["Hello"])
 
+      await allow(url, "notes.list", "deny")
+      await say(
+        url,
+        id,
+        'use daive.work.ListItems {"store":"notes.notes","conditions":[],"most":9}',
+      )
+      await settled(url, id)
+      assert.include(texts(await thread(url, id)).at(-1), "could not be done")
+
       const launch = async (task: string) => {
         const target = { type: "runnable", kind: "task", id: task, inputs: {} }
         const asked = { target, item: null, workspace: null, place: "none", rule: null }
@@ -226,6 +235,10 @@ describe("Dave", () => {
       }
       await launch("mine")
       assert.isEmpty(await runsOf(url))
+      await allow(url, "tool.count_notes", "deny")
+      await launch("count")
+      assert.isEmpty(await runsOf(url))
+      await allow(url, "tool.count_notes", "allow")
       await launch("count")
       assert.strictEqual((await runsOf(url))[0]?.by.type, "session")
     }))
@@ -238,7 +251,10 @@ describe("Dave", () => {
       assert.include(texts(await thread(url, id)).at(-1), project.projectFolder.split("/").at(-1))
 
       await say(url, id, 'use daive.notes.AddNote {"note":"By Dave"}')
-      assert.strictEqual((await settled(url, id)).state, "asksPermission")
+      const asking = await settled(url, id)
+      assert.strictEqual(asking.state, "asksPermission")
+      const [request] = asking.requests
+      assert.deepInclude(request, { about: { literal: "Write “By Dave”" } })
       await answer(url, id, { type: "always" })
       await until(
         () => read(url, id),

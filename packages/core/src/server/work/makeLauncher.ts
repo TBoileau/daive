@@ -11,6 +11,7 @@ import {
   type LaunchPlan,
   type LaunchTarget,
   placeIn,
+  type Runnable,
   type RunPlace,
   ruleIsWhole,
   suggestedFilter,
@@ -19,9 +20,13 @@ import {
 } from "@daive/sdk/work"
 import { Effect, Redacted, Result } from "effect"
 import { runHref } from "../../shared/automations.ts"
+import { AutomationsMessages } from "../../shared/automationsMessages.ts"
 import { sessionHref } from "../../shared/sessions.ts"
+import type { AutomationHub } from "../automations/AutomationHub.ts"
 import { Caller, type Station } from "../automations/Caller.ts"
+import type { Permissions } from "../automations/makePermissions.ts"
 import type { Runs } from "../automations/makeRuns.ts"
+import { toolId } from "../automations/makeTools.ts"
 import type { Data } from "../data/makeData.ts"
 import type { Sessions } from "../sessions/makeSessions.ts"
 import type { Stores } from "./makeStores.ts"
@@ -30,13 +35,15 @@ import { branchIn, type Workspaces } from "./Workspaces.ts"
 /** What a person starts, and where: the rules of the workspaces say it, or they do. */
 export const makeLauncher = (parts: {
   readonly contracts: Contracts["Service"]
+  readonly hub: AutomationHub["Service"]
+  readonly permissions: Permissions
   readonly stores: Stores
   readonly workspaces: Workspaces
   readonly data: Data
   readonly runs: Runs
   readonly sessions: Sessions
 }) => {
-  const { contracts, stores, workspaces, data, runs, sessions } = parts
+  const { contracts, hub, permissions, stores, workspaces, data, runs, sessions } = parts
 
   /** The rule that would find this workspace the next time. */
   const suggest = Effect.fnUntraced(function* (
@@ -90,6 +97,15 @@ export const makeLauncher = (parts: {
     }
   })
 
+  /** Claude launches no tool I never let it call: it would be the same by another name. */
+  const mayCall = Effect.fnUntraced(function* (tool: Runnable["tool"]) {
+    if (tool === null) return
+    const offered = yield* Effect.orElseSucceed(hub.action(toolId(tool.name)), () => null)
+    if (offered !== null && (yield* permissions.of(offered)) === "deny") {
+      return yield* new Failure({ reason: AutomationsMessages.text("neverAllowed") })
+    }
+  })
+
   return {
     plan,
     launch: Effect.fn("launcher.launch")(function* (asked: {
@@ -130,6 +146,7 @@ export const makeLauncher = (parts: {
       if (caller !== null && runnable.neverAlone !== null) {
         return yield* new Failure({ reason: runnable.neverAlone })
       }
+      if (caller !== null) yield* mayCall(runnable.tool)
       const inputs = readValue(runnable.inputs, target.inputs, yield* data.named)
       if (Result.isFailure(inputs)) return yield* inputs.failure
       const { id } = yield* runs.start({

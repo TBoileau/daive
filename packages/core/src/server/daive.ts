@@ -165,7 +165,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     }),
   )
   const launcher = makeLauncher({
-    ...{ contracts, stores, workspaces, runs },
+    ...{ contracts, hub: automationHub, permissions, stores, workspaces, runs },
     data: keptData,
     sessions: allSessions,
   })
@@ -197,7 +197,8 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
       plugin: work,
       started: yield* workPart.start(
         workPlugin({
-          ...{ contracts, workspaces, stores, launcher, runs },
+          ...{ contracts, hub: automationHub, permissions, workspaces },
+          ...{ stores, launcher, runs },
           ...{ data: keptData, sessions: allSessions },
         }),
       ),

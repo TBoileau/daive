@@ -1,9 +1,14 @@
+import { Failure } from "@daive/sdk/plugin"
 import { type Contracts, defineServerPlugin, ruleKindContract } from "@daive/sdk/server"
 import type { ItemRef, WorkEntry } from "@daive/sdk/work"
 import { Effect } from "effect"
 import { runHref } from "../../shared/automations.ts"
+import { AutomationsMessages } from "../../shared/automationsMessages.ts"
 import { sessionHref } from "../../shared/sessions.ts"
 import { work } from "../../shared/work.ts"
+import type { AutomationHub } from "../automations/AutomationHub.ts"
+import { Caller } from "../automations/Caller.ts"
+import type { Permissions } from "../automations/makePermissions.ts"
 import type { Runs } from "../automations/makeRuns.ts"
 import { runnablesIn } from "../automations/runnablesIn.ts"
 import type { Data } from "../data/makeData.ts"
@@ -18,6 +23,8 @@ const WORK_SHOWN = 50
 /** What answers every page that shows a store, a workspace, or starts something. */
 export const workPlugin = (parts: {
   readonly contracts: Contracts["Service"]
+  readonly hub: AutomationHub["Service"]
+  readonly permissions: Permissions
   readonly workspaces: Workspaces
   readonly stores: Stores
   readonly data: Data
@@ -25,7 +32,16 @@ export const workPlugin = (parts: {
   readonly runs: Runs
   readonly sessions: Sessions
 }) => {
-  const { contracts, workspaces, stores, data, launcher, runs, sessions } = parts
+  const { contracts, hub, permissions, workspaces, stores, data, launcher, runs, sessions } = parts
+  /** What a store holds is not read by Claude where its plugin may never be read. */
+  const mayRead = Effect.fnUntraced(function* (store: string, how: "list" | "read") {
+    if ((yield* Caller) === null) return
+    const [plugin] = store.split(".")
+    const offered = yield* Effect.orElseSucceed(hub.action(`${plugin}.${how}`), () => null)
+    if (offered !== null && (yield* permissions.of(offered)) === "deny") {
+      return yield* new Failure({ reason: AutomationsMessages.text("neverAllowed") })
+    }
+  })
   return defineServerPlugin(work, () =>
     work.rpcs.toLayer({
       ListStores: () => stores.all,
@@ -96,9 +112,11 @@ export const workPlugin = (parts: {
       ListWorktrees: ({ id }) => workspaces.worktrees(id),
       RemoveWorktree: ({ id, path, force }) => workspaces.removeWorktree(id, path, force),
       ListFolders: ({ path }) => workspaces.folders(path),
-      ListItems: ({ store, conditions, most }) => stores.items(store, conditions, most),
+      ListItems: ({ store, conditions, most }) =>
+        Effect.andThen(mayRead(store, "list"), stores.items(store, conditions, most)),
       ReadItem: ({ store, id }) =>
         Effect.gen(function* () {
+          yield* mayRead(store, "read")
           const { checkout: _, store: __, ...item } = yield* stores.find({ store, id })
           return { item, text: yield* stores.tell({ store, id }) }
         }),
