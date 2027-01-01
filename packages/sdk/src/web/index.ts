@@ -2,6 +2,7 @@
 
 export { hasWords } from "../work/index.ts"
 export { countBadge } from "./badge.ts"
+export { type Choice, ChoiceList } from "./ChoiceList.tsx"
 export { Comments, type CommentsProps } from "./Comments.tsx"
 export { pluginClient } from "./client.ts"
 export { connectorHref } from "./connector.ts"
@@ -9,24 +10,32 @@ export { defineWebConnector } from "./defineWebConnector.tsx"
 export { defineWebPlugin, type WebPlugin } from "./defineWebPlugin.ts"
 export { FieldChips, typesOf } from "./FieldChips.tsx"
 export { FileProblems } from "./FileProblems.tsx"
+export { Found } from "./Found.tsx"
 export {
   GuidedForm,
   type GuidedFormProps,
   type WizardSection,
   type WizardStep,
 } from "./GuidedForm.tsx"
-export { Found } from "./Found.tsx"
 export { SdkMessages } from "./messages.ts"
 export { NameField } from "./NameField.tsx"
 export { navigate, oneOf, useFilters, usePath, useSearch } from "./navigation.ts"
 export { useLoadable, useRun } from "./query.ts"
 export { RemoveButton } from "./RemoveButton.tsx"
+export { RunnableActions, RunnableIcon } from "./runnables/look.tsx"
 export { RunnableMessages } from "./runnables/messages.ts"
-export { RunnableEditor, type RunnableEditorProps } from "./runnables/RunnableEditor.tsx"
+export { AtLaunch, FileCard } from "./runnables/preview.tsx"
 export { RunnablesPage, type RunnablesPageProps } from "./runnables/RunnablesPage.tsx"
+export { EffectBadge, type RunnableSections, useRunnableSections } from "./runnables/sections.tsx"
+export {
+  type RunnableEditor,
+  type RunnableEditorOptions,
+  useRunnableEditor,
+} from "./runnables/useRunnableEditor.tsx"
 export { SourceIcons, SourceMark } from "./SourceMark.tsx"
 export { SourceProblems, SourcesFreshness } from "./Sources.tsx"
 export { useDraft } from "./useDraft.ts"
+export { hasRoomBeside, Workbench, WorkbenchForm, type WorkbenchProps } from "./Workbench.tsx"
 export {
   abilitiesAtom,
   REACTIVITY,

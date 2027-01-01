@@ -8,6 +8,7 @@ export const Found = <All, One>({
   errorTitle,
   find,
   missing,
+  fill,
   children,
 }: {
   readonly from: Pick<ReturnType<typeof useLoadable<All, unknown>>, "state" | "retry">
@@ -15,10 +16,18 @@ export const Found = <All, One>({
   readonly find: (all: All) => One | undefined
   /** What is shown when there is no such thing. */
   readonly missing: ReactNode
+  /** For a page declared with the layout `fill`. */
+  readonly fill?: boolean
   /** With a `key`: another one starts afresh. */
   readonly children: (one: One) => ReactNode
 }) => (
-  <AsyncContent state={state} skeleton={<ListSkeleton />} errorTitle={errorTitle} onRetry={retry}>
+  <AsyncContent
+    state={state}
+    skeleton={<ListSkeleton />}
+    errorTitle={errorTitle}
+    onRetry={retry}
+    fill={fill}
+  >
     {(all) => {
       const one = find(all)
       return one === undefined ? missing : children(one)
