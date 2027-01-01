@@ -27,6 +27,7 @@ import {
   childrenOf,
   hasBranch,
   needsWords,
+  rerunnable,
   stackOf,
   standingIn,
 } from "../shared/rules.ts"
@@ -60,6 +61,23 @@ const waitingIn = (feeds: Feeds) => {
     }))
 }
 
+/** Keeps the last answers that cannot change, by key. */
+const makeKept = <A>() => {
+  const kept = new Map<string, A>()
+  return Effect.fnUntraced(function* <E>(key: string, read: Effect.Effect<A, E>) {
+    const known = kept.get(key)
+    if (known !== undefined) return known
+    const value = yield* read
+    kept.set(key, value)
+    for (const old of [...kept.keys()].slice(0, -10)) kept.delete(old)
+    return value
+  })
+}
+
+/** A log is megabytes: what went wrong is at its end. */
+const endOf = (log: string) => log.trimEnd().split("\n").slice(-LINES).join("\n")
+const LINES = 200
+
 /** What answers the pages of the pull requests, and keeps what the sources hold. */
 export const answers = () =>
   pullRequests.rpcs.toLayer(
@@ -79,16 +97,36 @@ export const answers = () =>
       const all = Effect.map(mirror.feeds, pullsIn)
 
       /** What the last pages asked for: the files of a commit stay the same, and are long. */
-      const files = new Map<string, ReadonlyArray<ChangedFile>>()
-      const filesOf = Effect.fnUntraced(function* (pull: PullRequest, source: PullRequestSource) {
-        const key = `${pull.id} ${pull.head} ${pull.base}`
-        const known = files.get(key)
-        if (known !== undefined) return known
-        const read = yield* source.files(pull)
-        files.set(key, read)
-        for (const old of [...files.keys()].slice(0, -10)) files.delete(old)
-        return read
+      const files = makeKept<ReadonlyArray<ChangedFile>>()
+      const filesOf = (pull: PullRequest, source: PullRequestSource) =>
+        files(`${pull.id} ${pull.head} ${pull.base}`, source.files(pull))
+      /** A check that is over writes no more, and has another `run` when it runs again. */
+      const logs = makeKept<string>()
+      const log = Effect.fnUntraced(function* (id: string, run: string) {
+        const { item, source } = yield* mirror.find(id)
+        const check = item.checks.find((one) => one.run === run)
+        if (check === undefined || source.log === undefined) return null
+        const read = Effect.map(source.log(item, check), endOf)
+        return yield* check.state === "pending" ? read : logs(`${id} ${run}`, read)
       })
+      const rerun = (id: string) =>
+        mirror
+          .change(
+            id,
+            Effect.fnUntraced(function* (item, source) {
+              const failed = rerunnable(item)
+              if (failed.length === 0 || source.rerun === undefined) {
+                return yield* new Failure({ reason: PullRequestsMessages.text("nothingToRerun") })
+              }
+              yield* source.rerun(item, failed)
+              const checks = item.checks.map((check) =>
+                failed.includes(check) ? { ...check, state: "pending" as const } : check,
+              )
+              return { ...item, checks }
+            }),
+          )
+          // Some may have started before one was refused.
+          .pipe(Effect.tapError(() => mirror.refresh))
       const details = Effect.fnUntraced(function* (id: string) {
         const { item, source } = yield* mirror.find(id)
         return yield* Effect.all(
@@ -96,9 +134,11 @@ export const answers = () =>
           { concurrency: "unbounded" },
         )
       })
-      const comment = Effect.fnUntraced(function* (id: string, body: string) {
+      const comment = Effect.fnUntraced(function* (id: string, body: string, replyTo?: string) {
         const { item, source } = yield* mirror.find(id)
-        yield* source.comment(item, body)
+        if (replyTo === undefined) yield* source.comment(item, body)
+        else if (source.reply !== undefined) yield* source.reply(item, replyTo, body)
+        else return yield* new Failure({ reason: PullRequestsMessages.text("noReply") })
         yield* changes.publish
       })
       const review = Effect.fnUntraced(function* (id: string, verdict: Verdict, body: string) {
@@ -154,8 +194,9 @@ export const answers = () =>
         find: (id) => Effect.map(mirror.find(id), ({ item }) => item),
         details,
         create,
-        comment,
+        comment: (id, body) => comment(id, body),
         review,
+        rerun,
         merge: (id, head) => merge(id, head, true),
       })
 
@@ -173,8 +214,10 @@ export const answers = () =>
             ? { ...known, live: live.success, problem: null }
             : { ...known, live: null, problem: live.failure.reason }
         }),
-        CommentPullRequest: ({ id, body }) => comment(id, body),
+        CommentPullRequest: ({ id, body, replyTo }) => comment(id, body, replyTo),
         ReviewPullRequest: ({ id, verdict, body }) => review(id, verdict, body),
+        ReadCheckLog: ({ id, run }) => log(id, run),
+        RerunChecks: ({ id }) => rerun(id),
         MergePullRequest: ({ id, head, moveChildren }) => merge(id, head, moveChildren),
         ListPlaces: Effect.fnUntraced(function* () {
           const sources = yield* contracts.sources(PullRequestSources)

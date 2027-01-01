@@ -7,6 +7,8 @@ export const Check = Schema.Struct({
   name: Schema.String,
   state: Schema.Literals(["pending", "passed", "failed"]),
   url: Schema.NullOr(Schema.String),
+  /** What its source knows it by, when its log can be read there and it can run again. */
+  run: Schema.optionalKey(Schema.String),
 })
 export type Check = typeof Check.Type
 
@@ -65,6 +67,10 @@ export const PullRequestComment = Schema.Struct({
   verdict: Schema.NullOr(Schema.Literals(["approved", "changes"])),
   /** The lines it is about: `src/cart.ts:12`. */
   where: Schema.NullOr(Schema.String),
+  /** The code it is about as it was then, as a patch whose last line is the one it speaks of. */
+  code: Schema.optionalKey(Schema.String),
+  /** The first comment of its conversation, when it answers one. */
+  replyTo: Schema.optionalKey(Schema.String),
 })
 export type PullRequestComment = typeof PullRequestComment.Type
 

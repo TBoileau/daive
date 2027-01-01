@@ -69,6 +69,10 @@ export const stackOf = (pull: PullRequest, all: All): All => {
   return [...stack]
 }
 
+/** Those that failed, and that their source can run again. */
+export const rerunnable = ({ checks }: PullRequest) =>
+  checks.filter(({ state, run }) => state === "failed" && run !== undefined)
+
 export const hasFailed = ({ checks }: PullRequest) => checks.some(({ state }) => state === "failed")
 
 export const blocksOf = (pull: PullRequest, all: All): ReadonlyArray<Block> => {
