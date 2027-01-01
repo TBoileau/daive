@@ -1,0 +1,127 @@
+import { Schema } from "effect"
+import { Text } from "../i18n/index.ts"
+import {
+  type Condition,
+  Conditions,
+  ME,
+  matcherOf,
+  StoreField,
+  type StoreValue,
+  StoreValues,
+} from "./condition.ts"
+import { RunPlace } from "./place.ts"
+
+/** An item of any store, as what knows nothing of its plugin shows it. */
+export const StoreItem = Schema.Struct({
+  id: Schema.String,
+  /** What people call it: `ENG-12 The cart loses its discount`. */
+  title: Schema.String,
+  href: Schema.String,
+  values: StoreValues,
+})
+export type StoreItem = typeof StoreItem.Type
+
+/** An item, wherever it is named. */
+export const ItemRef = Schema.Struct({ store: Schema.String, id: Schema.String })
+export type ItemRef = typeof ItemRef.Type
+
+/** A store with a filter: "pull requests where I am a reviewer". */
+export const View = Schema.Struct({
+  id: Schema.String,
+  store: Schema.String,
+  name: Text,
+  conditions: Conditions,
+  /** It comes with its store: it can be copied, not changed. */
+  builtIn: Schema.Boolean,
+})
+export type View = typeof View.Type
+
+/** A store, as it is shown to what does not know it. */
+export const StoreInfo = Schema.Struct({
+  /** `issues.issues`: its plugin first. */
+  id: Schema.String,
+  /** "Issues", then "Issue". */
+  name: Text,
+  one: Text,
+  /** What one of its items is cited by: `issue`. */
+  prefix: Schema.String,
+  /** The name of a lucide icon. */
+  icon: Schema.String,
+  /** Where what starts on one of its items runs, unless someone says otherwise. */
+  place: RunPlace,
+  fields: Schema.Array(StoreField),
+  belongs: Schema.Array(Schema.String),
+  href: Schema.String,
+})
+export type StoreInfo = typeof StoreInfo.Type
+
+export interface ReadField<Item> extends StoreField {
+  readonly read: (item: Item) => StoreValue
+}
+
+/** Items of one kind and what they are filtered by, for the server side and the page alike. */
+export interface Store<Item> extends Omit<StoreInfo, "fields" | "belongs"> {
+  readonly fields: ReadonlyArray<ReadField<Item>>
+  /** The fields that say where an item belongs, the best first: a rule is suggested from them. */
+  readonly belongs?: ReadonlyArray<string>
+  readonly item: (item: Item) => Omit<StoreItem, "values">
+  /** The views it comes with, the first one shown first. */
+  readonly views: ReadonlyArray<{
+    readonly id: string
+    readonly name: Text
+    readonly conditions: ReadonlyArray<Condition>
+  }>
+}
+
+export const defineStore = <Item>(store: Store<Item>): Store<Item> => store
+
+export const valuesOf = <Item>({ fields }: Pick<Store<Item>, "fields">, item: Item): StoreValues =>
+  Object.fromEntries(fields.map(({ name, read }) => [name, read(item)]))
+
+/** The fields of a store as data. A choice without options offers what its items hold. */
+export const fieldsOf = <Item>(
+  { fields }: Pick<Store<Item>, "fields">,
+  items: ReadonlyArray<Item>,
+): ReadonlyArray<StoreField> =>
+  fields.map(({ read, ...field }) => {
+    if (field.type !== "choice" || field.options !== undefined) return field
+    const held = new Set(
+      items.flatMap((item) => {
+        const value = read(item)
+        return Array.isArray(value) ? value : value === null ? [] : [String(value)]
+      }),
+    )
+    held.delete("")
+    if (field.people === true) held.add(ME)
+    return {
+      ...field,
+      options: [...held]
+        .toSorted((a, b) => a.localeCompare(b))
+        .map((value) => ({ value, label: { literal: value } })),
+    }
+  })
+
+/** The items of which every condition is true. */
+export const itemsIn = <Item>(
+  store: Pick<Store<Item>, "fields">,
+  items: ReadonlyArray<Item>,
+  conditions: ReadonlyArray<Condition>,
+  now: number,
+): ReadonlyArray<Item> => {
+  const isOne = matcherOf(store.fields, conditions, now)
+  return items.filter((item) => isOne((field) => field.read(item)))
+}
+
+/** The store as data, for what does not know it. */
+export const infoOf = <Item>(store: Store<Item>, items: ReadonlyArray<Item>): StoreInfo => {
+  const { id, name, one, prefix, icon, place, href, belongs = [] } = store
+  return { id, name, one, prefix, icon, place, href, belongs, fields: fieldsOf(store, items) }
+}
+
+export const viewsOf = <Item>({ id: store, views }: Store<Item>): ReadonlyArray<View> =>
+  views.map((view) => ({ ...view, store, builtIn: true }))
+
+export const itemOf = <Item>(store: Store<Item>, item: Item): StoreItem => ({
+  ...store.item(item),
+  values: valuesOf(store, item),
+})

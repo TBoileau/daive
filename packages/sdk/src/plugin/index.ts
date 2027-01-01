@@ -1,4 +1,5 @@
 /** What a plugin declares (`@daive/sdk/plugin`): shared by its server side and its web side. */
+export { type About, type Access, personal, RequestAbout, reads, writes } from "./access.ts"
 export {
   Account,
   CALLBACK,
@@ -16,6 +17,7 @@ export {
   type PluginKind,
   RPC_PATH,
 } from "./definePlugin.ts"
+export type { EventKind, EventKinds } from "./events.ts"
 export { Failure } from "./Failure.ts"
 export {
   accepts,

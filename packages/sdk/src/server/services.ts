@@ -1,4 +1,4 @@
-import { Context, type Effect, type Schema, type Stream } from "effect"
+import { Context, type Effect, type Schema, type Scope, type Stream } from "effect"
 import type { Failure, SettingsSpec, ValuesOf, WaitingItem } from "../plugin/index.ts"
 
 /** Where a plugin runs. */
@@ -61,6 +61,46 @@ export class Vault extends Context.Service<
 export class Credentials extends Context.Service<Credentials, Documents["Service"]>()(
   "@daive/sdk/Credentials",
 ) {}
+
+/** A file of the project, known by its name without its extension. */
+export interface ProjectFile {
+  readonly name: string
+  /** From the project: `daive/agents/review.md`. */
+  readonly file: string
+  readonly content: string
+}
+
+/** The files of one kind in the project, which others write too: an editor, a pull. */
+export interface FileFolder {
+  /** In the order of their names. */
+  readonly all: Effect.Effect<ReadonlyArray<ProjectFile>>
+  readonly read: (name: string) => Effect.Effect<ProjectFile, Failure>
+  /**
+   * `was` is what the file held when it was read, `null` for a new one: what someone else wrote
+   * since then is never lost.
+   */
+  readonly write: (
+    name: string,
+    content: string,
+    was: string | null,
+  ) => Effect.Effect<void, Failure>
+  readonly remove: (name: string) => Effect.Effect<void, Failure>
+}
+
+/** What a plugin keeps in the project, in git, for everyone who works on it. */
+export class ProjectFiles extends Context.Service<
+  ProjectFiles,
+  {
+    /**
+     * The files of `daive/<folder>` that end with `extension`. Every page of the plugin asks again
+     * when one of them changes, whoever changes it.
+     */
+    readonly open: (
+      folder: string,
+      extension: string,
+    ) => Effect.Effect<FileFolder, never, Scope.Scope>
+  }
+>()("@daive/sdk/ProjectFiles") {}
 
 /** What a person chose for a plugin, its initial value where they chose nothing. */
 export class Settings extends Context.Service<

@@ -58,7 +58,7 @@ export class AutomationHub extends Context.Service<
               Events,
               Effect.acquireRelease(
                 Effect.sync(() => {
-                  for (const [event, title] of Object.entries(plugin.events)) {
+                  for (const [event, { title }] of Object.entries(plugin.events)) {
                     types.set(`${plugin.id}.${event}`, title)
                   }
                   return Events.of({

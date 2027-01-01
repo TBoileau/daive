@@ -30,6 +30,12 @@ export const usePath = () => useSyncExternalStore(subscribe, readPath, readPath)
 export const useSearch = () =>
   new URLSearchParams(useSyncExternalStore(subscribe, readSearch, readSearch))
 
+/** Whether I am still where I was: an answer that comes late must not take me back. */
+export const stayed = () => {
+  const { pathname, search } = location
+  return () => location.pathname === pathname && location.search === search
+}
+
 /** One of `known`, as an address gives it. */
 export const oneOf = <V extends string>(
   known: ReadonlyArray<V>,
@@ -43,8 +49,13 @@ export const useFilters = <F extends { readonly [Name in keyof F]: string }>(
 ) => {
   const filters = read(useSearch())
   const change = (next: Partial<F>) => {
-    const kept = Object.entries<string>({ ...filters, ...next }).filter(([, value]) => value !== "")
-    navigate(`${location.pathname}?${new URLSearchParams(kept)}`, { replace: true })
+    // What is not changed stays as the address has it now: this may come late.
+    const query = new URLSearchParams(location.search)
+    for (const [name, value] of Object.entries<string>(next as Record<string, string>)) {
+      if (value === "") query.delete(name)
+      else query.set(name, value)
+    }
+    navigate(`${location.pathname}?${query}`, { replace: true })
   }
   return [filters, change] as const
 }

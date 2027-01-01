@@ -5,8 +5,10 @@ export { type Contract, Contracts, defineContract } from "./Contracts.ts"
 export {
   defineServerPlugin,
   type PluginApp,
+  type PluginRequest,
   type PluginServices,
   type ServerPlugin,
+  type StartedPlugin,
 } from "./defineServerPlugin.ts"
 export { type Connection, Grant, makeConnection, type Renewed } from "./makeConnection.ts"
 export {
@@ -27,8 +29,26 @@ export {
   Credentials,
   type Document,
   Documents,
+  type FileFolder,
   PluginContext,
+  type ProjectFile,
+  ProjectFiles,
   Settings,
   Vault,
   Waiting,
 } from "./services.ts"
+export {
+  type ClaudeJob,
+  type RuleKind,
+  type RunContext,
+  type RunEvent,
+  type RunnableKind,
+  ruleKindContract,
+  runnableContract,
+  type ServedStore,
+  serveRuleKind,
+  serveRunnables,
+  serveStore,
+  storeContract,
+  type WorkItem,
+} from "./work.ts"

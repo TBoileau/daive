@@ -1,7 +1,12 @@
-import { Effect, Layer, Schema, type Scope } from "effect"
-import type { HttpClient, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { type Rpc, type RpcSerialization, RpcServer } from "effect/rpc"
-import { Failure, type Plugin } from "../plugin/index.ts"
+import { Context, Effect, Layer, Redacted, Schema, SchemaAST, type Scope } from "effect"
+import {
+  Headers,
+  type HttpClient,
+  type HttpServerRequest,
+  type HttpServerResponse,
+} from "effect/http"
+import { type Rpc, type RpcGroup, RpcSchema, type RpcSerialization, RpcServer } from "effect/rpc"
+import { type About, Failure, type Plugin, RequestAbout } from "../plugin/index.ts"
 import type { Actions, Events } from "./automation.ts"
 import type { Contracts } from "./Contracts.ts"
 import type {
@@ -9,6 +14,7 @@ import type {
   Credentials,
   Documents,
   PluginContext,
+  ProjectFiles,
   Settings,
   Waiting,
 } from "./services.ts"
@@ -18,6 +24,7 @@ export type PluginServices =
   | PluginContext
   | Changes
   | Documents
+  | ProjectFiles
   | Credentials
   | Settings
   | Waiting
@@ -33,6 +40,23 @@ export type PluginApp = Effect.Effect<
   Scope.Scope | HttpServerRequest.HttpServerRequest
 >
 
+/** A request of a plugin that Dave may make in my name, without its page. */
+export interface PluginRequest {
+  /** `RefreshIssues` */
+  readonly name: string
+  readonly about: About
+  readonly input: Schema.Codec<unknown, unknown>
+  /** With what `input` read; what it gives is ready to be sent as JSON. */
+  readonly make: (input: unknown) => Effect.Effect<unknown, Failure>
+}
+
+/** What a plugin answers, once it runs. */
+export interface StartedPlugin {
+  readonly app: PluginApp
+  /** Not those a person alone makes, nor those that follow something: they are for a page. */
+  readonly requests: ReadonlyArray<PluginRequest>
+}
+
 /** The server side of a plugin, as the core runs it. */
 export interface ServerPlugin {
   readonly id: string
@@ -40,11 +64,66 @@ export interface ServerPlugin {
   readonly start: (
     options: unknown,
   ) => Effect.Effect<
-    PluginApp,
+    StartedPlugin,
     Failure,
     PluginServices | RpcSerialization.RpcSerialization | Scope.Scope
   >
 }
+
+/** The group forgot what its requests are: each one is read with its own schemas. */
+const opened = (group: RpcGroup.Any) =>
+  group as unknown as {
+    readonly requests: ReadonlyMap<string, Rpc.AnyWithProps>
+    readonly accessHandler: (
+      tag: string,
+    ) => Effect.Effect<(input: unknown, asked: object) => Effect.Effect<unknown, unknown>>
+  }
+
+const requestsOf = (
+  group: RpcGroup.Any,
+  handlers: Context.Context<never>,
+): ReadonlyArray<PluginRequest> =>
+  [...opened(group).requests.values()]
+    .map((rpc) => ({ rpc, about: Context.get(rpc.annotations, RequestAbout) }))
+    .filter(
+      ({ rpc, about }) => about.access !== "person" && !RpcSchema.isStreamSchema(rpc.successSchema),
+    )
+    .map(({ rpc, about }) => ({
+      name: rpc._tag,
+      about,
+      // As on the wire. What asks for nothing is given no argument, which a tool says with `{}`.
+      input: SchemaAST.isVoid(rpc.payloadSchema.ast)
+        ? NOTHING
+        : Schema.toCodecJson(rpc.payloadSchema as unknown as Schema.Codec<unknown, unknown>),
+      make: Effect.fnUntraced(function* (input: unknown) {
+        // No client asks: what is not there is what a handler of a plugin never looks at.
+        const asked = { headers: Headers.empty, remoteParentSpan: undefined }
+        const answer = yield* Effect.flatMap(opened(group).accessHandler(rpc._tag), (handler) =>
+          handler(input, asked),
+        ).pipe(
+          // As the server does for each request.
+          Effect.scoped,
+          Effect.provide(handlers),
+          Effect.catchDefect((defect) => Effect.fail(defect)),
+          Effect.mapError(Failure.from),
+        )
+        if (holdsSecret(answer)) return yield* Failure.of("What it answers holds a secret.")
+        return yield* Schema.encodeUnknownEffect(
+          Schema.toCodecJson(rpc.successSchema as unknown as Schema.Codec<unknown, unknown>),
+        )(answer).pipe(Effect.mapError(Failure.from))
+      }),
+    }))
+
+const NOTHING: Schema.Codec<unknown, unknown> = Schema.Struct({})
+
+/** Written as JSON, a secret would be in clear. */
+const holdsSecret = (value: unknown): boolean =>
+  Redacted.isRedacted(value) ||
+  (typeof value === "object" &&
+    value !== null &&
+    (Symbol.iterator in value ? [...(value as Iterable<unknown>)] : Object.values(value)).some(
+      holdsSecret,
+    ))
 
 /**
  * The server side of a plugin: a layer that answers its requests, and whatever else it runs. A
@@ -70,6 +149,9 @@ export const defineServerPlugin = <
       never,
       Rpc.ToHandler<Rpcs> | RpcSerialization.RpcSerialization | Scope.Scope
     >
-    return yield* Effect.provide(app, handlers)
+    return {
+      app: yield* Effect.provide(app, handlers),
+      requests: requestsOf(plugin.rpcs, handlers),
+    }
   }),
 })

@@ -1,6 +1,7 @@
 import { Context, type Effect, type Schema, type Scope } from "effect"
 import type { Text } from "../i18n/index.ts"
-import type { Failure } from "../plugin/index.ts"
+import type { EventKinds, Failure } from "../plugin/index.ts"
+import type { ItemRef } from "../work/index.ts"
 
 interface Declared<Input> {
   /** In the plugin: `comment` is `issues.comment`. */
@@ -43,6 +44,8 @@ export interface Happened {
   /** Its page. */
   readonly href: string
   readonly data: Schema.Json
+  /** What it happened to, when a store holds it: what starts on it finds its workspace. */
+  readonly item?: ItemRef
 }
 
 /** What happens in a plugin: it declares each kind in `events`. */
@@ -50,7 +53,7 @@ export class Events extends Context.Service<
   Events,
   {
     /** `plugin` is the one that tells: it says its own. */
-    readonly of: <const E extends Readonly<Record<string, Text>>>(plugin: {
+    readonly of: <const E extends EventKinds>(plugin: {
       readonly events: E
     }) => {
       readonly emit: (event: keyof E & string, happened: Happened) => Effect.Effect<void>

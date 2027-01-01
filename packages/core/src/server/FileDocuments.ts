@@ -2,6 +2,8 @@ import { Failure } from "@daive/sdk/plugin"
 import { Documents } from "@daive/sdk/server"
 import { Effect, FileSystem, Path, Schema, SubscriptionRef } from "effect"
 
+import { writeWhole } from "./writeWhole.ts"
+
 /** Where Daive keeps what it knows of a project: this machine's, so never committed. */
 export const STATE_FOLDER = ".daive"
 
@@ -14,14 +16,10 @@ export const makeFileDocuments = Effect.fn("makeFileDocuments")(function* (
   const path = yield* Path.Path
   const folder = path.join(stateFolder, plugin)
 
-  /** Whole or not at all: a file is never left half written. */
-  const write = (file: string, content: string) =>
-    fs.writeFileString(`${file}.new`, content).pipe(Effect.andThen(fs.rename(`${file}.new`, file)))
-
   const makeFolder = Effect.gen(function* () {
     yield* fs.makeDirectory(folder, { recursive: true })
     const ignore = path.join(stateFolder, ".gitignore")
-    // Not through `write`: the plugins share this one, and two may come to it at once.
+    // Not through `writeWhole`: the plugins share this one, and two may come to it at once.
     if (!(yield* fs.exists(ignore))) yield* fs.writeFileString(ignore, "*\n")
   })
 
@@ -49,7 +47,7 @@ export const makeFileDocuments = Effect.fn("makeFileDocuments")(function* (
       const save = Effect.fnUntraced(
         function* (next: (typeof schema)["Type"]) {
           yield* makeFolder
-          yield* write(file, yield* Schema.encodeEffect(Kept)(next))
+          yield* writeWhole(fs, file, yield* Schema.encodeEffect(Kept)(next))
           return next
         },
         Effect.mapError(unusable("written")),
