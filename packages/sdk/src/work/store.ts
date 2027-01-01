@@ -40,6 +40,10 @@ export const View = Schema.Struct({
 })
 export type View = typeof View.Type
 
+/** The items of a store, on one of its views. */
+export const viewHref = ({ href }: Pick<StoreInfo, "href">, view: string) =>
+  `${href}?view=${encodeURIComponent(view)}`
+
 /** A store, as it is shown to what does not know it. */
 export const StoreInfo = Schema.Struct({
   /** `issues.issues`: its plugin first. */

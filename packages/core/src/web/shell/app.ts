@@ -1,6 +1,7 @@
 import type { UiContribution } from "@daive/sdk/contracts/ui"
 import type { Text } from "@daive/sdk/i18n"
-import type { WebPlugin } from "@daive/sdk/web"
+import { templatesOf } from "@daive/sdk/plugin"
+import type { TemplateOfDaive, WebPlugin } from "@daive/sdk/web"
 import { createContext, use } from "react"
 import { navGroups, navigationAtom } from "./navigation.ts"
 import { placed } from "./routes.ts"
@@ -25,6 +26,19 @@ export const assemble = (
       groups,
       [own, ...theirs].flatMap((one) => one.sections),
     ),
+    templates: {
+      components: new Map(
+        plugins.flatMap(({ plugin: { id }, contribution: { templates = {} } }) =>
+          Object.entries(templates).map(([name, drawn]) => [`${id}/${name}`, drawn] as const),
+        ),
+      ),
+      off: new Map(idle.map(({ plugin }) => [plugin.id, plugin.name])),
+      names: new Map(
+        idle.flatMap(({ plugin }) =>
+          templatesOf(plugin).map(({ id, name }) => [id, name] as const),
+        ),
+      ),
+    } satisfies TemplateOfDaive,
     overlays: contributions.flatMap((one) => one.overlays ?? []),
     footer: contributions.flatMap((one) => one.footer ?? []),
     backgrounds: contributions.flatMap((one) =>

@@ -6,12 +6,15 @@ import {
   ClaudeFolders,
   Contracts,
   type PluginApp,
+  runnableContract,
   Settings,
   type StartedPlugin,
+  storeContract,
+  templateContract,
   type Vault,
 } from "@daive/sdk/server"
-import { RUNS } from "@daive/sdk/work"
-import { Effect, Layer } from "effect"
+import { RUNS, WORK } from "@daive/sdk/work"
+import { Effect, Layer, Stream } from "effect"
 import { FetchHttpClient, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization } from "effect/rpc"
 import { automations } from "../shared/automations.ts"
@@ -59,6 +62,7 @@ import { coreReferences } from "./work/coreReferences.ts"
 import { makeLauncher } from "./work/makeLauncher.ts"
 import { makeReferences } from "./work/makeReferences.ts"
 import { makeStores } from "./work/makeStores.ts"
+import { makeTemplates } from "./work/makeTemplates.ts"
 import { makeMayRead } from "./work/mayRead.ts"
 import { makeWorkspaces } from "./work/Workspaces.ts"
 import { workPlugin } from "./work/workPlugin.ts"
@@ -192,6 +196,16 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     sessions: allSessions,
   })
 
+  // What is served comes after the files that say it: the pages ask again once it is there.
+  const served = <Source>(changes: Stream.Stream<Source>) =>
+    Stream.drop(changes, 1).pipe(
+      Stream.runForEach(() => hub.publish(WORK)),
+      Effect.forkScoped,
+    )
+  yield* served(contracts.changes(storeContract))
+  yield* served(contracts.changes(runnableContract))
+  yield* served(contracts.changes(templateContract))
+
   yield* launcher.catchUp
   const tools = sessionTools({ contracts, references, launcher, runs, sessions: allSessions })
 
@@ -230,6 +244,17 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
         workPlugin({
           ...{ contracts, hub: automationHub, mayRead, workspaces },
           ...{ stores, references, launcher, runs },
+          templates: makeTemplates({
+            ...{ contracts, stores, references },
+            plugins: () => [
+              ...[core, work, automations, data, sessions],
+              ...plugins
+                .all()
+                .flatMap(({ entry, on, problem }) =>
+                  on && problem === null ? [entry.plugin] : [],
+                ),
+            ],
+          }),
           ...{ data: keptData, sessions: allSessions },
         }),
       ),

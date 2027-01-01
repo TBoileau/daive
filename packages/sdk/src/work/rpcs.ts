@@ -1,12 +1,19 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Text } from "../i18n/index.ts"
-import { Failure, reads, WasVersion, writes } from "../plugin/index.ts"
+import {
+  Failure,
+  reads,
+  TemplateInfo,
+  TemplateValues,
+  WasVersion,
+  writes,
+} from "../plugin/index.ts"
 import { SchemaFields } from "../schema/index.ts"
 import { RunPlace } from "./place.ts"
 import { Reference, ReferenceKindInfo } from "./reference.ts"
 import { Runnable, RunnableKindInfo, RunnableRef, WorkState } from "./runnable.ts"
-import { ItemRef, StoreInfo, View } from "./store.ts"
+import { ItemRef, StoreInfo, StoreItem, View } from "./store.ts"
 import { RuleKindInfo, Workspace, WorkspaceRule } from "./workspace.ts"
 
 /** What starts: something of a plugin, or a conversation with Claude. */
@@ -80,6 +87,29 @@ export const workRpcs = RpcGroup.make(
   Rpc.make("ListViews", { success: Schema.Array(View) }).pipe(
     reads("The views of every store: a store with conditions."),
   ),
+  Rpc.make("ListItems", {
+    payload: {
+      store: Schema.String,
+      /** Those of this view only. */
+      view: Schema.optionalKey(Schema.String),
+      conditions: View.fields.conditions,
+      most: Schema.Number,
+    },
+    success: Schema.Struct({ items: Schema.Array(StoreItem), total: Schema.Number }),
+    error: Failure,
+  }).pipe(reads("The items of a store, or of one of its views, of which every condition is true.")),
+  Rpc.make("ListTemplates", { success: Schema.Array(TemplateInfo) }).pipe(
+    reads(
+      "The templates: the pieces of interface that can be shown in a page, a session or the home page, when each is the one to show, and the inputs it takes. An input of the kind `reference` is given the id of what is cited by its `of`, one of the kind `view` the id of a view.",
+    ),
+  ),
+  /** What is placed is checked first: then it is known to show something. */
+  Rpc.make("CheckTemplate", {
+    payload: { template: Schema.String, inputs: TemplateValues },
+    /** All its inputs, each by the id that does not change. */
+    success: TemplateValues,
+    error: Failure,
+  }).pipe(reads("Says whether a template can be shown with these inputs, and why not.")),
   Rpc.make("SaveView", {
     payload: {
       /** `null` for a new one. */

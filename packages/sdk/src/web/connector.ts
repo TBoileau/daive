@@ -4,7 +4,9 @@ import type { AnyPlugin, connectionRpcs, Plugin } from "../plugin/index.ts"
 import { pluginClient } from "./client.ts"
 
 /** What the page of a connector says that is its own. */
-export interface ConnectorLook extends Required<Pick<UiContribution, "catalogs" | "icon">> {
+export interface ConnectorLook
+  extends Required<Pick<UiContribution, "catalogs" | "icon">>,
+    Pick<UiContribution, "templates"> {
   /** Where its app is created, given the address of the service and the callback. */
   readonly appPage: (site: string, callback: string) => string
   readonly appHelp: Text

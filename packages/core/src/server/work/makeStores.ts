@@ -20,6 +20,22 @@ export const makeStores = Effect.fn("makeStores")(function* (contracts: Contract
   })
   const builtIn = Effect.map(served, (all) => all.flatMap(({ views }) => views))
 
+  const views = Effect.gen(function* () {
+    const { found } = yield* files.all
+    const mine = found.map(
+      ({ id, version, value: { name, ...view } }): View => ({
+        ...{ id, ...view, name: { literal: name } },
+        builtIn: false,
+        version,
+      }),
+    )
+    return [...(yield* builtIn), ...mine]
+  })
+  const view = Effect.fnUntraced(function* (of: string, id: string) {
+    const found = (yield* views).find((one) => one.id === id && one.store === of)
+    return found ?? (yield* Failure.of(`"${id}" is no view of ${of}.`))
+  })
+
   return {
     all: Effect.flatMap(served, (all) => Effect.forEach(all, ({ info }) => info)),
     info: (id: string) => Effect.flatMap(store(id), ({ info }) => info),
@@ -29,24 +45,19 @@ export const makeStores = Effect.fn("makeStores")(function* (contracts: Contract
       id: string,
       conditions: ReadonlyArray<Condition>,
       most: number,
+      of?: string,
     ) {
+      const viewed = of === undefined ? [] : (yield* view(id, of)).conditions
       const { info, items } = yield* store(id)
       const { fields } = yield* info
       const now = yield* Clock.currentTimeMillis
-      const found = (yield* items).filter(({ values }) => matches(fields, conditions, values, now))
+      const found = (yield* items).filter(({ values }) =>
+        matches(fields, [...viewed, ...conditions], values, now),
+      )
       return { items: found.slice(0, Math.max(0, most)), total: found.length }
     }),
-    views: Effect.gen(function* () {
-      const { found } = yield* files.all
-      const mine = found.map(
-        ({ id, version, value: { name, ...view } }): View => ({
-          ...{ id, ...view, name: { literal: name } },
-          builtIn: false,
-          version,
-        }),
-      )
-      return [...(yield* builtIn), ...mine]
-    }),
+    views,
+    view,
     saveView: Effect.fnUntraced(function* (
       id: string | null,
       was: string | null,

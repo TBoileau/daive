@@ -4,6 +4,7 @@ import {
   type PageContract,
   type UiContribution,
 } from "@daive/sdk/contracts/ui"
+import { viewHref } from "@daive/sdk/work"
 import { Atom } from "effect/reactivity"
 import type { PlacedSection } from "./navigation.ts"
 
@@ -80,9 +81,7 @@ export const entryAt = <Entry extends { readonly href: string; readonly match?: 
   path: string,
   view: string | null = null,
 ): Entry | undefined =>
-  entries.find(
-    ({ href }) => view !== null && href === `${path}?view=${encodeURIComponent(view)}`,
-  ) ??
+  entries.find(({ href }) => view !== null && href === viewHref({ href: path }, view)) ??
   entries
     .filter(({ href, match = href }) => path === match || path.startsWith(`${match}/`))
     .sort((a, b) => (b.match ?? b.href).length - (a.match ?? a.href).length)[0]

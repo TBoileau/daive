@@ -9,6 +9,7 @@ export {
   StoreValues,
   saidOf,
 } from "./condition.ts"
+export { WorkTemplatesMessages } from "./messages.ts"
 export { type ItemCheckout, placeIn, RunPlace } from "./place.ts"
 export {
   PREFIX,
@@ -43,9 +44,11 @@ export {
   StoreItem,
   View,
   valuesOf,
+  viewHref,
   viewsOf,
 } from "./store.ts"
 export { storeFieldsOf, storeValueOf } from "./storeFields.ts"
+export { templatesOfKind, templatesOfStore } from "./templates.ts"
 export { hasWords } from "./words.ts"
 export {
   isSameRepository,

@@ -51,6 +51,7 @@ export {
   Vault,
   Waiting,
 } from "./services.ts"
+export { type ServedTemplates, serveTemplates, templateContract } from "./templates.ts"
 export {
   type ClaudeJob,
   type RuleKind,

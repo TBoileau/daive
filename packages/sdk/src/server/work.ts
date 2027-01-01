@@ -81,21 +81,22 @@ export const serveStore = <Item>(
   /** By its own id too: what was written when two were said the same is still right. */
   const idOf = (id: string) =>
     Effect.map(cited, (all) => all.find((one) => one.id === id)?.item.id ?? id)
+  const cite = (id: string) =>
+    idOf(id).pipe(
+      Effect.flatMap(find),
+      Effect.map((item) => store.item(item).id),
+    )
   return Effect.andThen(
     served,
     serveReferences({
-      ...{ prefix, name, icon, plugin },
+      ...{ prefix, name, icon, plugin, idOf: cite },
       all: Effect.map(cited, (all) =>
         all.map(({ id, item: { title, href } }) => ({
           ...{ id, title, href, detail: null, state: null, icon: null, tint: null },
         })),
       ),
       read: (id) => idOf(id).pipe(Effect.flatMap(find), Effect.flatMap(given.tell)),
-      item: (id) =>
-        idOf(id).pipe(
-          Effect.flatMap(find),
-          Effect.map((item) => ({ store: store.id, id: store.item(item).id })),
-        ),
+      item: (id) => Effect.map(cite(id), (id) => ({ store: store.id, id })),
     }),
   )
 }

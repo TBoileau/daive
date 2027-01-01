@@ -7,6 +7,7 @@ export {
   callbackOf,
   connectionRpcs,
 } from "./connection.ts"
+export { DrawnContent } from "./content.ts"
 export {
   type AnyPlugin,
   configurable,
@@ -30,5 +31,24 @@ export {
   type ValuesOf,
 } from "./settings.ts"
 export { SourceStatus } from "./source.ts"
+export {
+  canReplace,
+  type InputsOf,
+  inputFor,
+  inputsOrFailure,
+  readInputs,
+  shownAs,
+  TemplateInfo,
+  TemplateInput,
+  TemplateInputs,
+  TemplatePlace,
+  TemplateSize,
+  type TemplateSpec,
+  type TemplateSpecs,
+  TemplateValues,
+  templateInfo,
+  templatesOf,
+  withReplaced,
+} from "./template.ts"
 export { FileProblems, WasVersion } from "./version.ts"
 export { WaitingItem } from "./waiting.ts"

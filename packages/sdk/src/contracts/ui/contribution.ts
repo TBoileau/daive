@@ -5,6 +5,7 @@ import type { NavigationEntry, NavigationSection } from "./navigation.ts"
 import type { PageContract } from "./pages.ts"
 import type { PaletteProvider } from "./palette.ts"
 import type { ShortcutSpec } from "./shortcuts.ts"
+import type { TemplateComponent } from "./templates.ts"
 
 /** What the settings of a plugin hand to its `setup`. */
 export interface SetupProps {
@@ -25,6 +26,8 @@ export interface UiContribution {
   /** What it is known by wherever it is named; the icon of its first entry without one. */
   readonly icon?: IconComponent
   readonly pages?: ReadonlyArray<PageContract>
+  /** What draws the templates it declares, by their name. */
+  readonly templates?: Readonly<Record<string, TemplateComponent>>
   readonly navigation?: ReadonlyArray<NavigationEntry>
   readonly navigationSections?: ReadonlyArray<NavigationSection>
   readonly palette?: ReadonlyArray<PaletteProvider>
