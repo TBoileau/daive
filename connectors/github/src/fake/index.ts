@@ -157,7 +157,10 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
       isDraft,
       viewerDidAuthor: true,
       author: ME,
-      repository: { name: repository.name, owner: { login: OWNER } },
+      repository: {
+        ...{ name: repository.name, owner: { login: OWNER } },
+        url: `${url}/${OWNER}/${repository.name}`,
+      },
       headRefName: input.headRefName ?? "",
       baseRefName: input.baseRefName ?? "",
       reviewRequests: { nodes: [] },
@@ -186,7 +189,10 @@ export const makeFakeGitHub = Effect.fn("makeFakeGitHub")(function* (port = 0) {
       stateReason: null,
       createdAt: now(),
       updatedAt: now(),
-      repository: { name: repository.name, owner: { login: OWNER } },
+      repository: {
+        ...{ name: repository.name, owner: { login: OWNER } },
+        url: `${url}/${OWNER}/${repository.name}`,
+      },
       assignees: { nodes: input.assigneeIds?.includes(ME.id) ? [ME] : [] },
       labels: { nodes: [] },
       milestone: null,

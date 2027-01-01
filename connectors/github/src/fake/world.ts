@@ -36,7 +36,11 @@ export interface FakePull {
   readonly isDraft: boolean
   readonly viewerDidAuthor: boolean
   readonly author: typeof ME
-  readonly repository: { readonly name: string; readonly owner: { readonly login: string } }
+  readonly repository: {
+    readonly name: string
+    readonly url: string
+    readonly owner: { readonly login: string }
+  }
   readonly headRefName: string
   readonly isCrossRepository: boolean
   baseRefName: string
@@ -85,7 +89,10 @@ export interface FakeIssue {
 const HOUR = 60 * 60 * 1000
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString()
 
-const repository = (name: string) => ({ name, owner: { login: OWNER } })
+const repository = (url: string, name: string) => ({
+  ...{ name, owner: { login: OWNER } },
+  url: `${url}/${OWNER}/${name}`,
+})
 
 const checks = (...states: ReadonlyArray<"SUCCESS" | "FAILURE" | null>) => ({
   nodes: [
@@ -176,7 +183,7 @@ export const seedPulls = (url: string): Array<FakePull> => {
     isDraft: false,
     viewerDidAuthor: by === ME,
     author: by,
-    repository: repository(name),
+    repository: repository(url, name),
     headRefName: branch,
     isCrossRepository: false,
     baseRefName: "main",
@@ -342,7 +349,7 @@ export const seedIssues = (url: string): Array<FakeIssue> => {
     stateReason: null,
     createdAt: ago(hours + 30),
     updatedAt: ago(hours),
-    repository: repository(name),
+    repository: repository(url, name),
     assignees: { nodes: [] },
     labels: { nodes: [] },
     milestone: null,

@@ -30,7 +30,7 @@ const NOT_PLANNED: IssueState = { id: "NOT_PLANNED", name: "Not planned", type: 
 const STATES = [OPEN, COMPLETED, NOT_PLANNED]
 
 const FIELDS = `id number title body url state stateReason createdAt updatedAt
-  repository { name owner { login } } assignees(first: 10) { nodes { id login avatarUrl } }
+  repository { name url owner { login } } assignees(first: 10) { nodes { id login avatarUrl } }
   labels(first: 20) { nodes { name } } milestone { title url }`
 
 const Node = Schema.Struct({
@@ -56,7 +56,7 @@ const stateOf = ({ state, stateReason }: Node) =>
   state === "OPEN" ? OPEN : stateReason === "COMPLETED" ? COMPLETED : NOT_PLANNED
 
 const issueOf = (node: Node, me: string): Issue => {
-  const { place: target, key } = placeAndKeyOf(node)
+  const { place: target, key, repository } = placeAndKeyOf(node)
   const mine = node.assignees.nodes.find(({ id }) => id === me)
   const assignee = mine ?? node.assignees.nodes[0]
   return {
@@ -71,6 +71,7 @@ const issueOf = (node: Node, me: string): Issue => {
     assignee: assignee === undefined ? null : { name: assignee.login, avatar: assignee.avatarUrl },
     mine: mine !== undefined,
     labels: node.labels?.nodes.map(({ name }) => name) ?? [],
+    repository,
     url: node.url,
     createdAt: Date.parse(node.createdAt),
     updatedAt: Date.parse(node.updatedAt),
