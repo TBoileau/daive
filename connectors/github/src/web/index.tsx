@@ -14,6 +14,8 @@ const appPage = (site: string, callback: string) =>
     issues: "write",
     pull_requests: "write",
     checks: "read",
+    // To read the logs of checks, and to run them again.
+    actions: "write",
     statuses: "read",
   })}`
 

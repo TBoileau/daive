@@ -134,6 +134,7 @@ interface Deeds {
   readonly create: (place: string, draft: PullRequestDraft) => Effect.Effect<PullRequest, Failure>
   readonly comment: (id: string, body: string) => Effect.Effect<void, Failure>
   readonly review: (id: string, verdict: Verdict, body: string) => Effect.Effect<void, Failure>
+  readonly rerun: (id: string) => Effect.Effect<void, Failure>
   readonly merge: (id: string, head: string) => Effect.Effect<ReadonlyArray<Unmoved>, Failure>
 }
 
@@ -200,6 +201,16 @@ export const offerActions = Effect.fnUntraced(function* (deeds: Deeds) {
         words("aboutReview", { pull: titleOf(pull), verdict: words(VERDICTS[verdict]) }),
       ),
     run: ({ id, verdict, body }) => deeds.review(id, verdict, body),
+  })
+  yield* provide({
+    name: "rerun",
+    title: words("actionRerun"),
+    help: "Runs again the checks of the pull request `id` that failed.",
+    effect: "write",
+    input: Schema.Struct(byId),
+    about: ({ id }) =>
+      Effect.map(deeds.find(id), (pull) => words("aboutRerun", { pull: titleOf(pull) })),
+    run: ({ id }) => deeds.rerun(id),
   })
   yield* provide({
     name: "merge",

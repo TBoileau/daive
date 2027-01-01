@@ -13,6 +13,9 @@ const OPEN = {
 
 const ASK_WORDS = { review: "askReview", fix: "askFix", merge: "askMerge" } as const
 
+/** A pull request, as a store knows it. */
+export const itemOf = ({ id }: Pick<Standing, "id">) => ({ store: pullsStore.id, id })
+
 /** The pull requests, whatever they come from. */
 export const pullsStore = defineStore<Standing>({
   id: "pull-requests.pulls",
@@ -68,6 +71,16 @@ export const pullsStore = defineStore<Standing>({
   item: (pull) => ({ id: pull.id, key: pull.key, title: titleOf(pull), href: pullHref(pull.id) }),
   views: [
     { id: "pull-requests.open", name: words("showOpen"), conditions: [OPEN] },
+    {
+      id: "pull-requests.mine",
+      name: words("showMine"),
+      conditions: [OPEN, { field: "author", operator: "is", values: [ME] }],
+    },
+    {
+      id: "pull-requests.ready",
+      name: words("ready"),
+      conditions: [{ field: "stage", operator: "is", values: ["ready"] }],
+    },
     {
       id: "pull-requests.waiting",
       name: words("showWaiting"),

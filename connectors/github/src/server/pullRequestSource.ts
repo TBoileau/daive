@@ -90,6 +90,17 @@ const Reviewed = Schema.Struct({ pullRequestReview: Changed })
 
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"]
 
+/** The address of a check of GitHub Actions says its run and its job; others run elsewhere. */
+const ACTIONS = /\/actions\/runs\/(\d+)\/job\/(\d+)/
+const runOf = (url: string | null) => {
+  const [, run, job] = ACTIONS.exec(url ?? "") ?? []
+  return job === undefined ? {} : { run: `${run}/${job}` }
+}
+
+/** Each line of a log of GitHub starts with when it was written, and may have codes of a terminal. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: that is what such a code starts with.
+const NOISE = /^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z |\u001b\[[\d;?]*[A-Za-z]/gm
+
 const checkOf = (check: typeof CheckRun.Type | typeof StatusContext.Type): Check => {
   if ("context" in check) {
     const pending = check.state === "PENDING" || check.state === "EXPECTED"
@@ -105,6 +116,7 @@ const checkOf = (check: typeof CheckRun.Type | typeof StatusContext.Type): Check
     name,
     state: over ? (PASSED.includes(conclusion) ? "passed" : "failed") : "pending",
     url: detailsUrl,
+    ...runOf(detailsUrl),
   }
 }
 
@@ -166,6 +178,8 @@ const Conversation = Schema.Struct({
             ...Said.fields,
             path: Schema.String,
             line: Schema.NullOr(Schema.Number),
+            diffHunk: Schema.String,
+            replyTo: Schema.NullOr(Schema.Struct({ id: Schema.String })),
           }),
         ),
       }),
@@ -201,6 +215,8 @@ const commentsOf = ({ node }: typeof Conversation.Type): ReadonlyArray<PullReque
         ...review.comments.nodes.map((comment) =>
           said(comment, {
             where: comment.line === null ? comment.path : `${comment.path}:${comment.line}`,
+            code: comment.diffHunk,
+            ...(comment.replyTo === null ? {} : { replyTo: comment.replyTo.id }),
           }),
         ),
       ]
@@ -216,6 +232,13 @@ const Files = Schema.Array(
     patch: Schema.optionalKey(Schema.String),
   }),
 )
+
+const pathOf = (place: string) => {
+  const { owner, name } = repositoryOf(place)
+  return `/repos/${owner}/${name}`
+}
+
+const numberOf = (key: string) => key.slice(key.lastIndexOf("#") + 1)
 
 const EVENTS = { approve: "APPROVE", changes: "REQUEST_CHANGES", comment: "COMMENT" } as const
 
@@ -318,17 +341,15 @@ export const makePullRequestSource = ({
           `query Conversation($id: ID!) { node(id: $id) { ... on PullRequest {
             comments(last: 50) { nodes { id author { login } body createdAt } }
             reviews(last: 50) { nodes { id author { login } body createdAt state
-              comments(first: 50) { nodes { id author { login } body createdAt path line } } } } } } }`,
+              comments(first: 50) { nodes { id author { login } body createdAt path line diffHunk replyTo { id } } } } } } } }`,
           { id: ownId(id) },
           Conversation,
         ),
         commentsOf,
       ),
-    files: ({ place, key }) => {
-      const { owner, name } = repositoryOf(place)
-      const number = key.slice(key.lastIndexOf("#") + 1)
-      return Effect.map(
-        api.get(`/repos/${owner}/${name}/pulls/${number}/files?per_page=100`, Files),
+    files: ({ place, key }) =>
+      Effect.map(
+        api.get(`${pathOf(place)}/pulls/${numberOf(key)}/files?per_page=100`, Files),
         (files) =>
           files.map(({ filename, additions, deletions, patch }) => ({
             path: filename,
@@ -336,9 +357,38 @@ export const makePullRequestSource = ({
             deletions,
             patch: patch ?? null,
           })),
-      )
-    },
+      ),
+    log: ({ place }, { run = "" }) =>
+      Effect.map(
+        api.text(`${pathOf(place)}/actions/jobs/${run.slice(run.indexOf("/") + 1)}/logs`),
+        (log) => log.replaceAll(NOISE, ""),
+      ),
+    // A run starts all its failed jobs again at once, and refuses to be asked for each.
+    rerun: ({ place }, checks) =>
+      Effect.gen(function* () {
+        const runs = new Set(checks.flatMap(({ run }) => run?.split("/")[0] ?? []))
+        // One that still goes on is refused: the others start again all the same.
+        const [, [refused]] = yield* Effect.partition(runs, (run) =>
+          api.post(`${pathOf(place)}/actions/runs/${run}/rerun-failed-jobs`),
+        )
+        if (refused !== undefined) return yield* refused
+      }),
     comment: ({ id }, body) => addComment(api, id, body),
+    reply: Effect.fnUntraced(function* ({ place, key }, comment, body) {
+      // Only the API that is not GraphQL answers a comment without its thread, by another id.
+      const { node } = yield* api.graphql(
+        "ReviewComment",
+        "query ReviewComment($id: ID!) { node(id: $id) { ... on PullRequestReviewComment { fullDatabaseId } } }",
+        { id: comment },
+        Schema.Struct({
+          node: Schema.Struct({ fullDatabaseId: Schema.Union([Schema.String, Schema.Number]) }),
+        }),
+      )
+      yield* api.post(
+        `${pathOf(place)}/pulls/${numberOf(key)}/comments/${node.fullDatabaseId}/replies`,
+        { body },
+      )
+    }),
     review: ({ id }, verdict, body) =>
       // Without `body`, GitHub takes an approval that says nothing.
       change(

@@ -27,6 +27,12 @@ const service = (pulls: Array<PullRequest>): PullRequestSource => {
     comments: () => Effect.succeed([]),
     files: () => Effect.succeed([]),
     comment: () => Effect.void,
+    log: (_pull, { name }) =>
+      Effect.succeed(Array.from({ length: 300 }, (_, line) => `${name} ${line}`).join("\n")),
+    rerun: ({ id, checks }) =>
+      Effect.sync(() => {
+        change(id, { checks: checks.map((check) => ({ ...check, state: "pending" as const })) })
+      }),
     review: ({ id }, verdict) =>
       Effect.sync(() => change(id, { review: verdict === "approve" ? "approved" : "changes" })),
     merge: ({ id, head }) =>
@@ -161,6 +167,27 @@ describe("the pull requests", () => {
       yield* Effect.flip(ask.ReviewPullRequest({ id: "acme:a", verdict: "changes", body: " " }))
       yield* ask.ReviewPullRequest({ id: "acme:a", verdict: "approve", body: "" })
       assert.strictEqual((yield* ask.ReadPullRequest({ id: "acme:a" })).pull.review, "approved")
+    }).pipe(Effect.scoped, Effect.provide(plugin)),
+  )
+})
+
+describe("the checks of a pull request", () => {
+  const failed = { name: "test", state: "failed", url: null } as const
+  it.effect("give the end of their log, and run again when they failed", () =>
+    Effect.gen(function* () {
+      const ask = yield* connected([
+        pull("a", { checks: [{ ...failed, run: "1/2" }] }),
+        // Its source has no way to run it again.
+        pull("b", { checks: [failed] }),
+      ])
+      const log = (yield* ask.ReadCheckLog({ id: "acme:a", run: "1/2" }))?.split("\n")
+      assert.strictEqual(log?.length, 200)
+      assert.strictEqual(log?.at(-1), "test 299")
+      assert.isNull(yield* ask.ReadCheckLog({ id: "acme:a", run: "unknown" }))
+      yield* ask.RerunChecks({ id: "acme:a" })
+      const { pulls } = yield* ask.ListPullRequests()
+      assert.strictEqual(pulls.find(({ id }) => id === "acme:a")?.checks[0]?.state, "pending")
+      yield* Effect.flip(ask.RerunChecks({ id: "acme:b" }))
     }).pipe(Effect.scoped, Effect.provide(plugin)),
   )
 })
