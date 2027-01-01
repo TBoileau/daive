@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url"
 import type { DaiveConfig } from "@daive/sdk/config"
 import { RPC_PATH, type SettingsSpec } from "@daive/sdk/plugin"
 import {
+  ClaudeFolders,
   Contracts,
   type PluginApp,
   Settings,
@@ -114,6 +115,13 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     // Out of the project, which others write: what may run alone here is mine to say.
     stateFolder: ownFolder,
     owner: ownerOf(options),
+    claudeFolders: ClaudeFolders.of({
+      mine: options.claudeFolder,
+      // Made below, by one of the parts that are given this.
+      workspaces: Effect.suspend(() => workspaces.all).pipe(
+        Effect.map((all) => all.filter(({ available }) => available)),
+      ),
+    }),
     options: {},
     fixed: {},
   }
@@ -176,6 +184,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
   const plugins = yield* hostPlugins(
     [...(config.plugins ?? []), ...(config.connectors ?? [])],
     options,
+    mine.claudeFolders,
   )
   const corePart = yield* openPlugin(core, {
     ...mine,
