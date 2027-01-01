@@ -1,3 +1,4 @@
+import { useDraft } from "@daive/sdk/web"
 import {
   Badge,
   IconButton,
@@ -13,6 +14,7 @@ import { useT } from "@daive/ui/i18n/react"
 import { RotateCcw } from "lucide-react"
 import { useId, useState } from "react"
 import type { ClaudeSettingsDocument } from "../../../shared/claudeSettings.ts"
+import { MODELS } from "../../../shared/models.ts"
 import {
   isObject,
   isSet,
@@ -31,14 +33,7 @@ import {
 import { CLAUDE_DEFAULT, choicesWith } from "./claudeSettings.ts"
 import { useClaudeLabels } from "./labels.ts"
 import { ClaudeMessages } from "./messages.ts"
-import { type Saved, useDraft, useImmediatePatch } from "./useClaudeSave.ts"
-
-/** The names that always lead to the latest of each. */
-const MODELS = [
-  { value: "opus", label: "Opus" },
-  { value: "sonnet", label: "Sonnet" },
-  { value: "haiku", label: "Haiku" },
-]
+import { type Saved, useImmediatePatch } from "./useClaudeSave.ts"
 
 type ControlOf<K extends SettingControl["kind"]> = Extract<SettingControl, { kind: K }>
 
@@ -65,7 +60,7 @@ const TextControl = ({
   readonly onSave: (value: string, on: ClaudeSettingsDocument) => Promise<boolean>
 }) => {
   const t = useT(ClaudeMessages)
-  const { draft, dirty, on, change, discard, settle } = useDraft(saved, document, sameText)
+  const { value: draft, dirty, on, change, discard, settle } = useDraft(saved, document, sameText)
   const problem = (() => {
     if (!numeric || draft.trim() === "") return null
     if (!/^\d+$/.test(draft.trim())) return t("numberNotInteger")

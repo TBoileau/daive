@@ -1,9 +1,10 @@
+import { useDraft } from "@daive/sdk/web"
 import { CodeField, FormActionBar } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { useMemo, useState } from "react"
 import { documentText, editedDocumentOf } from "./claudeSettings.ts"
 import { ClaudeMessages } from "./messages.ts"
-import { type Saved, useClaudeSave, useDraft } from "./useClaudeSave.ts"
+import { type Saved, useClaudeSave } from "./useClaudeSave.ts"
 
 const sameText = (a: string, b: string) => a === b
 
@@ -13,7 +14,7 @@ export const JsonSection = ({ saved }: { readonly saved: Saved }) => {
   const save = useClaudeSave()
   const savedText = useMemo(() => documentText(saved.document), [saved.document])
   const {
-    draft: text,
+    value: text,
     dirty,
     on,
     change,

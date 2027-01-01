@@ -1,7 +1,17 @@
 import { useLoadable } from "@daive/sdk/web"
 import { Banner, Page, PageHeader, PageMenu, type PageMenuPlace, StatusDot } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
-import { Bot, Gauge, Palette, Plug, Puzzle, ShieldCheck, Sparkles } from "lucide-react"
+import {
+  Bot,
+  FolderGit2,
+  Gauge,
+  MessagesSquare,
+  Palette,
+  Plug,
+  Puzzle,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react"
 import { type ReactNode, useId } from "react"
 import { CoreMessages } from "../../shared/messages.ts"
 import { TOOL_NAMES } from "../../shared/tools.ts"
@@ -13,6 +23,8 @@ import { useApp } from "../shell/app.ts"
 const OWN = [
   { href: "/settings", label: "general", icon: Palette },
   { href: "/settings/claude", label: "claudeCode", icon: Sparkles },
+  { href: "/settings/sessions", label: "sessions", icon: MessagesSquare },
+  { href: "/settings/workspaces", label: "workspaces", icon: FolderGit2 },
   { href: "/settings/automations", label: "runSettings", icon: Bot },
   { href: "/settings/permissions", label: "agentPermissions", icon: ShieldCheck },
   { href: "/settings/limits", label: "quotas", icon: Gauge },

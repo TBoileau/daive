@@ -289,15 +289,15 @@ const SecretRow = ({
   )
 }
 
-/** Those of `read` that `shown` keeps, in cards, one for each group. */
+/** Those of `read` that `shown` keeps, all without it, in cards, one for each group. */
 export const SettingRows = ({
   plugin,
   read,
-  shown,
+  shown = () => true,
 }: {
   readonly plugin: string
   readonly read: PluginSettings
-  readonly shown: (setting: Setting, name: string) => boolean
+  readonly shown?: (setting: Setting, name: string) => boolean
 }) => {
   const groups = new Map<string, Array<readonly [string, Setting]>>()
   for (const [name, setting] of Object.entries(read.settings)) {

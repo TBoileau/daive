@@ -2,7 +2,7 @@ import type { UiContribution } from "@daive/sdk/contracts/ui"
 import type { Text } from "@daive/sdk/i18n"
 import type { WebPlugin } from "@daive/sdk/web"
 import { createContext, use } from "react"
-import { badgesAtom, navGroups } from "./navigation.ts"
+import { navGroups, navigationAtom } from "./navigation.ts"
 import { placed } from "./routes.ts"
 
 /** Everything the core and the plugins bring to the interface, put together once. */
@@ -14,15 +14,17 @@ export const assemble = (
   const own = placed("", core)
   const theirs = plugins.map(({ plugin: { id }, contribution }) => placed(`/${id}`, contribution))
   const navigation = [...own.navigation, ...theirs.flatMap((one) => one.navigation)]
+  const groups = navGroups(
+    own.navigation.filter((entry) => entry.category === undefined),
+    navigation.filter((entry) => entry.category !== undefined || !own.navigation.includes(entry)),
+  )
   const contributions = [core, ...plugins.map((one) => one.contribution)]
   return {
     routes: [...own.routes, ...theirs.flatMap((one) => one.routes)],
-    navigation,
-    groups: navGroups(
-      own.navigation.filter((entry) => entry.category === undefined),
-      navigation.filter((entry) => entry.category !== undefined || !own.navigation.includes(entry)),
+    navigation: navigationAtom(
+      groups,
+      [own, ...theirs].flatMap((one) => one.sections),
     ),
-    badges: badgesAtom(navigation),
     overlays: contributions.flatMap((one) => one.overlays ?? []),
     footer: contributions.flatMap((one) => one.footer ?? []),
     backgrounds: contributions.flatMap((one) =>

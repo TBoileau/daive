@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react"
 import { Effect } from "effect"
 import { createServer, type Plugin, searchForWorkspaceRoot } from "vite"
 import { STATE_FOLDER } from "./FileDocuments.ts"
+import type { NodeUpgrade } from "./upgradeHandler.ts"
 import type { NodeHandler } from "./webHandler.ts"
 
 const WEB_FOLDER = fileURLToPath(new URL("../web", import.meta.url))
@@ -56,12 +57,16 @@ const pluginModules = (modules: () => ReadonlyArray<WebModule>): Plugin => ({
 })
 
 /** What answers under `/api/`, on the port of the page. */
-const api = (handler: NodeHandler): Plugin => ({
+const api = (handler: NodeHandler, upgrade: NodeUpgrade): Plugin => ({
   name: "daive:api",
   configureServer: (server) => {
     server.middlewares.use((request, response, next) => {
       if (request.url?.startsWith("/api/")) handler(request, response)
       else next()
+    })
+    // Vite answers its own, which names a protocol of Vite.
+    server.httpServer?.on("upgrade", (request, socket, head) => {
+      if (request.url?.startsWith("/api/")) upgrade(request, socket, head)
     })
   },
 })
@@ -73,6 +78,7 @@ const api = (handler: NodeHandler): Plugin => ({
 export const serveWeb = Effect.fn("serveWeb")(function* (options: {
   readonly port: number
   readonly handler: NodeHandler
+  readonly upgrade: NodeUpgrade
   /** All of them, always; whether each one runs, as it is now. */
   readonly modules: () => ReadonlyArray<WebModule>
 }) {
@@ -85,7 +91,12 @@ export const serveWeb = Effect.fn("serveWeb")(function* (options: {
         configFile: false,
         // Vite empties a cache made under another `NODE_ENV`, even one a running server reads.
         cacheDir: join(CACHE_FOLDER, process.env.NODE_ENV ?? "development"),
-        plugins: [pluginModules(options.modules), react(), tailwindcss(), api(options.handler)],
+        plugins: [
+          pluginModules(options.modules),
+          react(),
+          tailwindcss(),
+          api(options.handler, options.upgrade),
+        ],
         // One of each, wherever a plugin is installed: they hold what the whole page shares.
         resolve: { dedupe: ["react", "react-dom", "effect", "@daive/ui", "@daive/sdk"] },
         optimizeDeps: { entries: [join(WEB_FOLDER, "index.html"), ...files] },

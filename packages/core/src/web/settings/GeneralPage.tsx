@@ -9,6 +9,7 @@ import {
   Select,
 } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
+import { useAtomValue } from "@effect/atom-react"
 import { Blocks } from "lucide-react"
 import { useId, useState } from "react"
 import { CoreMessages } from "../../shared/messages.ts"
@@ -23,7 +24,10 @@ import { useCoreValues } from "./useCoreValues.ts"
 export const GeneralPage = () => {
   const t = useT(CoreMessages)
   const text = useText()
-  const { navigation } = useApp()
+  const navigation = useAtomValue(useApp().navigation)
+    .flatMap(({ entries }) => entries)
+    // A home is a page: a view of one is in the rest of the address.
+    .filter(({ href }) => !href.includes("?"))
   const { values, save } = useCoreValues()
   const { value: read } = useLoadable(pluginsAtom)
   const [savedAt, setSavedAt] = useState<number | null>(null)

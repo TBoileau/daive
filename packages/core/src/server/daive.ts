@@ -1,29 +1,60 @@
-import { basename } from "node:path"
+import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { DaiveConfig } from "@daive/sdk/config"
-import { RPC_PATH } from "@daive/sdk/plugin"
-import { Contracts, type PluginApp, type Vault } from "@daive/sdk/server"
+import { RPC_PATH, type SettingsSpec } from "@daive/sdk/plugin"
+import {
+  Contracts,
+  type PluginApp,
+  Settings,
+  type StartedPlugin,
+  type Vault,
+} from "@daive/sdk/server"
+import { RUNS } from "@daive/sdk/work"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization } from "effect/rpc"
 import { automations } from "../shared/automations.ts"
 import { core } from "../shared/core.ts"
+import { data } from "../shared/data.ts"
+import { sessions } from "../shared/sessions.ts"
+import { work } from "../shared/work.ts"
 import { AutomationHub } from "./automations/AutomationHub.ts"
 import { automationsPlugin } from "./automations/automationsPlugin.ts"
-import { makeReadAutomations } from "./automations/readAutomations.ts"
+import { makeEvents } from "./automations/makeEvents.ts"
+import { makeHooks } from "./automations/makeHooks.ts"
+import { makePermissions } from "./automations/makePermissions.ts"
+import { makeRuns } from "./automations/makeRuns.ts"
+import { makeTools } from "./automations/makeTools.ts"
 import { ChangeHub } from "./ChangeHub.ts"
 import { AgentSdk } from "./claude/AgentSdk.ts"
 import { ClaudeCode } from "./claude/ClaudeCode.ts"
 import { ClaudeSettings } from "./claude/ClaudeSettings.ts"
 import { corePlugin } from "./corePlugin.ts"
+import { dataPlugin } from "./data/dataPlugin.ts"
+import { makeData } from "./data/makeData.ts"
 import { isLocal } from "./LocalOnly.ts"
 import { CONFIG_FILE, loadConfig } from "./loadConfig.ts"
-import { type Folders, hostPlugins, ownerOf, ownFolderOf, startServerPlugin } from "./Plugins.ts"
+import {
+  type Folders,
+  hostPlugins,
+  openPlugin,
+  ownerOf,
+  ownFolderOf,
+  type PluginPlace,
+} from "./Plugins.ts"
 import { ProjectFolder } from "./ProjectFolder.ts"
+import { daveTools } from "./sessions/daveTools.ts"
+import { makeSessions } from "./sessions/makeSessions.ts"
+import { sessionsPlugin } from "./sessions/sessionsPlugin.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
+import { type NodeUpgrade, upgradeHandler } from "./upgradeHandler.ts"
 import { WaitingList } from "./WaitingList.ts"
 import { serveWeb } from "./web.ts"
 import { type NodeHandler, webHandler } from "./webHandler.ts"
+import { makeLauncher } from "./work/makeLauncher.ts"
+import { makeStores } from "./work/makeStores.ts"
+import { makeWorkspaces } from "./work/Workspaces.ts"
+import { workPlugin } from "./work/workPlugin.ts"
 
 /** Hands each request to the plugin its address names: `/api/rpc/issues`. */
 const route = (appOf: (plugin: string) => PluginApp | null | undefined): PluginApp =>
@@ -34,6 +65,16 @@ const route = (appOf: (plugin: string) => PluginApp | null | undefined): PluginA
       ? app
       : Effect.succeed(HttpServerResponse.text("Not found", { status: 404 }))
   })
+
+const guardedUpgrade =
+  (handler: NodeUpgrade): NodeUpgrade =>
+  (request, socket, head) => {
+    // A browser always says who opens one, and no rule of its own keeps other pages out.
+    if (request.headers.origin !== undefined && isLocal(request, request.socket.localPort ?? 0)) {
+      return handler(request, socket, head)
+    }
+    socket.end("HTTP/1.1 403 Forbidden\r\n\r\n")
+  }
 
 const guarded =
   (handler: NodeHandler): NodeHandler =>
@@ -62,54 +103,127 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
       ),
     ),
   )
-  // Before the plugins: it hears all they say.
-  const automationsApp = yield* startServerPlugin(
-    automations,
-    automationsPlugin({
-      hub: yield* AutomationHub,
-      claude: yield* ClaudeCode,
-      read: yield* makeReadAutomations(projectFolder),
+  const hub = yield* ChangeHub
+  const automationHub = yield* AutomationHub
+  const contracts = yield* Contracts
+  const claude = yield* ClaudeCode
+  const ownFolder = ownFolderOf(options)
+  const mine: PluginPlace = {
+    projectFolder,
+    // Out of the project, which others write: what may run alone here is mine to say.
+    stateFolder: ownFolder,
+    owner: ownerOf(options),
+    options: {},
+    fixed: {},
+  }
+
+  // The parts of the core, from what is used to what uses it.
+  const dataPart = yield* openPlugin(data, mine)
+  const workPart = yield* openPlugin(work, mine)
+  const automationsPart = yield* openPlugin(automations, mine)
+  const sessionsPart = yield* openPlugin(sessions, mine)
+  const settingsOf = <S extends SettingsSpec>(plugin: { readonly settings: S }) =>
+    Settings.use((settings) => Effect.succeed(settings.of(plugin).get))
+
+  const keptData = yield* dataPart.with(makeData())
+  const stores = yield* workPart.with(makeStores(contracts))
+  const workspaces = yield* workPart.with(
+    makeWorkspaces({
+      ...{ projectFolder, contracts },
+      scratchFolder: join(ownFolder, "scratch"),
+      settings: yield* workPart.with(settingsOf(work)),
     }),
-    {
-      projectFolder,
-      // Out of the project, which others write: what may run alone here is mine to say.
-      stateFolder: ownFolderOf(options),
-      owner: ownerOf(options),
-      options: {},
-      fixed: {},
-    },
   )
+  const permissions = yield* automationsPart.with(makePermissions())
+  const automationsSettings = yield* automationsPart.with(settingsOf(automations))
+  const runs = yield* automationsPart.with(
+    makeRuns({
+      ...{ hub: automationHub, claude, permissions, data: keptData, stores },
+      settings: automationsSettings,
+      publish: hub.publish(RUNS),
+      leave: workspaces.leave,
+    }),
+  )
+  yield* automationHub.also(makeTools({ contracts, runs, data: keptData, workspaces }))
+  const allSessions = yield* sessionsPart.with(
+    makeSessions({
+      ...{ projectFolder, claude, hub: automationHub, permissions, stores, workspaces },
+      settings: yield* sessionsPart.with(settingsOf(sessions)),
+      readOutside: Effect.map(automationsSettings, ({ readOutside }) => readOutside),
+      daveTools: Effect.sync(() => daveTools(running())),
+    }),
+  )
+  const events = yield* automationsPart.with(
+    makeEvents({ hub: automationHub, stores, data: keptData }),
+  )
+  // Before the plugins: it hears all they say.
+  const hooks = yield* automationsPart.with(
+    makeHooks({
+      ...{ hub: automationHub, contracts, events, runs, stores, workspaces },
+      data: keptData,
+      settings: automationsSettings,
+    }),
+  )
+  const launcher = makeLauncher({
+    ...{ contracts, stores, workspaces, runs },
+    data: keptData,
+    sessions: allSessions,
+  })
+
   const plugins = yield* hostPlugins(
     [...(config.plugins ?? []), ...(config.connectors ?? [])],
     options,
   )
-  const parts = {
-    hub: yield* ChangeHub,
-    settings: yield* SettingsStore,
-    waiting: yield* WaitingList,
-    claude: yield* ClaudeCode,
-    claudeSettings: yield* ClaudeSettings,
-    project: basename(projectFolder),
-    plugins,
-    configProblem: problem,
-  }
-  const coreApp = yield* startServerPlugin(core, corePlugin(parts), {
-    projectFolder,
+  const corePart = yield* openPlugin(core, {
+    ...mine,
     stateFolder: options.homeFolder,
     owner: "me",
-    options: {},
-    fixed: {},
   })
-
-  const startedOf = (id: string) => {
-    if (id === core.id) return coreApp
-    if (id === automations.id) return automationsApp
-    return plugins.all().find(({ entry, started }) => started !== null && entry.plugin.id === id)
-      ?.started
-  }
+  const ownPlugins = [
+    {
+      plugin: core,
+      started: yield* corePart.start(
+        corePlugin({
+          ...{ hub, claude, plugins },
+          settings: yield* SettingsStore,
+          waiting: yield* WaitingList,
+          claudeSettings: yield* ClaudeSettings,
+          project: basename(projectFolder),
+          configProblem: problem,
+        }),
+      ),
+    },
+    {
+      plugin: work,
+      started: yield* workPart.start(
+        workPlugin({
+          ...{ contracts, workspaces, stores, launcher, runs },
+          ...{ data: keptData, sessions: allSessions },
+        }),
+      ),
+    },
+    {
+      plugin: automations,
+      started: yield* automationsPart.start(
+        automationsPlugin({ hub: automationHub, permissions, runs, events, hooks }),
+      ),
+    },
+    { plugin: data, started: yield* dataPart.start(dataPlugin(keptData)) },
+    { plugin: sessions, started: yield* sessionsPart.start(sessionsPlugin(allSessions)) },
+  ]
+  const running = (): ReadonlyArray<{ readonly id: string; readonly started: StartedPlugin }> => [
+    ...ownPlugins.map(({ plugin: { id }, started }) => ({ id, started })),
+    ...plugins
+      .all()
+      .flatMap(({ entry, started }) =>
+        started === null ? [] : [{ id: entry.plugin.id, started }],
+      ),
+  ]
+  const startedOf = (id: string) => running().find((one) => one.id === id)?.started
   return yield* serveWeb({
     port: options.port ?? 8100,
     handler: guarded(webHandler(route((id) => startedOf(id)?.app))),
+    upgrade: guardedUpgrade(yield* upgradeHandler(route((id) => startedOf(id)?.socket))),
     modules: () =>
       plugins.all().flatMap(({ entry, on, problem }) =>
         entry.web === undefined

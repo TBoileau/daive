@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { request } from "node:http"
 import { basename, join } from "node:path"
+import { NodeWS } from "@effect/platform-node"
 import { Effect, Redacted } from "effect"
 import { afterEach, assert, beforeEach, describe, it } from "vitest"
 import { automations } from "../shared/automations.ts"
@@ -166,13 +167,14 @@ describe("startDaive", () => {
         on: listed?.on,
         answers: (await statusOf(url, "/api/rpc/notes", { host: new URL(url).host })) !== 404,
         pages: pages.includes("runs: true"),
-        actions: offered.length,
+        // The core has its own, which stay.
+        actions: offered.filter(({ id }) => !id.startsWith("automations.")).length,
         events: events.types.length,
       }
     }
     const turn = (url: string, on: boolean) =>
       ask(url, core, (client) => client.TurnPlugin({ plugin: "notes", on }))
-    const running = { on: true, answers: true, pages: true, actions: 3, events: 1 }
+    const running = { on: true, answers: true, pages: true, actions: 4, events: 1 }
     const stopped = { on: false, answers: false, pages: false, actions: 0, events: 0 }
     await withDaive(config, async (url) => {
       assert.deepStrictEqual(await state(url), running)
@@ -249,5 +251,23 @@ describe("startDaive", () => {
       assert.strictEqual(await at({ ...own, origin: "http://localhost:1" }), 403)
       assert.strictEqual(await at({ ...own, "sec-fetch-site": "cross-site" }), 403)
       assert.strictEqual(await statusOf(url, "/api/rpc/core", own, "POST"), 403)
+    }))
+
+  it("opens a WebSocket for its own page alone", () =>
+    withDaive(null, async (url) => {
+      const open = (origin: string | null) =>
+        new Promise<string>((resolve) => {
+          const socket = new NodeWS.WebSocket(`${url.replace("http", "ws")}api/rpc/core`, {
+            headers: origin === null ? {} : { origin },
+          })
+          socket.once("open", () => {
+            socket.close()
+            resolve("open")
+          })
+          socket.once("error", ({ message }) => resolve(message))
+        })
+      assert.strictEqual(await open(url.slice(0, -1)), "open")
+      assert.include(await open("https://evil.example"), "403")
+      assert.include(await open(null), "403")
     }))
 })

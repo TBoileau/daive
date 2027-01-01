@@ -2,7 +2,7 @@ import { Card } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { CoreMessages } from "../../shared/messages.ts"
 import { SettingsFrame } from "../settings/SettingsFrame.tsx"
-import { QuotaMeters } from "./QuotaMeters.tsx"
+import { Limits } from "./Limits.tsx"
 
 /** How much of my Claude plan is used. */
 export const LimitsPage = () => {
@@ -10,7 +10,7 @@ export const LimitsPage = () => {
   return (
     <SettingsFrame title={t("quotas")} description={t("quotasHint")} current="/settings/limits">
       <Card>
-        <QuotaMeters />
+        <Limits />
       </Card>
     </SettingsFrame>
   )

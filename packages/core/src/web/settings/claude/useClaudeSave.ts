@@ -51,35 +51,3 @@ export const useImmediatePatch = (saved: Saved) => {
   }
   return { state, send }
 }
-
-interface Kept<A> {
-  readonly value: A
-  readonly on: ClaudeSettingsDocument
-  /** Once saved: the document shown then, until the one that holds the change is read. */
-  readonly over?: ClaudeSettingsDocument
-}
-
-/**
- * What I type over `saved`, a part of `document`. It follows the file until I change it, then stays
- * mine and remembers the document it was made on.
- */
-export const useDraft = <A>(
-  saved: A,
-  document: ClaudeSettingsDocument,
-  same: (a: A, b: A) => boolean,
-) => {
-  const [kept, setKept] = useState<Kept<A> | null>(null)
-  const mine = kept?.over !== undefined && kept.over !== document ? null : kept
-  const dirty = mine !== null && mine.over === undefined && !same(mine.value, saved)
-  const on = dirty ? mine.on : document
-  return {
-    draft: mine === null ? saved : mine.value,
-    dirty,
-    on,
-    change: (value: A) => setKept({ value, on }),
-    discard: () => setKept(null),
-    /** To call once `value` is saved: what the file then holds takes its place. */
-    settle: (value: A) =>
-      setKept((now) => (now?.value === value ? { ...now, over: document } : now)),
-  }
-}

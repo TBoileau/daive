@@ -1,4 +1,11 @@
-import type { NavigationEntry, PageContract, UiContribution } from "@daive/sdk/contracts/ui"
+import {
+  FALLBACK_CATEGORY,
+  type NavigationEntry,
+  type PageContract,
+  type UiContribution,
+} from "@daive/sdk/contracts/ui"
+import { Atom } from "effect/reactivity"
+import type { PlacedSection } from "./navigation.ts"
 
 /** A page at its whole address. */
 export interface Route {
@@ -45,6 +52,14 @@ export const placed = (base: string, contribution: UiContribution) => ({
       href: under(base, entry.path ?? "/"),
     }),
   ),
+  sections: (contribution.navigationSections ?? []).map(
+    ({ id, label, after = FALLBACK_CATEGORY, entries }): PlacedSection => ({
+      ...{ id: `${base}/${id}`, label, after },
+      entries: Atom.make((get) =>
+        get(entries).map((entry) => ({ ...entry, href: under(base, entry.path ?? "/") })),
+      ),
+    }),
+  ),
 })
 
 /** The page shown at `path`: the first declared that matches. */
@@ -56,11 +71,18 @@ export const routeAt = (routes: ReadonlyArray<Route>, path: string) => {
   return undefined
 }
 
-/** The entry lit at `path`: the one whose address, or `match`, is the longest start of it. */
+/**
+ * The entry lit at `path`: the one whose address, or `match`, is the longest start of it. One
+ * with a view in its address is lit on that view alone.
+ */
 export const entryAt = <Entry extends { readonly href: string; readonly match?: string }>(
   entries: ReadonlyArray<Entry>,
   path: string,
+  view: string | null = null,
 ): Entry | undefined =>
+  entries.find(
+    ({ href }) => view !== null && href === `${path}?view=${encodeURIComponent(view)}`,
+  ) ??
   entries
     .filter(({ href, match = href }) => path === match || path.startsWith(`${match}/`))
     .sort((a, b) => (b.match ?? b.href).length - (a.match ?? a.href).length)[0]

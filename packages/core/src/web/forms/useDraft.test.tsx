@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
+
+import { useDraft } from "@daive/sdk/web"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
-import type { ClaudeSettingsDocument } from "../../../shared/claudeSettings.ts"
-import { useDraft } from "./useClaudeSave.ts"
+import type { ClaudeSettingsDocument } from "../../shared/claudeSettings.ts"
 
 const model = (document: ClaudeSettingsDocument) => String(document.model)
 
-let draft: ReturnType<typeof useDraft<string>>
+let draft: ReturnType<typeof useDraft<string, ClaudeSettingsDocument>>
 const Probe = ({ document }: { readonly document: ClaudeSettingsDocument }) => {
   draft = useDraft(model(document), document, (a, b) => a === b)
   return null
@@ -31,22 +32,22 @@ describe("a draft of the file", () => {
     const first = { model: "opus" }
     show({ model: "haiku" })
     show(first)
-    assert.deepInclude(draft, { draft: "opus", dirty: false })
+    assert.deepInclude(draft, { value: "opus", dirty: false })
     act(() => draft.change("mine"))
     show({ model: "sonnet" })
-    assert.deepInclude(draft, { draft: "mine", dirty: true })
+    assert.deepInclude(draft, { value: "mine", dirty: true })
     assert.strictEqual(draft.on, first)
     act(() => draft.discard())
-    assert.deepInclude(draft, { draft: "sonnet", dirty: false })
+    assert.deepInclude(draft, { value: "sonnet", dirty: false })
   })
 
   it("gives way to what the file holds once it is saved, even written otherwise", () => {
     show({ model: "opus" })
     act(() => draft.change(" mine "))
     act(() => draft.settle(" mine "))
-    assert.deepInclude(draft, { draft: " mine ", dirty: false })
+    assert.deepInclude(draft, { value: " mine ", dirty: false })
     show({ model: "mine" })
-    assert.deepInclude(draft, { draft: "mine", dirty: false })
+    assert.deepInclude(draft, { value: "mine", dirty: false })
   })
 
   it("keeps what I typed while it was saving", () => {
@@ -54,7 +55,10 @@ describe("a draft of the file", () => {
     act(() => draft.change("one"))
     act(() => draft.change("two"))
     act(() => draft.settle("one"))
-    show({ model: "one" })
-    assert.deepInclude(draft, { draft: "two", dirty: true })
+    const saved = { model: "one" }
+    show(saved)
+    assert.deepInclude(draft, { value: "two", dirty: true })
+    // The change of someone else would be refused, not mine.
+    assert.strictEqual(draft.on, saved)
   })
 })

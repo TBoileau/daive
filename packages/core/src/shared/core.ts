@@ -1,5 +1,14 @@
 import { Text } from "@daive/sdk/i18n"
-import { definePlugin, Failure, SettingsSpec, SettingValue, WaitingItem } from "@daive/sdk/plugin"
+import {
+  definePlugin,
+  Failure,
+  personal,
+  reads,
+  SettingsSpec,
+  SettingValue,
+  WaitingItem,
+  writes,
+} from "@daive/sdk/plugin"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import {
@@ -31,13 +40,13 @@ export const ListPlugins = Rpc.make("ListPlugins", {
     /** Why `daive.config.ts` could not be read; `null` when it was, or when there is none. */
     configProblem: Schema.NullOr(Text),
   }),
-})
+}).pipe(reads("The plugins of the project, and why one does not run."))
 
 /** Starts or stops a plugin at once; the page then loads again, for its pages come and go. */
 export const TurnPlugin = Rpc.make("TurnPlugin", {
   payload: { plugin: Schema.String, on: Schema.Boolean },
   error: Failure,
-})
+}).pipe(writes("Turns a plugin on or off in this project."))
 
 /** What may be chosen for a plugin, what is, and what `daive.config.ts` fixes. */
 export const PluginSettings = Schema.Struct({
@@ -53,12 +62,12 @@ export const ReadSettings = Rpc.make("ReadSettings", {
   payload: { plugin: Schema.String },
   success: PluginSettings,
   error: Failure,
-})
+}).pipe(reads("What may be chosen for a plugin, and what is. Secrets are only named."))
 
 export const SaveSettings = Rpc.make("SaveSettings", {
   payload: { plugin: Schema.String, values: Schema.Record(Schema.String, SettingValue) },
   error: Failure,
-})
+}).pipe(personal())
 
 /** Keeps a secret out of the project, or forgets it with `null`. */
 export const SaveSecret = Rpc.make("SaveSecret", {
@@ -68,10 +77,12 @@ export const SaveSecret = Rpc.make("SaveSecret", {
     value: Schema.NullOr(Schema.RedactedFromValue(Schema.NonEmptyString)),
   },
   error: Failure,
-})
+}).pipe(personal())
 
 /** Claude Code's own settings of this computer, without the secrets of their `env`. */
-export const ReadClaudeSettings = Rpc.make("ReadClaudeSettings", { success: ClaudeSettingsView })
+export const ReadClaudeSettings = Rpc.make("ReadClaudeSettings", {
+  success: ClaudeSettingsView,
+}).pipe(personal())
 
 export const SaveClaudeSettings = Rpc.make("SaveClaudeSettings", {
   payload: {
@@ -82,18 +93,22 @@ export const SaveClaudeSettings = Rpc.make("SaveClaudeSettings", {
     secrets: Schema.Record(Schema.String, Schema.NullOr(Schema.RedactedFromValue(Schema.String))),
   },
   error: Failure,
-})
+}).pipe(personal())
 
 /** What waits for me, by plugin. */
 export const ListWaiting = Rpc.make("ListWaiting", {
   success: Schema.Array(Schema.Struct({ plugin: Schema.String, items: Schema.Array(WaitingItem) })),
-})
+}).pipe(reads("What waits for the person, by plugin."))
 
 /** How much of my Claude plan is used, read at most once a minute. */
-export const ReadQuotas = Rpc.make("ReadQuotas", { success: Quotas, error: Failure })
+export const ReadQuotas = Rpc.make("ReadQuotas", { success: Quotas, error: Failure }).pipe(
+  reads("How much of the Claude plan of the person is used."),
+)
 
 /** The id of each plugin that changed, as it does. */
-export const WatchChanges = Rpc.make("WatchChanges", { success: Schema.String, stream: true })
+export const WatchChanges = Rpc.make("WatchChanges", { success: Schema.String, stream: true }).pipe(
+  personal(),
+)
 
 /** The core itself, declared as anyone else would. */
 export const core = definePlugin("core", {
