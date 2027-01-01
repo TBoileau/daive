@@ -1,31 +1,34 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk"
 import { literal } from "@daive/sdk/i18n"
-import type { ThreadEntry } from "../../shared/sessions.ts"
+import type { ThreadEntry, Told } from "../../shared/sessions.ts"
 import { SessionsMessages } from "../../shared/sessionsMessages.ts"
-import { tagged } from "./tagged.ts"
+import { cut } from "../cut.ts"
+import { tagged, toldAs, toldIn } from "./tagged.ts"
 
 /** How much of what a tool was given and gave is kept: a file may be long. */
 const KEPT = 20_000
-const cut = (text: string) => (text.length > KEPT ? `${text.slice(0, KEPT)}…` : text)
 
 type Tool = Extract<ThreadEntry, { readonly kind: "tool" }>
 
 /** What is told with my words, which is not what I said: the page I look at, what it is about. */
-const TOLD = /\n*<daive-(item|page)>[\s\S]*?<\/daive-\1>\s*$/
+const TOLD = /(?:\n*<daive-(item|page|told)>[\s\S]*?<\/daive-\1>\s*)+$/
 export const withContext = (
   text: string,
   {
     page,
     item,
+    told = [],
   }: {
     readonly page: { readonly href: string; readonly title: string } | null
     readonly item: string | null
+    readonly told?: ReadonlyArray<Told> | undefined
   },
 ) =>
   [
     // First: a command is known by what the message starts with.
     text,
     item === null ? "" : tagged("daive-item", item),
+    ...told.map(toldAs),
     page === null ? "" : tagged("daive-page", JSON.stringify(page)),
   ]
     .filter((part) => part !== "")
@@ -188,7 +191,7 @@ export class Hearing {
         case "tool_use": {
           const tool: Tool = {
             ...{ kind: "tool", id: String(block.id), at, tool: this.#nameOf(String(block.name)) },
-            input: cut(JSON.stringify(block.input ?? {}, null, 2)),
+            input: cut(JSON.stringify(block.input ?? {}, null, 2), KEPT),
             target: targetOf(block.input),
             status: "running",
             output: "",
@@ -210,7 +213,7 @@ export class Hearing {
       if (tool === undefined) return []
       this.#tools.delete(tool.id)
       const status = block.is_error === true ? "failed" : "done"
-      return [{ ...tool, status, output: cut(textOf(block.content)) }]
+      return [{ ...tool, status, output: cut(textOf(block.content), KEPT) }]
     })
     // What I say is written when I send it.
     if (ended.length > 0 || !this.#parts.replay) return ended
@@ -226,7 +229,10 @@ export class Hearing {
         : [{ kind: "note" as const, id: uuid, at, tone: "quiet" as const, text: literal(printed) }]
     }
     const images = blocks.filter(({ type }) => type === "image").length
-    const mine = typed(text) ?? text.replace(TOLD, "").replace(TOLD, "")
+    // With images it is mine, and what is told came with it.
+    const told = images === 0 ? toldIn(text) : null
+    if (told !== null) return [{ kind: "told" as const, id: uuid, at, ...told }]
+    const mine = typed(text) ?? text.replace(TOLD, "")
     // What Claude Code tells itself is not what I said.
     if ((mine === "" && images === 0) || ITS_OWN.test(mine)) return []
     return [{ kind: "me" as const, id: uuid, at, text: mine, images }]

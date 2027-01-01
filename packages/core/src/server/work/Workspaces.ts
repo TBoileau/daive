@@ -24,6 +24,7 @@ import {
 import { Clock, Effect, Schema } from "effect"
 import type { Worktree, work } from "../../shared/work.ts"
 import { WorkMessages } from "../../shared/workMessages.ts"
+import { atHome } from "../atHome.ts"
 import type { Station } from "../automations/Caller.ts"
 import { keyedLock } from "../keyedLock.ts"
 import { git, gitOr, repositoryAt, worktreesOf } from "./git.ts"
@@ -60,7 +61,7 @@ const versionOf = ({ name, rules }: Kept) =>
 
 const attempt = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: Failure.from })
 
-const expanded = (path: string) => path.trim().replace(/^~(?=$|\/)/, homedir())
+const expanded = (path: string) => atHome(path.trim())
 
 /** The folders work is done in, what belongs to each, and the copies runs work in. */
 export const makeWorkspaces = Effect.fn("makeWorkspaces")(function* (parts: {

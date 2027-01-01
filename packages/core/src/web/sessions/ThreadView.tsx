@@ -1,3 +1,4 @@
+import { writtenAs } from "@daive/sdk/work"
 import { Banner, Button, Message, RelativeTime, Thinking, ToolCall } from "@daive/ui"
 import { Markdown } from "@daive/ui/content"
 import { useT, useText } from "@daive/ui/i18n/react"
@@ -5,6 +6,7 @@ import { memo, useMemo, useState } from "react"
 import type { ThreadEntry } from "../../shared/sessions.ts"
 import { SessionsMessages } from "../../shared/sessionsMessages.ts"
 import { useToolLook } from "../automations/toolLook.ts"
+import { CitedText, useChip, useCited, WithNames } from "./Cited.tsx"
 import { ToolDetail } from "./ToolDetail.tsx"
 import { goesOn, type Turn, turnsOf } from "./thread.ts"
 
@@ -26,9 +28,10 @@ export const ThreadView = ({
   // Counted from the start: what comes does not push out what one reads.
   const [from, setFrom] = useState(() => Math.max(0, entries.length - DRAWN))
   const first = Math.min(from, entries.length)
-  const turns = useMemo(() => turnsOf(entries.slice(first)), [entries, first])
+  const drawn = useMemo(() => entries.slice(first), [entries, first])
+  const turns = useMemo(() => turnsOf(drawn), [drawn])
   return (
-    <>
+    <WithNames entries={drawn}>
       {first === 0 ? null : (
         <Button
           size="sm"
@@ -43,7 +46,7 @@ export const ThreadView = ({
         <TurnView key={turn.id} turn={turn} author={author} />
       ))}
       {working && !goesOn(entries.at(-1)) ? <Thinking active /> : null}
-    </>
+    </WithNames>
   )
 }
 
@@ -60,6 +63,14 @@ const TurnView = ({
   const time = at === null ? undefined : <RelativeTime at={at} />
   const all = entries.map((entry) => <EntryView key={entry.id} entry={entry} />)
   if (from === "note") return all
+  if (first?.kind === "told") {
+    if (first.ended !== null) return all
+    return (
+      <Message from="assistant" author={t("fromClaude", { name: first.from.name })} time={time}>
+        {all}
+      </Message>
+    )
+  }
   if (from === "me") {
     const images = first?.kind === "me" ? first.images : 0
     return (
@@ -89,9 +100,11 @@ const EntryView = memo(({ entry }: { readonly entry: ThreadEntry }) => {
   const text = useText()
   switch (entry.kind) {
     case "me":
-      return <span className="break-words whitespace-pre-wrap">{entry.text}</span>
+      return <CitedText>{entry.text}</CitedText>
+    case "told":
+      return <ToldView entry={entry} />
     case "claude":
-      return <Markdown source={entry.text} streaming={entry.writing} />
+      return <Words text={entry.text} writing={entry.writing} />
     case "thinking":
       return (
         <Thinking active={entry.writing} durationMs={entry.ms ?? undefined}>
@@ -110,6 +123,29 @@ const EntryView = memo(({ entry }: { readonly entry: ThreadEntry }) => {
       )
   }
 })
+
+const Words = ({ text, writing }: { readonly text: string; readonly writing: boolean }) => {
+  const references = useCited()
+  return <Markdown source={text} streaming={writing} references={references} />
+}
+
+const ENDED = { done: "runEnded", failed: "runFailed", stopped: "runStopped" } as const
+
+/** What another session says, or that a run this one started is over. */
+const ToldView = ({
+  entry: { from, ended, text },
+}: {
+  readonly entry: Extract<ThreadEntry, { readonly kind: "told" }>
+}) => {
+  const t = useT(SessionsMessages)
+  const chip = useChip(writtenAs({ prefix: from.type, id: from.id }))
+  if (ended === null) return <Words text={text} writing={false} />
+  return (
+    <Message from="system" author="">
+      {chip ?? from.name} {t(ENDED[ended])}
+    </Message>
+  )
+}
 
 const ToolView = ({
   entry,

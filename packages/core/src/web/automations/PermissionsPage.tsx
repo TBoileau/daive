@@ -14,11 +14,12 @@ import {
   SegmentedControl,
 } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
-import { ArrowRight, Ban, Check, ChevronRight, Hand, Puzzle, SearchX } from "lucide-react"
+import { ArrowRight, Ban, Check, ChevronRight, Hand, Play, Puzzle, SearchX } from "lucide-react"
 import { useId, useState } from "react"
 import { automations } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
 import type { Permission } from "../../shared/permission.ts"
+import { SessionsMessages } from "../../shared/sessionsMessages.ts"
 import type { ToolRules } from "../../shared/toolRules.ts"
 import { type ToolGroup, ToolMessages } from "../../shared/tools.ts"
 import { RulesEditor } from "../settings/claude/RulesEditor.tsx"
@@ -175,8 +176,17 @@ const Group = ({
   const isOpen = open || looking
   // The key of a group of tools is one of `TOOL_GROUPS`.
   const title =
-    kind === "tools" ? tools(key as ToolGroup) : text(names.get(key) ?? { literal: key })
-  const Icon = kind === "tools" ? TOOL_ICONS[key as ToolGroup] : (icons.get(key) ?? Puzzle)
+    kind === "tools"
+      ? tools(key as ToolGroup)
+      : key === "launch"
+        ? text(SessionsMessages.text("launches"))
+        : text(names.get(key) ?? { literal: key })
+  const Icon =
+    kind === "tools"
+      ? TOOL_ICONS[key as ToolGroup]
+      : key === "launch"
+        ? Play
+        : (icons.get(key) ?? Puzzle)
   const set = async (ids: ReadonlyArray<string>, permission: Permission) => {
     if (kind === "actions") return void act.run({ payload: { actions: ids, permission } })
     for (const payload of placesOf(ids, permission)) await place.run({ payload })

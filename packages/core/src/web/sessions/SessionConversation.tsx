@@ -20,8 +20,10 @@ import { type ReactNode, useRef, useState } from "react"
 import { MODELS } from "../../shared/models.ts"
 import { IMAGE_TYPES, MODES, type Session, type ThreadEntry } from "../../shared/sessions.ts"
 import { SessionsMessages } from "../../shared/sessionsMessages.ts"
+import { WithReferences } from "./Cited.tsx"
 import { client, commandsAtom, draftAtom, followDave, threadAtom } from "./client.ts"
 import { type PickedImage, readImage, refusalOf } from "./images.ts"
+import { useComposerReferences } from "./references.ts"
 import { SessionRequests } from "./SessionRequests.tsx"
 import { ThreadView } from "./ThreadView.tsx"
 
@@ -38,6 +40,7 @@ export const SessionConversation = ({ id, empty }: SessionConversationProps) => 
   const { session = null, entries = null } = value ?? {}
   return (
     <AsyncContent
+      fill
       state={
         state._tag === "Failed"
           ? state
@@ -55,7 +58,9 @@ export const SessionConversation = ({ id, empty }: SessionConversationProps) => 
     >
       {(read) =>
         read.session === null || read.entries === null ? null : (
-          <Talk key={id} session={read.session} entries={read.entries} empty={empty} />
+          <WithReferences key={id}>
+            <Talk session={read.session} entries={read.entries} empty={empty} />
+          </WithReferences>
         )
       }
     </AsyncContent>
@@ -82,6 +87,7 @@ const Talk = ({
   readonly empty: SessionConversationProps["empty"]
 }) => {
   const t = useT(SessionsMessages)
+  const text = useText()
   const { id, origin, state } = session
   const isDave = origin === "dave"
   const [draft, setDraft] = useAtom(draftAtom(id))
@@ -133,6 +139,7 @@ const Talk = ({
             onStop={onItsWay === null ? () => void interrupt({ payload: { id } }) : undefined}
             placeholder={t(isDave ? "askDave" : "askClaude")}
             canSendEmpty={images.length > 0}
+            {...useComposerReferences(id)}
             commands={useCommands(id, draft.startsWith("/"))}
             onFiles={(files) => void addFiles(files)}
             attachments={
@@ -158,6 +165,11 @@ const Talk = ({
         ? empty((text) => void say(text))
         : null}
       <ThreadView entries={entries} author={author} working={state === "working"} />
+      {session.waits.map((why, index) => (
+        <Message key={`${index}`} from="system" author="">
+          {text(why)}
+        </Message>
+      ))}
       {onItsWay === null ? null : (
         <>
           <Message from="user" author={t("me")}>

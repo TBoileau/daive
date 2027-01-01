@@ -23,6 +23,43 @@ export const SessionsMessages = defineMessages("sessions", {
     sleepAfterHint:
       "A session that waits for you that long frees its memory. It wakes up as it was.",
     minutes: "minutes",
+    alone: "Without me",
+    goesOn: "How many times it goes on without me",
+    goesOnHint:
+      "A session goes on when a run it started ends, or when another session writes to it. Past that, it waits for me.",
+    times: "times",
+    goesOnQuota: "How much of the 5-hour limit it uses without me",
+    goesOnQuotaHint: "Counted since my last message, with all that Claude does meanwhile.",
+    percent: "%",
+    wentOn: (p: { count: number }) =>
+      p.count === 1
+        ? "It went on once without me: it waits for me now."
+        : `It went on ${p.count} times without me: it waits for me now.`,
+    usedQuota: (p: { used: number }) =>
+      `${p.used}% of the 5-hour limit was used since my last message: it waits for me now.`,
+    endedMeanwhile: (p: { name: string }) =>
+      `${p.name} ended. Claude reads its result with my next message.`,
+    closedByMe: "The person closed this session: it waits for them.",
+    stoppedByMe: "The person stopped this session: it waits for them.",
+    tellsSession: (p: { title: string }) => `Write to ${p.title}`,
+    stopsSession: (p: { title: string }) => `Stop ${p.title}`,
+    readsSession: (p: { title: string }) => `Read ${p.title}`,
+    readPermission: "Read another session",
+    tellPermission: "Write to another session",
+    stopPermission: "Stop another session",
+    starts: (p: { name: string }) => `Start ${p.name}`,
+    launches: "Starting an agent or a script from a session",
+    toolFind: "Look for something in Daive",
+    toolRead: "Read something of Daive",
+    toolLaunch: "Start an agent or a script",
+    toolTell: "Write to a session",
+    toolStop: "Stop a session or a run",
+    alwaysStart: "Always start it from a session",
+    alwaysThis: "Always allow this",
+    fromClaude: (p: { name: string }) => `Claude, in ${p.name}`,
+    runEnded: "ended",
+    runFailed: "failed",
+    runStopped: "was stopped",
     daveWrites: "When Dave changes something",
     daveWritesHint: "Secrets, permissions and what may start by itself stay yours either way.",
     daveAsks: "Ask me first",

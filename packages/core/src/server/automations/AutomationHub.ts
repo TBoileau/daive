@@ -20,6 +20,13 @@ export interface Offered {
   readonly starts?: string
 }
 
+export const offeredIn = (all: ReadonlyArray<Offered>, id: string) => {
+  const found = all.find((one) => one.id === id)
+  return found === undefined
+    ? Effect.fail(Failure.of(`No plugin offers "${id}".`))
+    : Effect.succeed(found)
+}
+
 /** What is read of a schema, kept with it: each session asks for all of them. */
 const described = new WeakMap<object, JsonSchema>()
 export const describe = (schema: Schema.Top): JsonSchema => {
@@ -141,8 +148,7 @@ export class AutomationHub extends Context.Service<
           Effect.map(besides, (more) => [...offered.values(), ...more]),
         ),
         action: Effect.fnUntraced(function* (id) {
-          const found = offered.get(id) ?? (yield* besides).find((one) => one.id === id)
-          return found ?? (yield* Failure.of(`No plugin offers "${id}".`))
+          return offered.get(id) ?? (yield* offeredIn(yield* besides, id))
         }),
         types: Effect.sync(() => [...types].map(([type, kind]) => ({ type, kind }))),
         say,

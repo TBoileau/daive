@@ -5,6 +5,7 @@ import { Changes, Documents, Waiting, type WorkItem } from "@daive/sdk/server"
 import type { WorkState, Workspace } from "@daive/sdk/work"
 import { Clock, Deferred, Effect, Exit, Schema, Scope, Stream } from "effect"
 import type { Permission } from "../../shared/permission.ts"
+import type { QuotaWindow } from "../../shared/quotas.ts"
 import {
   KeptSession,
   type Session,
@@ -16,6 +17,7 @@ import {
   sessionHref,
   type sessions,
   type ThreadEntry,
+  type Told,
 } from "../../shared/sessions.ts"
 import { SessionsMessages } from "../../shared/sessionsMessages.ts"
 import {
@@ -26,18 +28,38 @@ import {
 } from "../automations/AutomationHub.ts"
 import { Caller, type CallerOf, type Station } from "../automations/Caller.ts"
 import type { Permissions } from "../automations/makePermissions.ts"
-import type { ClaudeCode, Heard, Talk, TalkRequest } from "../claude/ClaudeCode.ts"
+import type { ClaudeCode, Heard, Talk, TalkRequest, Words } from "../claude/ClaudeCode.ts"
+import type { KeptQuotas } from "../claude/keptQuotas.ts"
+import { toldAs } from "../claude/tagged.ts"
 import { keyedLock } from "../keyedLock.ts"
+import { shortOf } from "../shortOf.ts"
 import type { Stores } from "../work/makeStores.ts"
 import type { Workspaces } from "../work/Workspaces.ts"
 import { DAVE, SESSION } from "./daveInstructions.ts"
 import type { DaveTools } from "./daveTools.ts"
+import { pathsIn } from "./pathsIn.ts"
+import type { SessionTools } from "./sessionTools.ts"
 import { Thread } from "./Thread.ts"
 
 const words = SessionsMessages.text
 
 /** How long a title made from the first words is. */
 const TITLE = 70
+
+/** How long the 5-hour limit is read for: it is only a guard. */
+const QUOTA_WAIT = "20 seconds"
+
+/** What a session did since my last message. */
+interface Alone {
+  /** How many times it went on. */
+  times: number
+  /** The 5-hour limit as it was then. */
+  since: QuotaWindow | null
+}
+
+/** Two reads of one window do not always say it ends at the same second. */
+const isSameWindow = (a: QuotaWindow, b: QuotaWindow) =>
+  Math.abs((a.resetsAt ?? 0) - (b.resetsAt ?? 0)) < 60_000
 
 /** A session whose process runs. */
 interface Live {
@@ -49,7 +71,20 @@ interface Live {
   background: number
   /** Nothing was said to it: it does not know yet what it is about. */
   isNew: boolean
+  /** What others than me said, until it is read. */
+  unread: ReadonlyArray<Unread>
 }
+
+interface Unread {
+  readonly id: string
+  readonly told: Told
+  /** The run it is the end of. */
+  readonly run: string | null
+  /** In how many turns it is read at the latest: one that works ends its own first. */
+  readonly turns: number
+}
+
+type PermissionScope = Extract<SessionRequest, { readonly kind: "permission" }>["scope"]
 
 interface Question {
   readonly session: string
@@ -98,6 +133,13 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
   readonly stores: Stores
   readonly workspaces: Workspaces
   readonly readOutside: Effect.Effect<Permission>
+  readonly quotas: KeptQuotas
+  /** What each does with the rest of Daive. */
+  readonly tools: Effect.Effect<SessionTools>
+  /** Whether a run works there. */
+  readonly worksIn: (folder: string) => Effect.Effect<boolean>
+  /** Keeps the names of what a text points at. */
+  readonly remember: (text: string) => Effect.Effect<void>
   /** What Dave has besides the others. */
   readonly daveTools: Effect.Effect<DaveTools>
   readonly settings: Effect.Effect<ValuesOf<typeof sessions.settings>>
@@ -110,8 +152,18 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
   const whole = yield* Effect.scope
   /** One wakes up once, however many things are said to it. */
   const inTurn = keyedLock()
+  /** What others than me say in one comes one by one: each counts for the next. */
+  const inLine = keyedLock()
   /** What I always allow of Dave, in each conversation alone. */
   const allowed = new Map<string, Set<string>>()
+  /**
+   * What my last message in each points at: it may be started or written to without asking, as it
+   * was when I sent it.
+   */
+  const cited = new Map<string, Map<string, string | undefined>>()
+  const alone = new Map<string, Alone>()
+  /** Those I stopped: they go on once I say something. */
+  const held = new Set<string>()
   const live = new Map<string, Live>()
   /** The processes that ended, some before they were said to run. */
   const gone = new WeakSet<Scope.Scope>()
@@ -131,8 +183,12 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
     if (running?.working === true) return "working"
     return running !== undefined && begun ? "idle" : begun ? "asleep" : "new"
   }
-  const shown = (one: KeptSession): Session => ({
+  const shown = ({ awaits: _, unheard = [], held: why, ...one }: KeptSession): Session => ({
     ...one,
+    waits: [
+      ...unheard.map(({ from }) => words("endedMeanwhile", { name: from.name })),
+      ...(why === undefined ? [] : [why]),
+    ],
     state: stateOf(one),
     requests: requestsOf(one.id),
   })
@@ -190,7 +246,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
 
   const offeredTo = ({ origin }: KeptSession) =>
     Effect.gen(function* () {
-      const shared = (yield* hub.actions).map(offerOf)
+      const shared = [...(yield* parts.tools).offers, ...(yield* hub.actions).map(offerOf)]
       return origin === "dave" ? [...shared, ...(yield* parts.daveTools).offers] : shared
     })
 
@@ -198,11 +254,12 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
     tool: string,
     about: Text,
     input: unknown,
+    scope: PermissionScope,
     always: ReadonlyArray<string>,
   ) {
     return {
       ...{ kind: "permission", id: randomUUID(), at: yield* Clock.currentTimeMillis },
-      ...{ tool, about, input: JSON.stringify(input ?? {}, null, 2), always },
+      ...{ tool, about, input: JSON.stringify(input ?? {}, null, 2), scope, always },
     } satisfies SessionRequest
   })
   const refusal = (answer: SessionAnswer) =>
@@ -217,14 +274,35 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
   const act = (session: KeptSession, item: WorkItem | null, workspace: Workspace | null) =>
     Effect.fnUntraced(function* (id: string, given: unknown, judged: boolean) {
       const { mode, title } = yield* find(session.id)
+      const use = (yield* parts.tools).find(id)
       const own =
         session.origin === "dave"
           ? (yield* parts.daveTools).find(id, (href) => tell(session.id, { type: "show", href }))
           : undefined
-      const asking = Effect.fnUntraced(function* (about: Text, always: Effect.Effect<void> | null) {
-        const request = yield* permissionRequest(id, about, given, always === null ? [] : [id])
+      const asking = Effect.fnUntraced(function* (
+        about: Text,
+        scope: PermissionScope,
+        what: string,
+        always: Effect.Effect<void> | null,
+      ) {
+        const all = always === null ? [] : [what]
+        const request = yield* permissionRequest(id, about, given, scope, all)
         const answer = yield* ask(session.id, request, always ?? Effect.void)
         if (answer.type !== "yes" && answer.type !== "always") return yield* refusal(answer)
+      })
+      /** Goes on once I let it: what I never allow comes first, then my wish of a plan. */
+      const letting = Effect.fnUntraced(function* (
+        offered: Offered,
+        about: Text,
+        scope: PermissionScope,
+        { plans, isFree }: { readonly plans: boolean; readonly isFree: boolean },
+      ) {
+        const permission = yield* permissions.of(offered)
+        if (permission === "deny") return yield* never
+        if (!plans && (permission === "allow" || isFree)) return
+        // What I allow is not for when I asked for a plan first.
+        const always = plans ? null : Effect.orDie(permissions.permit([offered], "allow"))
+        yield* asking(about, scope, offered.id, always)
       })
       const safe = judged && mode === "auto"
       const caller: CallerOf = {
@@ -232,18 +310,47 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
         ...{ folder: session.folder, branch: session.branch },
         by: { type: "session", id: session.id, name: title },
       }
+      if (use !== undefined) {
+        const { needs, run } = yield* use(given).pipe(Effect.provideService(Caller, caller))
+        const made = Effect.provideService(run, Caller, caller)
+        if (needs === null) return yield* made
+        const plans = mode === "plan"
+        const { permission, about, once } = needs
+        const pointed = cited.get(session.id)
+        // What changed since I sent it is not what I cited.
+        const isCited =
+          !plans &&
+          pointed?.has(needs.cited) === true &&
+          pointed.get(needs.cited) === permission.digest
+        if (isCited && once) pointed.delete(needs.cited)
+        const isFree =
+          isCited || safe || (session.origin === "dave" && (yield* settings).dave === "allow")
+        return yield* letting(permission, about, once ? "start" : "this", { plans, isFree }).pipe(
+          Effect.andThen(made),
+          // One that did not start was not started.
+          Effect.tapError(() =>
+            Effect.sync(() => {
+              if (isCited && once) pointed.set(needs.cited, permission.digest)
+            }),
+          ),
+        )
+      }
       if (own !== undefined) {
         const input = yield* own.read(given)
         const same =
           own.action === null
-            ? null
+            ? (yield* parts.tools).sameAs(id)
             : yield* Effect.orElseSucceed(hub.action(own.action), () => null)
         if (same !== null && (yield* permissions.of(same)) === "deny") return yield* never
         const always = allowed.get(session.id) ?? new Set()
-        if (own.asks && !safe && !always.has(id) && (yield* settings).dave === "ask") {
+        const plans = mode === "plan"
+        const isFree = safe || always.has(id) || (yield* settings).dave === "allow"
+        if (own.asks && (plans || !isFree)) {
           yield* asking(
-            yield* aboutSame(same, given, own.about),
-            Effect.sync(() => void allowed.set(session.id, always.add(id))),
+            yield* aboutSame(own.action === null ? null : same, given, own.about),
+            "here",
+            id,
+            plans ? null : Effect.sync(() => void allowed.set(session.id, always.add(id))),
           )
         }
         return yield* own.make(input).pipe(Effect.provideService(Caller, caller))
@@ -251,16 +358,10 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       const offered = yield* hub.action(id)
       const { action } = offered
       const input = yield* readInput(id, action.input)(given)
-      const permission = yield* permissions.of(offered)
-      if (permission === "deny") return yield* never
-      // What I allow is not for when I asked for a plan first.
-      const plans = mode === "plan" && action.effect === "write"
-      if (plans || (permission === "ask" && !safe)) {
-        yield* asking(
-          action.effect === "write" ? yield* action.about(input) : action.title,
-          plans ? null : Effect.orDie(permissions.permit([offered], "allow")),
-        )
-      }
+      const writes = action.effect === "write"
+      yield* letting(offered, writes ? yield* action.about(input) : action.title, "rules", {
+        ...{ plans: mode === "plan" && writes, isFree: safe },
+      })
       return yield* action.run(input).pipe(Effect.provideService(Caller, caller))
     })
 
@@ -286,7 +387,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
           }
           return yield* ask(
             session,
-            yield* permissionRequest(tool, words("usesTool", { tool }), input, rules),
+            yield* permissionRequest(tool, words("usesTool", { tool }), input, "rules", rules),
             Effect.orDie(permissions.place(rules, "allow")),
           )
         }
@@ -318,6 +419,41 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       yield* put(id, { kind: "note", id: randomUUID(), at, tone: "danger", text })
     })
 
+  /** What is not waited for any more, once it is told or kept. */
+  const readOf = (id: string, runs: ReadonlyArray<string | null>) =>
+    runs.every((run) => run === null)
+      ? Effect.void
+      : edit(id, ({ awaits = [], ...one }) => {
+          const left = awaits.filter((run) => !runs.includes(run))
+          return left.length === 0 ? one : { ...one, awaits: left }
+        })
+  /** A turn is over: what was said before it is read. */
+  const read = Effect.fnUntraced(function* (id: string, running: Live) {
+    const left = running.unread.map((one) => ({ ...one, turns: one.turns - 1 }))
+    running.unread = left.filter(({ turns }) => turns > 0)
+    yield* Effect.orDie(
+      readOf(
+        id,
+        left.filter(({ turns }) => turns <= 0).map(({ run }) => run),
+      ),
+    )
+  })
+  /** Keeps for my next message what it did not read. */
+  const missIn = Effect.fnUntraced(function* (
+    id: string,
+    missed: ReadonlyArray<Pick<Unread, "told" | "run">>,
+  ) {
+    if (missed.length === 0) return
+    yield* edit(id, ({ unheard = [], ...one }) => ({
+      ...one,
+      unheard: [...unheard, ...missed.map(({ told }) => told)],
+    }))
+    yield* readOf(
+      id,
+      missed.map(({ run }) => run),
+    )
+  })
+
   /** What the process of `scope` says: another may have taken its place. */
   const heard = (id: string, scope: Scope.Closeable) =>
     Effect.fnUntraced(function* (news: Heard) {
@@ -331,6 +467,9 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
             running.working = true
             yield* publish(id)
           }
+          if (news.entry.kind === "claude" && !news.entry.writing) {
+            yield* Effect.forkIn(parts.remember(news.entry.text), whole)
+          }
           return yield* put(id, news.entry)
         case "mode":
           return yield* Effect.orDie(edit(id, (one) => ({ ...one, mode: news.mode })))
@@ -338,6 +477,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
           if (running !== undefined) {
             running.working = false
             running.idleSince = at
+            yield* read(id, running)
           }
           if (news.problem !== null) yield* note(id, literal(news.problem))
           return yield* Effect.orDie(edit(id, (one) => ({ ...one, lastAt: at })))
@@ -346,7 +486,10 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
           return
         case "gone":
           gone.add(scope)
-          if (running !== undefined) live.delete(id)
+          if (running !== undefined) {
+            live.delete(id)
+            yield* Effect.orDie(missIn(id, running.unread))
+          }
           if (news.problem !== null) yield* note(id, news.problem)
           yield* publish(id)
           forgetThread(id)
@@ -406,6 +549,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       const started: Live = {
         ...{ talk, scope, working: false, background: 0, isNew: !begun },
         idleSince: yield* Clock.currentTimeMillis,
+        unread: [],
       }
       if (gone.has(scope)) return yield* Failure.of("Claude Code stopped as soon as it started.")
       live.set(session.id, started)
@@ -421,6 +565,13 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
         if (running === undefined || !isWanted(running)) return
         live.delete(id)
         yield* Scope.close(running.scope, Exit.void)
+        // Idle, it has read all there was.
+        yield* running.working
+          ? missIn(id, running.unread)
+          : readOf(
+              id,
+              running.unread.map(({ run }) => run),
+            )
         yield* publish(id)
         forgetThread(id)
       }),
@@ -448,27 +599,27 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
     Effect.forkScoped,
   )
 
-  const send = Effect.fn("sessions.send")(function* (
-    id: string,
-    said: {
-      readonly text: string
-      readonly images: ReadonlyArray<SessionImage>
-      readonly page: { readonly href: string; readonly title: string } | null
-    },
+  /** Says something to Claude, and shows it as `entry`. */
+  const deliver = Effect.fnUntraced(function* (
+    session: KeptSession,
+    said: Omit<Words, "id" | "item">,
+    entryOf: (said: {
+      readonly id: string
+      readonly at: number
+    }) => Extract<ThreadEntry, { readonly kind: "me" | "told" }>,
   ) {
-    const session = yield* find(id)
-    if (said.text.trim() === "" && said.images.length === 0) {
-      return yield* Failure.of("There is nothing to say.")
-    }
+    const { id } = session
     const running = yield* wake(session)
+    const turns = running.working ? 2 : 1
     running.working = true
     const at = yield* Clock.currentTimeMillis
     const entry = randomUUID()
-    yield* put(id, { kind: "me", id: entry, at, text: said.text, images: said.images.length })
+    const made = entryOf({ id: entry, at })
+    yield* put(id, made)
     yield* edit(id, (one) => ({
       ...one,
       ...{ begun: true, open: true, lastAt: at },
-      title: one.title === "" ? titleFrom(said.text) : one.title,
+      title: one.title === "" ? titleFrom(made.text) : one.title,
     }))
     const { item } = session
     const about =
@@ -476,7 +627,122 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
         ? null
         : yield* Effect.orElseSucceed(stores.tell(item), () => item.title)
     running.isNew = false
-    yield* running.talk.say({ id: entry, ...said, item: about })
+    return yield* running.talk
+      .say({ id: entry, ...said, item: about })
+      .pipe(Effect.as({ id: entry, running, turns }))
+  })
+
+  const fiveHours = Effect.map(parts.quotas, ({ windows }) =>
+    windows.find(({ kind }) => kind === "session"),
+  ).pipe(
+    Effect.timeout(QUOTA_WAIT),
+    // With an API key there is none: how many times it goes on is what stops it then.
+    Effect.orElseSucceed(() => undefined),
+    Effect.map((found) => found ?? null),
+  )
+  const aloneIn = (id: string) => {
+    const known = alone.get(id) ?? { times: 0, since: null }
+    alone.set(id, known)
+    return known
+  }
+  /** Why a session waits for me, though something is said in it; `null` while it goes on. */
+  const waitsIn = Effect.fnUntraced(function* (id: string) {
+    const { goesOn, goesOnQuota } = yield* settings
+    const known = aloneIn(id)
+    if (known.times >= goesOn) return words("wentOn", { count: known.times })
+    const now = yield* fiveHours
+    // I said something meanwhile: all starts again from there.
+    if (now === null || alone.get(id) !== known) return null
+    known.since ??= now
+    const used = isSameWindow(known.since, now) ? now.used - known.since.used : now.used
+    return used >= goesOnQuota ? words("usedQuota", { used: Math.round(used) }) : null
+  })
+  const tellIn = Effect.fnUntraced(function* (
+    session: KeptSession,
+    told: Told,
+    run: string | null = null,
+  ) {
+    const { id, running, turns } = yield* deliver(
+      session,
+      { text: toldAs(told), images: [], page: null },
+      (said) => ({ kind: "told", ...said, ...told }),
+    )
+    running.unread = [...running.unread, { id, told, run, turns }]
+  })
+  /** What is said in a session by another than me, unless it waits for me. */
+  const goOn = (id: string, told: Told, run: string | null = null) =>
+    inLine(id)(
+      Effect.gen(function* () {
+        const why = yield* waitsIn(id)
+        // Read last: I may have stopped it, or removed it, meanwhile.
+        const session = yield* find(id)
+        if (!session.open) return yield* new Failure({ reason: words("closedByMe") })
+        if (held.has(id)) return yield* new Failure({ reason: words("stoppedByMe") })
+        if (why !== null) return yield* new Failure({ reason: why })
+        aloneIn(id).times += 1
+        yield* tellIn(session, told, run)
+      }),
+    )
+  interface Said {
+    readonly text: string
+    readonly images: ReadonlyArray<SessionImage>
+    readonly page: { readonly href: string; readonly title: string } | null
+  }
+  type Other = CallerOf & { readonly by: Exclude<CallerOf["by"], { readonly type: "me" }> }
+  const isOther = (caller: CallerOf | null): caller is Other =>
+    caller !== null && caller.by.type !== "me"
+  /** What another Claude says, by its name. */
+  const wordsOf = ({ by }: Other, text: string): Told => ({
+    from: {
+      type: by.type === "session" ? "session" : "run",
+      ...{ id: shortOf(by.id), name: by.name || "Claude" },
+    },
+    ended: null,
+    text,
+  })
+
+  const send = Effect.fn("sessions.send")(function* (id: string, said: Said) {
+    const session = yield* find(id)
+    if (said.text.trim() === "" && said.images.length === 0) {
+      return yield* Failure.of("There is nothing to say.")
+    }
+    const caller = yield* Caller
+    if (isOther(caller)) {
+      yield* goOn(id, wordsOf(caller, said.text))
+      // What I let it do was for my message, not for this one.
+      cited.delete(id)
+      return
+    }
+    const known: Alone = { times: 0, since: null }
+    alone.set(id, known)
+    held.delete(id)
+    yield* Effect.forkIn(
+      Effect.map(fiveHours, (now) => {
+        known.since ??= now
+      }),
+      whole,
+    )
+    cited.set(id, yield* (yield* parts.tools).cite(said.text))
+    yield* Effect.forkIn(parts.remember(said.text), whole)
+    // Taken before it is said: two messages at once do not tell it twice.
+    let told: ReadonlyArray<Told> = []
+    yield* edit(id, ({ unheard = [], held: _, ...one }) => {
+      told = unheard
+      return one
+    })
+    yield* deliver(session, { ...said, told }, (entry) => ({
+      ...{ kind: "me", ...entry, text: said.text, images: said.images.length },
+    })).pipe(
+      // It is said again with the next one.
+      Effect.onError(() =>
+        Effect.ignore(
+          missIn(
+            id,
+            told.map((one) => ({ told: one, run: null })),
+          ),
+        ),
+      ),
+    )
   })
 
   const create = Effect.fnUntraced(function* (
@@ -531,13 +797,55 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       })
       if (prompt !== null) {
         // It is there, its folder too: why it says nothing is read in it.
-        yield* send(session.id, { text: prompt, images: [], page: null }).pipe(
+        const caller = yield* Caller
+        // Asked for by Dave, it is the work of a new session: it goes on with nothing.
+        const opening = isOther(caller)
+          ? tellIn(session, wordsOf(caller, prompt))
+          : send(session.id, { text: prompt, images: [], page: null })
+        yield* opening.pipe(
           Effect.catch(({ reason }) => Effect.andThen(threadOf(session), note(session.id, reason))),
         )
       }
       return session.id
     }),
     send,
+    /** Goes on with what `ended` gives, once the run a session started is over. */
+    follow: Effect.fnUntraced(function* (
+      id: string,
+      run: string,
+      ended: Effect.Effect<Told, Failure>,
+    ) {
+      yield* edit(id, ({ awaits = [], ...one }) => ({ ...one, awaits: [...awaits, run] }))
+      yield* ended.pipe(
+        Effect.flatMap((told) =>
+          Effect.catch(
+            goOn(id, told, run),
+            Effect.fnUntraced(function* ({ reason }) {
+              yield* missIn(id, [{ told, run }])
+              // That I stopped it, or closed it, I know.
+              const session = (yield* kept.get).find((one) => one.id === id)
+              if (held.has(id) || session?.open === false) return
+              yield* edit(id, (one) => ({ ...one, held: reason }))
+            }),
+          ),
+        ),
+        // What starts it may be over.
+        Effect.provideService(Caller, null),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("A session could not be told that its run ended", cause),
+        ),
+        Effect.forkIn(whole),
+      )
+    }),
+    /** Keeps what a session was not told before Daive stopped. */
+    missed: (id: string, run: string, told: Told | null) =>
+      told === null ? readOf(id, [run]) : missIn(id, [{ told, run }]),
+    awaited: Effect.map(kept.get, (all) =>
+      all.flatMap(({ id, awaits = [] }) => awaits.map((run) => ({ session: id, run }))),
+    ),
+    /** What there is at a path I type in one. */
+    paths: (id: string, typed: string) =>
+      Effect.flatMap(find(id), ({ folder }) => pathsIn(folder, typed)),
     /** All that was said in one, whether its process runs or not. */
     said: Effect.fnUntraced(function* (id: string) {
       const session = yield* find(id)
@@ -556,7 +864,15 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       ),
     interrupt: Effect.fnUntraced(function* (id: string) {
       yield* find(id)
-      yield* live.get(id)?.talk.interrupt ?? Effect.void
+      // Another one that stops it may write to it next.
+      if (!isOther(yield* Caller)) held.add(id)
+      const running = live.get(id)
+      if (running === undefined) return
+      const before = running.unread
+      const cancelled = yield* running.talk.interrupt(before.map((one) => one.id))
+      const isMissed = (one: Unread) => cancelled.includes(one.id)
+      running.unread = running.unread.filter((one) => !isMissed(one))
+      yield* missIn(id, before.filter(isMissed))
     }),
     answer: Effect.fnUntraced(function* (id: string, request: string, answer: SessionAnswer) {
       const question = questions.get(request)
@@ -591,8 +907,10 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       const { folder, workspace, branch } = yield* find(id)
       yield* sleep(id)
       yield* kept.update((all) => all.filter((one) => one.id !== id))
-      allowed.delete(id)
-      if (workspace === null) yield* workspaces.leave({ workspace: null, folder, branch })
+      for (const known of [allowed, cited, alone, held]) known.delete(id)
+      // A run it started may still work there.
+      if (workspace === null && !(yield* parts.worksIn(folder)))
+        yield* workspaces.leave({ workspace: null, folder, branch })
       yield* changes.publish
     }),
     order: Effect.fnUntraced(function* (ids: ReadonlyArray<string>) {

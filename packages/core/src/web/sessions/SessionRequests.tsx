@@ -18,6 +18,9 @@ export const SessionRequests = ({ session }: { readonly session: Session }) => {
   )
 }
 
+/** How far “always” goes. What it is about is named by the server, but for what is done here. */
+const ALWAYS = { start: "alwaysStart", this: "alwaysThis", here: "alwaysHere" } as const
+
 const Request = ({
   session,
   request,
@@ -39,21 +42,22 @@ const Request = ({
   const shared = { id: request.id, pending }
   switch (request.kind) {
     case "permission": {
-      const { about, tool, input, always } = request
-      const isOwn = TOOL_NAMES.some((name) => name === tool) || tool.startsWith("daive.")
+      const { about, tool, input, scope, always } = request
+      const isTool = scope === "here" || TOOL_NAMES.some((name) => name === tool)
       return (
         <PermissionRequest
           {...shared}
           // What a plugin does is said with what it changes; a tool, by its name alone.
-          title={isOwn ? lookOf(tool).title : text(about)}
+          title={isTool ? lookOf(tool).title : text(about)}
           onAllow={() => void answer({ type: "yes" })}
           always={
             always.length === 0
               ? undefined
               : {
-                  label: tool.startsWith("daive.")
-                    ? t("alwaysHere")
-                    : t("alwaysAllow", { what: always.join(", ") }),
+                  label:
+                    scope === "rules"
+                      ? t("alwaysAllow", { what: always.join(", ") })
+                      : t(ALWAYS[scope]),
                   onAllow: () => void answer({ type: "always" }),
                 }
           }

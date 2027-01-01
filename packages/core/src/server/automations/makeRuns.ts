@@ -26,6 +26,7 @@ import {
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
 import type { Permission } from "../../shared/permission.ts"
 import type { ClaudeCode } from "../claude/ClaudeCode.ts"
+import { cut } from "../cut.ts"
 import type { Data } from "../data/makeData.ts"
 import type { Stores } from "../work/makeStores.ts"
 import { type AutomationHub, offerOf, readInput } from "./AutomationHub.ts"
@@ -264,7 +265,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
           kind: "text",
           id: randomUUID(),
           at,
-          text: text.length > TEXT_KEPT ? `${text.slice(0, TEXT_KEPT)}…` : text,
+          text: cut(text, TEXT_KEPT),
         })),
       )
     })
@@ -407,6 +408,10 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
   return {
     all: Effect.map(kept.get, (runs) => runs.map(summaryOf)),
     find,
+    worksIn: (folder: string) =>
+      Effect.map(kept.get, (runs) =>
+        runs.some((run) => run.status === "running" && run.folder === folder),
+      ),
     start: Effect.fn("runs.start")(function* (job: Job) {
       const id = yield* record(job, job.at)
       const outputs = yield* Deferred.make<Schema.Json, Failure>()

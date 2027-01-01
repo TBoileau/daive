@@ -13,6 +13,7 @@ import type {
   SessionMode,
   SessionRequest,
   ThreadEntry,
+  Told,
 } from "../../shared/sessions.ts"
 import type { ToolRules } from "../../shared/toolRules.ts"
 import type { ToolOffer } from "./actionServer.ts"
@@ -127,12 +128,17 @@ export interface Words {
   readonly page: { readonly href: string; readonly title: string } | null
   /** All there is to know of what the session is about, with the first words. */
   readonly item: string | null
+  /** What was said without the person since their last words, and not heard yet. */
+  readonly told?: ReadonlyArray<Told>
 }
 
 /** A conversation under way. */
 export interface Talk {
   readonly say: (words: Words) => Effect.Effect<void>
-  readonly interrupt: Effect.Effect<void, Failure>
+  /** Stops its turn. Gives those of `queued`, by their id, that it will not read either. */
+  readonly interrupt: (
+    queued: ReadonlyArray<string>,
+  ) => Effect.Effect<ReadonlyArray<string>, Failure>
   readonly setModel: (model: string | null) => Effect.Effect<void, Failure>
   readonly setMode: (mode: SessionMode) => Effect.Effect<void, Failure>
   readonly commands: Effect.Effect<ReadonlyArray<SessionCommand>, Failure>

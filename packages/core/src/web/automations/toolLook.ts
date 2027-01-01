@@ -3,13 +3,18 @@ import { useLoadable } from "@daive/sdk/web"
 import { useText } from "@daive/ui/i18n/react"
 import type { LucideIcon } from "@daive/ui/types"
 import {
+  BookOpen,
   Bot,
   CalendarClock,
+  CircleStop,
   FileText,
   Globe,
   ListTodo,
   MessageCircle,
+  Play,
   Plug,
+  Search,
+  Send,
   Sparkles,
   Terminal,
   Zap,
@@ -38,6 +43,16 @@ export const TOOL_ICONS: Readonly<Record<ToolGroup, LucideIcon>> = {
   claude: Sparkles,
 }
 
+/** What every session does with the rest of Daive: `daive.launch`. */
+const OWN = new Map<string, { readonly words: OwnWords; readonly icon: LucideIcon }>([
+  ["find", { words: "toolFind", icon: Search }],
+  ["read", { words: "toolRead", icon: BookOpen }],
+  ["launch", { words: "toolLaunch", icon: Play }],
+  ["tell", { words: "toolTell", icon: Send }],
+  ["stop", { words: "toolStop", icon: CircleStop }],
+])
+type OwnWords = "toolFind" | "toolRead" | "toolLaunch" | "toolTell" | "toolStop"
+
 const groupOf = (tool: string) =>
   TOOL_GROUPS.find((group) => (TOOLS[group] as ReadonlyArray<string>).includes(tool))
 
@@ -52,7 +67,12 @@ export const useToolLook = () => {
     if (group !== undefined) return named(ToolMessages.text(tool as Tool), TOOL_ICONS[group])
     const [first = "", plugin = "", request] = tool.split(".")
     if (first === "daive") {
-      if (request === undefined) return named(SessionsMessages.text("showsPage"), Sparkles)
+      if (request === undefined) {
+        const own = OWN.get(plugin)
+        return own === undefined
+          ? named(SessionsMessages.text("showsPage"), Sparkles)
+          : named(SessionsMessages.text(own.words), own.icon)
+      }
       return named({ literal: sentenceOf(request) }, icons.get(plugin) ?? Sparkles)
     }
     const action = actions?.find(({ id }) => id === tool)

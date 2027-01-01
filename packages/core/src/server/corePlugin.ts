@@ -1,10 +1,10 @@
 import type { Text } from "@daive/sdk/i18n"
 import { defineServerPlugin } from "@daive/sdk/server"
-import { Clock, Effect, Exit } from "effect"
+import { Effect } from "effect"
 import { core } from "../shared/core.ts"
 import type { ChangeHub } from "./ChangeHub.ts"
-import type { ClaudeCode } from "./claude/ClaudeCode.ts"
 import type { ClaudeSettings } from "./claude/ClaudeSettings.ts"
+import type { KeptQuotas } from "./claude/keptQuotas.ts"
 import type { PluginHost } from "./Plugins.ts"
 import type { SettingsStore } from "./settings/SettingsStore.ts"
 import type { WaitingList } from "./WaitingList.ts"
@@ -14,7 +14,7 @@ export interface CoreParts {
   readonly hub: ChangeHub["Service"]
   readonly settings: SettingsStore["Service"]
   readonly waiting: WaitingList["Service"]
-  readonly claude: ClaudeCode["Service"]
+  readonly quotas: KeptQuotas
   readonly claudeSettings: ClaudeSettings["Service"]
   /** The name of the project, its folder's. */
   readonly project: string
@@ -24,17 +24,10 @@ export interface CoreParts {
 
 /** What the core answers to its own pages. */
 export const corePlugin = (parts: CoreParts) => {
-  const { hub, settings, waiting, claude, claudeSettings, plugins } = parts
+  const { hub, settings, waiting, claudeSettings, plugins } = parts
   return defineServerPlugin(core, () =>
     core.rpcs.toLayer(
       Effect.gen(function* () {
-        // Each read starts a process: one serves every page that asks again. A failed one is tried again when asked.
-        const [quotas] = yield* Effect.cachedInvalidateWithTTL(
-          Effect.zip(claude.quotas, Clock.currentTimeMillis).pipe(
-            Effect.map(([windows, readAt]) => ({ windows, readAt })),
-          ),
-          (exit) => (Exit.isSuccess(exit) ? "4 minutes" : 0),
-        )
         return {
           ListPlugins: () =>
             Effect.succeed({
@@ -58,7 +51,7 @@ export const corePlugin = (parts: CoreParts) => {
           SaveSettings: ({ plugin, values }) => settings.save(plugin, values),
           SaveSecret: ({ plugin, name, value }) => settings.saveSecret(plugin, name, value),
           ListWaiting: () => waiting.all,
-          ReadQuotas: () => quotas,
+          ReadQuotas: () => parts.quotas,
           WatchChanges: () => hub.changes,
         }
       }),
