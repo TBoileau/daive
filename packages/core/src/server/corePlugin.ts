@@ -6,18 +6,20 @@ import type { ChangeHub } from "./ChangeHub.ts"
 import type { ClaudeCode } from "./claude/ClaudeCode.ts"
 import type { StartedPlugin } from "./Plugins.ts"
 import type { SettingsStore } from "./settings/SettingsStore.ts"
+import type { WaitingList } from "./WaitingList.ts"
 
 /** What the core answers with. */
 export interface CoreParts {
   readonly hub: ChangeHub["Service"]
   readonly settings: SettingsStore["Service"]
+  readonly waiting: WaitingList["Service"]
   readonly claude: ClaudeCode["Service"]
   readonly plugins: ReadonlyArray<StartedPlugin>
   readonly configProblem: Text | null
 }
 
 /** What the core answers to its own pages. */
-export const corePlugin = ({ hub, settings, claude, plugins, configProblem }: CoreParts) =>
+export const corePlugin = ({ hub, settings, waiting, claude, plugins, configProblem }: CoreParts) =>
   defineServerPlugin(core, () =>
     core.rpcs.toLayer(
       Effect.gen(function* () {
@@ -41,6 +43,7 @@ export const corePlugin = ({ hub, settings, claude, plugins, configProblem }: Co
             }),
           ReadSettings: ({ plugin }) => settings.read(plugin),
           SaveSettings: ({ plugin, values }) => settings.save(plugin, values),
+          ListWaiting: () => waiting.all,
           ReadQuotas: () => quotas,
           WatchChanges: () => hub.changes,
         }

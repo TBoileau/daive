@@ -1,4 +1,5 @@
 import type { UiContribution } from "@daive/sdk/contracts/ui"
+import type { Text } from "@daive/sdk/i18n"
 import type { WebPlugin } from "@daive/sdk/web"
 import { createContext, use } from "react"
 import { badgesAtom, navGroups } from "./navigation.ts"
@@ -25,6 +26,7 @@ export const assemble = (core: UiContribution, plugins: ReadonlyArray<WebPlugin>
     backgrounds: contributions.flatMap((one) =>
       one.background === undefined ? [] : [one.background],
     ),
+    names: new Map<string, Text>(plugins.map(({ plugin }) => [plugin.id, plugin.name])),
     /** By plugin: how it is connected, and whether it has settings. */
     setups: new Map(
       plugins.flatMap(({ plugin, contribution: { setup } }) =>

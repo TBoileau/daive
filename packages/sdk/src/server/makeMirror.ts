@@ -1,0 +1,170 @@
+import { Clock, type Duration, Effect, FiberMap, Schema, Semaphore, Stream } from "effect"
+import type { Text } from "../i18n/index.ts"
+import { Failure } from "../plugin/index.ts"
+import { type Contract, Contracts } from "./Contracts.ts"
+import { Changes, Documents } from "./services.ts"
+
+/** What a mirror asks of a source: everything it has that matters here. */
+export interface Mirrored<Item> {
+  readonly id: string
+  readonly name: Text
+  readonly list: Effect.Effect<ReadonlyArray<Item>, Failure>
+  /** Says when to read it again, for a source that knows; it is read from time to time anyway. */
+  readonly changes?: Stream.Stream<unknown>
+}
+
+/** What was last read from a source, and why it is not fresher. */
+export interface Feed<Item, Source> {
+  readonly source: Source
+  readonly items: ReadonlyArray<Item>
+  /** In ms since the epoch; `null` before the first read. */
+  readonly readAt: number | null
+  readonly problem: Text | null
+}
+
+export interface Mirror<Item, Source> {
+  readonly feeds: Effect.Effect<ReadonlyArray<Feed<Item, Source>>>
+  /** The item, and the source it comes from. */
+  readonly find: (
+    id: string,
+  ) => Effect.Effect<{ readonly item: Item; readonly source: Source }, Failure>
+  /** Reads every source now. A source that fails keeps what it had. */
+  readonly refresh: Effect.Effect<void>
+  /** What a source answered to a change made here: shown without reading it all again. */
+  readonly put: (source: string, item: Item) => Effect.Effect<void, Failure>
+}
+
+interface Reader<Source> {
+  readonly source: Source
+  readonly lock: Semaphore.Semaphore
+  /** How many items were `put`: a list asked before one of them does not have it. */
+  puts: number
+  problem: Text | null
+}
+
+/**
+ * A copy of what the sources of a contract hold, read from time to time and kept in a file: pages
+ * show it at once, and still do when a source no longer answers.
+ */
+export const makeMirror = Effect.fn("makeMirror")(function* <
+  Item extends { readonly id: string },
+  Encoded,
+  Source extends Mirrored<Item>,
+>(options: {
+  /** The document it is kept in. */
+  readonly name: string
+  readonly contract: Contract<Source>
+  readonly item: Schema.Codec<Item, Encoded>
+  readonly every: Duration.Input
+  /** After each read and each change. */
+  readonly onChange?: (feeds: ReadonlyArray<Feed<Item, Source>>) => Effect.Effect<void>
+}) {
+  const contracts = yield* Contracts
+  const changes = yield* Changes
+  const documents = yield* Documents
+  const kept = yield* documents.open(
+    options.name,
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({ items: Schema.Array(options.item), readAt: Schema.Number }),
+    ),
+    {},
+  )
+  const readers = new Map<string, Reader<Source>>()
+  const fibers = yield* FiberMap.make<string>()
+
+  const feeds = Effect.map(kept.get, (all) =>
+    [...readers.values()].map(
+      ({ source, problem }): Feed<Item, Source> => ({
+        source,
+        items: all[source.id]?.items ?? [],
+        readAt: all[source.id]?.readAt ?? null,
+        problem,
+      }),
+    ),
+  )
+  const tell = Effect.gen(function* () {
+    if (options.onChange !== undefined) yield* options.onChange(yield* feeds)
+    yield* changes.publish
+  })
+
+  const read = (reader: Reader<Source>) =>
+    Effect.gen(function* () {
+      const { source } = reader
+      let puts: number
+      let items: ReadonlyArray<Item>
+      do {
+        puts = reader.puts
+        items = yield* source.list
+      } while (puts !== reader.puts)
+      const readAt = yield* Clock.currentTimeMillis
+      yield* kept.update((all) => ({ ...all, [source.id]: { items, readAt } }))
+      reader.problem = null
+    }).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          reader.problem = failure.reason
+        }),
+      ),
+      Effect.andThen(tell),
+      reader.lock.withPermit,
+    )
+
+  const follow = Effect.fnUntraced(function* (sources: ReadonlyArray<Source>) {
+    for (const [id, { source }] of readers) {
+      if (sources.includes(source)) continue
+      readers.delete(id)
+      yield* FiberMap.remove(fibers, id)
+      yield* tell
+    }
+    for (const source of sources) {
+      if (readers.has(source.id)) continue
+      const reader = { source, lock: yield* Semaphore.make(1), puts: 0, problem: null }
+      readers.set(source.id, reader)
+      yield* Stream.tick(options.every).pipe(
+        Stream.merge(source.changes ?? Stream.empty),
+        Stream.runForEach(() => read(reader)),
+        FiberMap.run(fibers, source.id),
+      )
+    }
+  })
+  const followed = Effect.flatMap(contracts.sources(options.contract), follow)
+  yield* followed
+  yield* contracts.changes(options.contract).pipe(Stream.runForEach(follow), Effect.forkScoped)
+
+  const mirror: Mirror<Item, Source> = {
+    feeds,
+    find: Effect.fnUntraced(function* (id) {
+      for (const { source, items } of yield* feeds) {
+        const item = items.find((one) => one.id === id)
+        if (item !== undefined) return { item, source }
+      }
+      return yield* Failure.of(`Nothing here is called "${id}".`)
+    }),
+    refresh: followed.pipe(
+      Effect.andThen(
+        Effect.suspend(() =>
+          Effect.forEach([...readers.values()], read, { concurrency: "unbounded", discard: true }),
+        ),
+      ),
+    ),
+    put: Effect.fnUntraced(function* (id, item) {
+      const reader = readers.get(id)
+      if (reader !== undefined) reader.puts += 1
+      const now = yield* Clock.currentTimeMillis
+      yield* kept.update((all) => {
+        const { items, readAt } = all[id] ?? { items: [], readAt: now }
+        const known = items.some((one) => one.id === item.id)
+        return {
+          ...all,
+          [id]: {
+            items: known ? items.map((one) => (one.id === item.id ? item : one)) : [item, ...items],
+            readAt,
+          },
+        }
+      })
+      yield* tell
+    }),
+  }
+  return mirror
+})

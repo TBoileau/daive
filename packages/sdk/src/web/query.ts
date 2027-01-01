@@ -1,7 +1,7 @@
 import { Loadable, toast } from "@daive/ui"
 import { useText } from "@daive/ui/i18n/react"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { Cause, Exit } from "effect"
+import { Cause, Exit, Option } from "effect"
 import { AsyncResult, type Atom } from "effect/reactivity"
 import { Failure } from "../plugin/index.ts"
 
@@ -21,7 +21,9 @@ export const useLoadable = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>
           : undefined,
       ),
   })
-  return { state, retry }
+  /** What was last read, for what stands outside of `AsyncContent`. */
+  const value = Option.getOrUndefined(AsyncResult.value(result))
+  return { state, value, retry }
 }
 
 /**

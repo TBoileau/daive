@@ -14,6 +14,7 @@ import { isLocal } from "./LocalOnly.ts"
 import { CONFIG_FILE, loadConfig } from "./loadConfig.ts"
 import { startPlugins, startServerPlugin } from "./Plugins.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
+import { WaitingList } from "./WaitingList.ts"
 import { serveWeb } from "./web.ts"
 import { type NodeHandler, webHandler } from "./webHandler.ts"
 
@@ -57,6 +58,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
   const parts = {
     hub: yield* ChangeHub,
     settings: yield* SettingsStore,
+    waiting: yield* WaitingList,
     claude: yield* ClaudeCode,
     plugins,
     configProblem: problem,
@@ -84,7 +86,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
 
 /** What every plugin shares. */
 const Shared = Layer.mergeAll(
-  SettingsStore.layer.pipe(Layer.provideMerge(ChangeHub.layer)),
+  Layer.mergeAll(SettingsStore.layer, WaitingList.layer).pipe(Layer.provideMerge(ChangeHub.layer)),
   Contracts.layer,
   FetchHttpClient.layer,
   RpcSerialization.layerNdjson,

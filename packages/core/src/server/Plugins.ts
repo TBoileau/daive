@@ -6,11 +6,13 @@ import {
   PluginContext,
   type ServerPlugin,
   Settings,
+  Waiting,
 } from "@daive/sdk/server"
 import { Effect, Exit, Layer, Path, Scope } from "effect"
 import { ChangeHub } from "./ChangeHub.ts"
 import { fileDocuments, STATE_FOLDER } from "./FileDocuments.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
+import { WaitingList } from "./WaitingList.ts"
 
 /** A plugin of the config, once Daive tried to start it. */
 export interface StartedPlugin {
@@ -41,6 +43,10 @@ const servicesOf = (plugin: AnyPlugin, { projectFolder, stateFolder, fixed }: Pl
         Layer.effect(
           Changes,
           Effect.map(ChangeHub, (hub) => Changes.of({ publish: hub.publish(plugin.id) })),
+        ),
+        Layer.effect(
+          Waiting,
+          Effect.map(WaitingList, (list) => list.of(plugin.id)),
         ),
         fileDocuments(stateFolder, plugin.id),
       ),
