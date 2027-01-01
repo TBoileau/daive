@@ -32,6 +32,13 @@ export const notes = definePlugin("notes", {
     tags: { kind: "list", label: literal("Tags"), pattern: "^[a-z]+$", initial: [] },
     key: { kind: "secret", label: literal("Key") },
   },
+  templates: {
+    one: {
+      ...{ name: literal("One note"), description: literal("A note."), icon: "sticky-note" },
+      when: "To show a note.",
+      inputs: { note: { kind: "reference", of: "note", label: literal("Note") } },
+    },
+  },
   events: { added: { title: literal("A note is written"), store: notesStore.id } },
   rpcs: RpcGroup.make(
     Rpc.make("ListNotes", { success: Schema.Array(Schema.String) }).pipe(reads("The notes.")),

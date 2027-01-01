@@ -1,5 +1,6 @@
 import type { NavigationSection } from "@daive/sdk/contracts/ui"
 import { countBadge } from "@daive/sdk/web"
+import { viewHref } from "@daive/sdk/work"
 import { actionIconOf } from "@daive/ui"
 import { Atom } from "effect/reactivity"
 import { WorkMessages } from "../../shared/workMessages.ts"
@@ -14,7 +15,7 @@ export const viewsSection: NavigationSection = {
     get(shownViewsAtom).map(({ view, store, count }) => ({
       label: view.name,
       icon: actionIconOf(store.icon),
-      path: `${store.href}?view=${encodeURIComponent(view.id)}`,
+      path: viewHref(store, view.id),
       badge: countBadge(count, ({ total }) => total),
     })),
   ),

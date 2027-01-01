@@ -1,6 +1,12 @@
 import { Text } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
-import { type Contracts, Documents, type ReferenceKind, referenceContract } from "@daive/sdk/server"
+import {
+  type Contracts,
+  Documents,
+  foundIn,
+  type ReferenceKind,
+  referenceContract,
+} from "@daive/sdk/server"
 import { PREFIX, type Reference, referencesIn, searchReferences, writtenAs } from "@daive/sdk/work"
 import { Effect, Schema, Stream } from "effect"
 import type { Cited } from "../../shared/work.ts"
@@ -125,6 +131,14 @@ export const makeReferences = Effect.fn("makeReferences")(function* ({
     read: Effect.fnUntraced(function* (prefix: string, id: string) {
       const kind = yield* kindOf(prefix, "read")
       return yield* kind.read(id, yield* data.named)
+    }),
+    /** The id a page asks by, of what is called `id`, or cited as `@prefix/id`. */
+    idOf: Effect.fnUntraced(function* (prefix: string, id: string) {
+      const kind = yield* kindOf(prefix, "list")
+      const [cited] = referencesIn(id)
+      const asked = cited?.prefix === prefix && cited.from === 0 ? cited.id : id
+      if (kind.idOf !== undefined) return yield* kind.idOf(asked)
+      return (yield* foundIn(yield* kind.all, asked)).id
     }),
     /** The item of a store it is. */
     item: Effect.fnUntraced(function* (prefix: string, id: string) {

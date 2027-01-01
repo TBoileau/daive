@@ -1,5 +1,7 @@
 import { literal } from "@daive/sdk/i18n"
+import { Failure } from "@daive/sdk/plugin"
 import { foundIn, quoted, type ReferenceKind, serveReferences } from "@daive/sdk/server"
+import { viewHref } from "@daive/sdk/work"
 import { Effect } from "effect"
 import { hookHref, type Run, runHref, stateOf } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
@@ -14,7 +16,7 @@ import type { Hooks } from "../automations/makeHooks.ts"
 import type { Runs } from "../automations/makeRuns.ts"
 import type { Data } from "../data/makeData.ts"
 import type { Sessions } from "../sessions/makeSessions.ts"
-import { shortOf } from "../shortOf.ts"
+import { byShort, shortOf } from "../shortOf.ts"
 import type { Stores } from "../work/makeStores.ts"
 import type { Workspaces } from "../work/Workspaces.ts"
 import type { MayRead } from "./mayRead.ts"
@@ -46,12 +48,22 @@ interface Parts {
   readonly mayRead: MayRead
 }
 
+/** They are cited by the start of their id, and asked by all of it. */
+const wholeId = (all: Effect.Effect<ReadonlyArray<{ readonly id: string }>>) => (id: string) =>
+  Effect.flatMap(all, (all) => {
+    const found = byShort(all, id)
+    return found === undefined
+      ? Effect.fail(Failure.of(`Nothing here is called "${id}".`))
+      : Effect.succeed(found.id)
+  })
+
 /** What belongs to the core and can be pointed at. Secrets are never there. */
 const kindsOf = (parts: Parts): ReadonlyArray<ReferenceKind> => {
   const { sessions, runs, workspaces, hooks, events, data, stores } = parts
   return [
     {
       ...{ prefix: "session", name: SessionsMessages.text("session"), icon: "messages-square" },
+      idOf: wholeId(sessions.all),
       all: Effect.map(sessions.all, (all) =>
         all
           .filter(({ title }) => title !== "")
@@ -71,6 +83,7 @@ const kindsOf = (parts: Parts): ReadonlyArray<ReferenceKind> => {
     },
     {
       ...{ prefix: "run", name: AutomationsMessages.text("oneRun"), icon: "history" },
+      idOf: wholeId(runs.all),
       all: Effect.map(runs.all, (all) =>
         all.map((run) => ({
           ...{ ...PLAIN, id: shortOf(run.id), state: stateOf(run), href: runHref(run.id) },
@@ -176,7 +189,7 @@ const viewsIn = (stores: Stores): ReferenceKind["all"] =>
             {
               ...{ ...PLAIN, id, detail: name, icon: info.icon },
               title: id,
-              href: `${info.href}?view=${encodeURIComponent(id)}`,
+              href: viewHref(info, id),
             },
           ]
     })

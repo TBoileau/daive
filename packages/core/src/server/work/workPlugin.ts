@@ -15,6 +15,7 @@ import type { Sessions } from "../sessions/makeSessions.ts"
 import type { Launcher } from "./makeLauncher.ts"
 import type { References } from "./makeReferences.ts"
 import type { Stores } from "./makeStores.ts"
+import type { Templates } from "./makeTemplates.ts"
 import type { MayRead } from "./mayRead.ts"
 import type { Workspaces } from "./Workspaces.ts"
 
@@ -36,6 +37,7 @@ export const workPlugin = (parts: {
   readonly workspaces: Workspaces
   readonly stores: Stores
   readonly references: References
+  readonly templates: Templates
   readonly data: Data
   readonly launcher: Launcher
   readonly runs: Runs
@@ -48,6 +50,7 @@ export const workPlugin = (parts: {
     workspaces,
     stores,
     references,
+    templates,
     data,
     launcher,
     runs,
@@ -57,6 +60,8 @@ export const workPlugin = (parts: {
     work.rpcs.toLayer({
       ListStores: () => stores.all,
       ListViews: () => stores.views,
+      ListTemplates: () => templates.all,
+      CheckTemplate: ({ template, inputs }) => templates.check(template, inputs),
       SaveView: ({ id, was, ...view }) => stores.saveView(id, was, view),
       RemoveView: ({ id }) => stores.removeView(id),
       ListWorkspaces: () =>
@@ -137,8 +142,8 @@ export const workPlugin = (parts: {
       ListWorktrees: ({ id }) => workspaces.worktrees(id),
       RemoveWorktree: ({ id, path, force }) => workspaces.removeWorktree(id, path, force),
       ListFolders: ({ path }) => workspaces.folders(path),
-      ListItems: ({ store, conditions, most }) =>
-        Effect.andThen(mayRead(store, "list"), stores.items(store, conditions, most)),
+      ListItems: ({ store, view, conditions, most }) =>
+        Effect.andThen(mayRead(store, "list"), stores.items(store, conditions, most, view)),
       ReadItem: ({ store, id }) =>
         Effect.gen(function* () {
           yield* mayRead(store, "read")

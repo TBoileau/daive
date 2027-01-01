@@ -1,14 +1,6 @@
 import { Text } from "@daive/sdk/i18n"
 import { definePlugin, Failure, personal, reads, writes } from "@daive/sdk/plugin"
-import {
-  Condition,
-  Reference,
-  StoreItem,
-  WORK,
-  Workspace,
-  WorkspaceRule,
-  workRpcs,
-} from "@daive/sdk/work"
+import { Reference, StoreItem, WORK, Workspace, WorkspaceRule, workRpcs } from "@daive/sdk/work"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { WorkMessages } from "./workMessages.ts"
@@ -111,15 +103,6 @@ export const work = definePlugin(WORK, {
         },
         success: Schema.Array(Cited),
       }).pipe(personal()),
-      Rpc.make("ListItems", {
-        payload: {
-          store: Schema.String,
-          conditions: Schema.Array(Condition),
-          most: Schema.Number,
-        },
-        success: Schema.Struct({ items: Schema.Array(StoreItem), total: Schema.Number }),
-        error: Failure,
-      }).pipe(reads("The items of a store of which every condition is true.")),
       Rpc.make("ReadItem", {
         payload: { store: Schema.String, id: Schema.String },
         success: Schema.Struct({ item: StoreItem, text: Schema.String }),

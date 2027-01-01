@@ -1,5 +1,6 @@
 import { literal } from "@daive/sdk/i18n"
-import { defineWebPlugin } from "@daive/sdk/web"
+import { defineWebPlugin, TemplateBox } from "@daive/sdk/web"
+import { Loadable } from "@daive/ui"
 import { StickyNote } from "lucide-react"
 import { notes } from "./plugin.ts"
 
@@ -12,5 +13,12 @@ export default defineWebPlugin(notes, {
       title: literal("Note"),
     },
   ],
+  templates: {
+    one: ({ inputs: { note } }) => (
+      <TemplateBox title={`Note ${note}`} state={Loadable.ready(note)} errorTitle="">
+        {() => <p>It is note {note}</p>}
+      </TemplateBox>
+    ),
+  },
   navigation: [{ label: literal("Notes"), icon: StickyNote }],
 })

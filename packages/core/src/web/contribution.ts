@@ -1,8 +1,17 @@
 import type { UiContribution } from "@daive/sdk/contracts/ui"
-import { countBadge, RunnableMessages, SdkMessages, workspacesAtom } from "@daive/sdk/web"
+import {
+  countBadge,
+  defineWebPlugin,
+  RunnableMessages,
+  SdkMessages,
+  workspacesAtom,
+  workTemplates,
+} from "@daive/sdk/web"
+import { WorkTemplatesMessages } from "@daive/sdk/work"
 import { Braces, FolderGit2, House, Variable } from "lucide-react"
 import { DataMessages } from "../shared/dataMessages.ts"
 import { CoreMessages } from "../shared/messages.ts"
+import { work as workPlugin } from "../shared/work.ts"
 import { WorkMessages } from "../shared/workMessages.ts"
 import { PermissionsPage } from "./automations/PermissionsPage.tsx"
 import { schemasAtom, variablesAtom } from "./data/client.ts"
@@ -28,6 +37,9 @@ const words = CoreMessages.text
 const work = WorkMessages.text
 const data = DataMessages.text
 
+/** What draws the templates of any store and of what runs. */
+export const workWeb = defineWebPlugin(workPlugin, { templates: workTemplates })
+
 /** What the core itself brings to the interface, declared as anyone else would. */
 export const coreContribution = {
   catalogs: [
@@ -37,6 +49,7 @@ export const coreContribution = {
     RunnableMessages,
     WorkMessages,
     DataMessages,
+    WorkTemplatesMessages,
   ],
   pages: [
     { path: "/", component: HomePage, title: words("home") },

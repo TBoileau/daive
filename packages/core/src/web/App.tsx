@@ -1,11 +1,11 @@
-import { SourceIcons, type WebPlugin } from "@daive/sdk/web"
+import { SourceIcons, TemplateComponents, type WebPlugin } from "@daive/sdk/web"
 import { componentsCatalogs, Toaster, TooltipProvider, toast } from "@daive/ui"
 import { CatalogRegistry } from "@daive/ui/i18n"
 import { I18nProvider, useT } from "@daive/ui/i18n/react"
 import { useEffect, useState } from "react"
 import { CoreMessages } from "../shared/messages.ts"
 import { automationsWeb } from "./automations/index.tsx"
-import { coreContribution } from "./contribution.ts"
+import { coreContribution, workWeb } from "./contribution.ts"
 import type { FailedPlugin } from "./plugins/loadPlugins.ts"
 import { sessionsWeb } from "./sessions/index.tsx"
 import { AppContext, assemble } from "./shell/app.ts"
@@ -23,7 +23,7 @@ export const App = ({
   readonly failed?: ReadonlyArray<FailedPlugin>
 }) => {
   const [{ app, registry }] = useState(() => {
-    const app = assemble(coreContribution, [sessionsWeb, automationsWeb, ...plugins], idle)
+    const app = assemble(coreContribution, [workWeb, sessionsWeb, automationsWeb, ...plugins], idle)
     const registry = new CatalogRegistry()
     for (const catalog of new Set([...componentsCatalogs, ...app.catalogs]))
       registry.register(catalog)
@@ -34,7 +34,9 @@ export const App = ({
       <TooltipProvider>
         <AppContext value={app}>
           <SourceIcons value={app.icons}>
-            <Shell />
+            <TemplateComponents value={app.templates}>
+              <Shell />
+            </TemplateComponents>
           </SourceIcons>
         </AppContext>
         <FailedPlugins failed={failed} />
