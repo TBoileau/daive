@@ -6,10 +6,10 @@ import { fileDocuments } from "./FileDocuments.ts"
 
 const Visit = Schema.Struct({ at: Schema.Date })
 
-/** Opens the document of a plugin, in a project folder that outlives the plugin. */
-const openIn = (projectFolder: string) =>
+/** Opens the document of a plugin, in a folder that outlives the plugin. */
+const openIn = (stateFolder: string) =>
   Documents.use((documents) => documents.open("visits", Schema.Array(Visit), [])).pipe(
-    Effect.provide(fileDocuments(projectFolder, "notes")),
+    Effect.provide(fileDocuments(stateFolder, "notes")),
   )
 
 describe("the documents of a plugin", () => {
@@ -29,7 +29,7 @@ describe("the documents of a plugin", () => {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const folder = yield* fs.makeTempDirectoryScoped()
-      const file = path.join(folder, ".daive/notes/visits.json")
+      const file = path.join(folder, "notes/visits.json")
       yield* fs.makeDirectory(path.dirname(file), { recursive: true })
       yield* fs.writeFileString(file, "{ torn")
       assert.deepStrictEqual(yield* (yield* openIn(folder)).get, [])
@@ -43,7 +43,7 @@ describe("the documents of a plugin", () => {
       const folder = yield* fs.makeTempDirectoryScoped()
       const document = yield* openIn(folder)
       // A file where its folder should be.
-      yield* fs.writeFileString(`${folder}/.daive`, "")
+      yield* fs.writeFileString(`${folder}/notes`, "")
       const failure = yield* Effect.flip(document.update(() => [{ at: new Date(0) }]))
       assert.include(failure.message, "could not be written")
       assert.deepStrictEqual(yield* document.get, [])

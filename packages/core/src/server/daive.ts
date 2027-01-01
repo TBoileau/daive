@@ -7,10 +7,13 @@ import { FetchHttpClient, HttpServerRequest, HttpServerResponse } from "effect/h
 import { RpcSerialization } from "effect/rpc"
 import { core } from "../shared/core.ts"
 import { ChangeHub } from "./ChangeHub.ts"
+import { AgentSdk } from "./claude/AgentSdk.ts"
+import { ClaudeCode } from "./claude/ClaudeCode.ts"
 import { corePlugin } from "./corePlugin.ts"
 import { isLocal } from "./LocalOnly.ts"
 import { CONFIG_FILE, loadConfig } from "./loadConfig.ts"
 import { startPlugins, startServerPlugin } from "./Plugins.ts"
+import { SettingsStore } from "./settings/SettingsStore.ts"
 import { serveWeb } from "./web.ts"
 import { type NodeHandler, webHandler } from "./webHandler.ts"
 
@@ -33,7 +36,11 @@ const guarded =
 
 export interface DaiveOptions {
   readonly projectFolder: string
+  /** Where Daive keeps what follows the person from one project to another. */
+  readonly homeFolder: string
   readonly port?: number
+  /** Another Claude Code than the one of this computer: a simulated one, for a demo or a test. */
+  readonly claude?: Layer.Layer<ClaudeCode>
 }
 
 const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
@@ -47,11 +54,23 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     ),
   )
   const plugins = yield* startPlugins(config.plugins ?? [], projectFolder)
-  const hub = yield* ChangeHub
-  const coreApp = yield* startServerPlugin(corePlugin(hub, plugins, problem), {}, projectFolder)
+  const parts = {
+    hub: yield* ChangeHub,
+    settings: yield* SettingsStore,
+    claude: yield* ClaudeCode,
+    plugins,
+    configProblem: problem,
+  }
+  const coreApp = yield* startServerPlugin(core, corePlugin(parts), {
+    projectFolder,
+    stateFolder: options.homeFolder,
+    options: {},
+    fixed: {},
+  })
 
-  const apps = new Map([[core.id as string, coreApp]])
+  const apps = new Map<string, PluginApp>()
   for (const { app, entry } of plugins) if (app !== null) apps.set(entry.plugin.id, app)
+  if (coreApp !== null) apps.set(core.id, coreApp)
   return yield* serveWeb({
     port: options.port ?? 8100,
     handler: guarded(webHandler(route(apps))),
@@ -65,7 +84,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
 
 /** What every plugin shares. */
 const Shared = Layer.mergeAll(
-  ChangeHub.layer,
+  SettingsStore.layer.pipe(Layer.provideMerge(ChangeHub.layer)),
   Contracts.layer,
   FetchHttpClient.layer,
   RpcSerialization.layerNdjson,
@@ -76,6 +95,6 @@ const Shared = Layer.mergeAll(
  * with the scope.
  */
 export const startDaive = Effect.fn("startDaive")(function* (options: DaiveOptions) {
-  const shared = yield* Layer.build(Shared)
+  const shared = yield* Layer.build(Layer.merge(Shared, options.claude ?? AgentSdk))
   return yield* Effect.provide(serve(options), shared)
 })

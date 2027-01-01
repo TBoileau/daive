@@ -5,9 +5,10 @@ import { join } from "node:path"
 import { NodeServices } from "@effect/platform-node"
 import { Effect, Exit, Layer, Scope } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { RpcClient, RpcSerialization } from "effect/rpc"
+import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { afterEach, assert, beforeEach, describe, it } from "vitest"
 import { core } from "../shared/core.ts"
+import { FakeClaude } from "../testing/FakeClaude.ts"
 import { notes } from "../testing/notes/plugin.ts"
 import { startDaive } from "./daive.ts"
 
@@ -22,13 +23,15 @@ afterEach(() => rm(projectFolder, { recursive: true, force: true }))
 /** Starts Daive on the project, whose config is `config`, for the time of `use`. */
 const withDaive = async (config: string | null, use: (url: string) => Promise<void>) => {
   if (config !== null) await writeFile(join(projectFolder, "daive.config.ts"), config)
+  const homeFolder = join(projectFolder, "home")
   const scope = Scope.makeUnsafe()
   try {
-    const server = await startDaive({ projectFolder, port: 0 }).pipe(
-      Scope.provide(scope),
-      Effect.provide(NodeServices.layer),
-      Effect.runPromise,
-    )
+    const server = await startDaive({
+      projectFolder,
+      homeFolder,
+      port: 0,
+      claude: FakeClaude,
+    }).pipe(Scope.provide(scope), Effect.provide(NodeServices.layer), Effect.runPromise)
     assert.deepStrictEqual(server.resolvedUrls?.network, [])
     await use(server.resolvedUrls?.local[0] ?? "")
   } finally {
@@ -47,13 +50,21 @@ const ask = (url: string, id: string) =>
     RpcSerialization.layerNdjson,
   ])
 
-const listPlugins = (url: string) =>
+/** Calls the core of the Daive at `url`. */
+const call = <A, E>(
+  url: string,
+  use: (
+    client: RpcClient.FromGroup<typeof core.rpcs, RpcClientError.RpcClientError>,
+  ) => Effect.Effect<A, E>,
+) =>
   RpcClient.make(core.rpcs).pipe(
-    Effect.flatMap((client) => client.ListPlugins()),
+    Effect.flatMap(use),
     Effect.provide(ask(url, "core")),
     Effect.scoped,
     Effect.runPromise,
   )
+
+const listPlugins = (url: string) => call(url, (client) => client.ListPlugins())
 
 const statusOf = (url: string, path: string, headers: Record<string, string>, method = "GET") =>
   new Promise<number | undefined>((resolve, reject) => {
@@ -113,6 +124,33 @@ describe("startDaive", () => {
         assert.include(await styles.text(), "13px")
       },
     ))
+
+  it("keeps what I choose, and lets the config fix a setting", async () => {
+    const config = `import notes from ${NOTES}
+      export default { plugins: [notes({ greeting: "Hi", settings: { loud: true } })] }`
+    await withDaive(config, async (url) => {
+      await call(url, (client) => client.SaveSettings({ plugin: "notes", values: { most: 20 } }))
+      const refused = (values: Record<string, number | boolean>) =>
+        call(url, (client) => Effect.flip(client.SaveSettings({ plugin: "notes", values })))
+      assert.include(String(await refused({ most: 51 })), "cannot be 51")
+      assert.include(String(await refused({ loud: false })), 'fixes "loud"')
+      await call(url, (client) =>
+        client.SaveSettings({ plugin: "core", values: { theme: "dark" } }),
+      )
+    })
+    await withDaive(config, async (url) => {
+      const notes = await call(url, (client) => client.ReadSettings({ plugin: "notes" }))
+      assert.deepStrictEqual(notes.values, { loud: true, most: 20 })
+      assert.deepStrictEqual(notes.fixed, ["loud"])
+      const mine = await call(url, (client) => client.ReadSettings({ plugin: "core" }))
+      assert.deepStrictEqual(mine.values, { theme: "dark", home: "/" })
+      const quotas = await call(url, (client) => client.ReadQuotas())
+      assert.deepStrictEqual(
+        quotas.windows.map(({ used }) => used),
+        [38, 62],
+      )
+    })
+  })
 
   it("says why a plugin does not run, and runs the others", () =>
     withDaive(

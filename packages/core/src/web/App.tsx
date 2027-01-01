@@ -6,7 +6,7 @@ import { useEffect, useState } from "react"
 import { CoreMessages } from "../shared/messages.ts"
 import { coreContribution } from "./contribution.ts"
 import type { FailedPlugin } from "./plugins/loadPlugins.ts"
-import { assemble } from "./shell/app.ts"
+import { AppContext, assemble } from "./shell/app.ts"
 import { Shell } from "./shell/Shell.tsx"
 
 /** The app, with the plugins of the project. */
@@ -27,7 +27,9 @@ export const App = ({
   return (
     <I18nProvider language="en" registry={registry}>
       <TooltipProvider>
-        <Shell app={app} />
+        <AppContext value={app}>
+          <Shell />
+        </AppContext>
         <FailedPlugins failed={failed} />
         <Toaster />
       </TooltipProvider>

@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { copyIssues } from "@daive/ui/i18n"
 import { renderToStaticMarkup } from "react-dom/server"
-import { assert, describe, it } from "vitest"
+import { assert, describe, it, vi } from "vitest"
 import { CoreMessages } from "../shared/messages.ts"
 import notes from "../testing/notes/web.tsx"
 import { App } from "./App.tsx"
+
+// No server here: what the pages ask stays asked.
+vi.stubGlobal("fetch", () => new Promise(() => {}))
 
 const at = (path: string) => {
   history.replaceState(null, "", path)

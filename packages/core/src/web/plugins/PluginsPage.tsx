@@ -16,7 +16,7 @@ import type { PluginStatus } from "../../shared/core.ts"
 import { CoreMessages } from "../../shared/messages.ts"
 import { coreClient } from "../client.ts"
 
-const pluginsAtom = coreClient.query("ListPlugins", undefined)
+export const pluginsAtom = coreClient.query("ListPlugins", undefined)
 
 /** What the project adds to Daive, and what of it does not run. */
 export const PluginsPage = () => {
@@ -58,6 +58,7 @@ export const PluginsPage = () => {
                 getKey={(plugin) => plugin.id}
                 renderRow={(plugin) => (
                   <Row
+                    href={`/plugins/${plugin.id}`}
                     title={text(plugin.name)}
                     meta={text(plugin.problem ?? plugin.description)}
                     trailing={<PluginBadge plugin={plugin} />}
@@ -72,7 +73,8 @@ export const PluginsPage = () => {
   )
 }
 
-const PluginBadge = ({ plugin }: { readonly plugin: PluginStatus }) => {
+/** Whether a plugin runs. */
+export const PluginBadge = ({ plugin }: { readonly plugin: PluginStatus }) => {
   const t = useT(CoreMessages)
   return plugin.problem === null ? (
     <StatusBadge tone="success" icon={CircleCheck} label={t("pluginRuns")} />

@@ -1,9 +1,16 @@
 import type { Text } from "@daive/sdk/i18n"
-import { Failure, type PluginEntry } from "@daive/sdk/plugin"
-import { Changes, type PluginApp, PluginContext, type ServerPlugin } from "@daive/sdk/server"
-import { Effect, Exit, Layer, Scope } from "effect"
+import { type AnyPlugin, Failure, type PluginEntry } from "@daive/sdk/plugin"
+import {
+  Changes,
+  type PluginApp,
+  PluginContext,
+  type ServerPlugin,
+  Settings,
+} from "@daive/sdk/server"
+import { Effect, Exit, Layer, Path, Scope } from "effect"
 import { ChangeHub } from "./ChangeHub.ts"
-import { fileDocuments } from "./FileDocuments.ts"
+import { fileDocuments, STATE_FOLDER } from "./FileDocuments.ts"
+import { SettingsStore } from "./settings/SettingsStore.ts"
 
 /** A plugin of the config, once Daive tried to start it. */
 export interface StartedPlugin {
@@ -13,32 +20,54 @@ export interface StartedPlugin {
   readonly problem: Text | null
 }
 
+/** Where a plugin runs, and what its config says to it. */
+export interface PluginPlace {
+  readonly projectFolder: string
+  /** Where its documents are. */
+  readonly stateFolder: string
+  readonly options: unknown
+  readonly fixed: PluginEntry["fixed"]
+}
+
 /** What `plugin` runs with: each one has its own. */
-const servicesOf = (plugin: string, projectFolder: string) =>
-  Layer.mergeAll(
-    Layer.succeed(PluginContext, PluginContext.of({ id: plugin, projectFolder })),
-    Layer.effect(
-      Changes,
-      Effect.map(ChangeHub, (hub) => Changes.of({ publish: hub.publish(plugin) })),
+const servicesOf = (plugin: AnyPlugin, { projectFolder, stateFolder, fixed }: PluginPlace) =>
+  Layer.effect(
+    Settings,
+    SettingsStore.use((store) => store.open(plugin, fixed)),
+  ).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Layer.succeed(PluginContext, PluginContext.of({ id: plugin.id, projectFolder })),
+        Layer.effect(
+          Changes,
+          Effect.map(ChangeHub, (hub) => Changes.of({ publish: hub.publish(plugin.id) })),
+        ),
+        fileDocuments(stateFolder, plugin.id),
+      ),
     ),
-    fileDocuments(projectFolder, plugin),
   )
 
 /** Starts the server side of one plugin, for as long as the scope is open. */
 export const startServerPlugin = Effect.fn("startServerPlugin")(function* (
-  plugin: ServerPlugin,
-  options: unknown,
-  projectFolder: string,
+  plugin: AnyPlugin,
+  server: ServerPlugin | null,
+  place: PluginPlace,
 ) {
-  const services = yield* Layer.build(servicesOf(plugin.id, projectFolder))
-  return yield* Effect.provide(plugin.start(options), services)
+  const services = yield* Layer.build(servicesOf(plugin, place))
+  return server === null ? null : yield* Effect.provide(server.start(place.options), services)
 })
 
 const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, projectFolder: string) {
   const load = entry.server
-  if (load === undefined) return null
-  const { default: plugin } = yield* Effect.tryPromise({ try: load, catch: Failure.from })
-  return yield* startServerPlugin(plugin, entry.options, projectFolder)
+  const server =
+    load === undefined ? null : yield* Effect.tryPromise({ try: load, catch: Failure.from })
+  const path = yield* Path.Path
+  return yield* startServerPlugin(entry.plugin, server?.default ?? null, {
+    projectFolder,
+    stateFolder: path.join(projectFolder, STATE_FOLDER),
+    options: entry.options,
+    fixed: entry.fixed,
+  })
 })
 
 /**

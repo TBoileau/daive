@@ -1,8 +1,9 @@
 import { Text } from "@daive/sdk/i18n"
-import { definePlugin } from "@daive/sdk/plugin"
+import { definePlugin, Failure, SettingsSpec, SettingValue } from "@daive/sdk/plugin"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { CoreMessages } from "./messages.ts"
+import { Quotas } from "./quotas.ts"
 
 /** A plugin of `daive.config.ts`, and whether it runs. */
 export const PluginStatus = Schema.Struct({
@@ -22,6 +23,28 @@ export const ListPlugins = Rpc.make("ListPlugins", {
   }),
 })
 
+/** What may be chosen for a plugin, what is, and what `daive.config.ts` fixes. */
+export const PluginSettings = Schema.Struct({
+  settings: SettingsSpec,
+  values: Schema.Record(Schema.String, SettingValue),
+  fixed: Schema.Array(Schema.String),
+})
+export type PluginSettings = typeof PluginSettings.Type
+
+export const ReadSettings = Rpc.make("ReadSettings", {
+  payload: { plugin: Schema.String },
+  success: PluginSettings,
+  error: Failure,
+})
+
+export const SaveSettings = Rpc.make("SaveSettings", {
+  payload: { plugin: Schema.String, values: Schema.Record(Schema.String, SettingValue) },
+  error: Failure,
+})
+
+/** How much of my Claude plan is used, read at most once a minute. */
+export const ReadQuotas = Rpc.make("ReadQuotas", { success: Quotas, error: Failure })
+
 /** The id of each plugin that changed, as it does. */
 export const WatchChanges = Rpc.make("WatchChanges", { success: Schema.String, stream: true })
 
@@ -29,5 +52,24 @@ export const WatchChanges = Rpc.make("WatchChanges", { success: Schema.String, s
 export const core = definePlugin("core", {
   name: CoreMessages.text("core"),
   description: CoreMessages.text("coreDescription"),
-  rpcs: RpcGroup.make(ListPlugins, WatchChanges),
+  settings: {
+    theme: {
+      kind: "choice",
+      label: CoreMessages.text("theme"),
+      help: CoreMessages.text("themeHint"),
+      initial: "system",
+      options: [
+        { value: "system", label: CoreMessages.text("themeSystem") },
+        { value: "light", label: CoreMessages.text("themeLight") },
+        { value: "dark", label: CoreMessages.text("themeDark") },
+      ],
+    },
+    home: {
+      kind: "text",
+      label: CoreMessages.text("homeView"),
+      help: CoreMessages.text("homeViewHint"),
+      initial: "/",
+    },
+  },
+  rpcs: RpcGroup.make(ListPlugins, ReadSettings, SaveSettings, ReadQuotas, WatchChanges),
 })
