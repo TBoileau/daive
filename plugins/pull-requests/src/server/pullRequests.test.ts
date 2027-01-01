@@ -1,6 +1,6 @@
 import { literal } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
-import { Contracts } from "@daive/sdk/server"
+import { Contracts, storeContract } from "@daive/sdk/server"
 import { pluginServices, recordAutomation } from "@daive/sdk/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
@@ -87,6 +87,32 @@ describe("pull requests, for scripts and agents", () => {
 })
 
 describe("the pull requests", () => {
+  it.effect("are told whole to Claude, with the branch to work on", () =>
+    Effect.gen(function* () {
+      const repository = "https://acme.test/acme/api"
+      yield* connected([
+        pull("a", { repository }),
+        pull("forked", { repository, fork: true, conflicts: true }),
+        pull("over", { repository, state: "merged" }),
+      ])
+      const [store] = yield* Contracts.use((contracts) => contracts.sources(storeContract))
+      if (store === undefined) return assert.fail("It serves no store.")
+      const { checkout, values } = yield* store.find("acme:a")
+      assert.deepStrictEqual(checkout, { remote: repository, branch: "a" })
+      assert.strictEqual(values.stage, "ready")
+      assert.isNull((yield* store.find("acme:forked")).checkout.branch)
+      assert.include(yield* store.tell("acme:a"), "From a into main, by ada")
+      // Its branch is removed once it is merged.
+      assert.isNull((yield* store.find("acme:over")).checkout.branch)
+      const forked = yield* store.tell("acme:forked")
+      assert.include(forked, "Its code is not in this folder")
+      assert.include(forked, "Not merged yet because: conflicts")
+      for (const kind of Object.values(pullRequests.events)) {
+        assert.strictEqual("store" in kind ? kind.store : null, store.id)
+      }
+    }).pipe(Effect.scoped, Effect.provide(plugin)),
+  )
+
   it.effect("are merged from the lowest of a stack, never one that is blocked", () =>
     Effect.gen(function* () {
       const ask = yield* connected([pull("low"), pull("top", { base: "low" })])

@@ -1,5 +1,5 @@
 import { Text } from "@daive/sdk/i18n"
-import { definePlugin, Failure, SourceStatus } from "@daive/sdk/plugin"
+import { definePlugin, Failure, reads, SourceStatus, writes } from "@daive/sdk/plugin"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { PullRequestsMessages } from "./messages.ts"
@@ -12,6 +12,7 @@ import {
   Unmoved,
   Verdict,
 } from "./pullRequest.ts"
+import { pullsStore } from "./store.ts"
 
 const byId = { id: Schema.String }
 const words = PullRequestsMessages.text
@@ -56,10 +57,10 @@ export const pullRequests = definePlugin("pull-requests", {
     },
   },
   events: {
-    opened: words("eventOpened"),
-    reviewAsked: words("eventReviewAsked"),
-    checksFailed: words("eventChecksFailed"),
-    merged: words("eventMerged"),
+    opened: { title: words("eventOpened"), store: pullsStore.id },
+    reviewAsked: { title: words("eventReviewAsked"), store: pullsStore.id },
+    checksFailed: { title: words("eventChecksFailed"), store: pullsStore.id },
+    merged: { title: words("eventMerged"), store: pullsStore.id },
   },
   rpcs: RpcGroup.make(
     Rpc.make("ListPullRequests", {
@@ -67,20 +68,20 @@ export const pullRequests = definePlugin("pull-requests", {
         pulls: Schema.Array(PullRequest),
         sources: Schema.Array(SourceStatus),
       }),
-    }),
+    }).pipe(reads("Every pull request as last read, whatever it comes from.", "list")),
     Rpc.make("ReadPullRequest", {
       payload: byId,
       success: PullRequestDetails,
       error: Failure,
-    }),
+    }).pipe(reads("A pull request, its stack, its comments and its files.", "read")),
     Rpc.make("CommentPullRequest", {
       payload: { ...byId, body: Schema.NonEmptyString },
       error: Failure,
-    }),
+    }).pipe(writes("Comments on a pull request, in Markdown.", "comment")),
     Rpc.make("ReviewPullRequest", {
       payload: { ...byId, verdict: Verdict, body: Schema.String },
       error: Failure,
-    }),
+    }).pipe(writes("Reviews a pull request in my name.", "review")),
     Rpc.make("MergePullRequest", {
       payload: {
         ...byId,
@@ -91,13 +92,15 @@ export const pullRequests = definePlugin("pull-requests", {
       },
       success: Schema.Array(Unmoved),
       error: Failure,
-    }),
-    Rpc.make("ListPlaces", { success: Schema.Array(PullRequestPlace), error: Failure }),
+    }).pipe(writes("Merges a pull request nothing blocks.", "merge")),
+    Rpc.make("ListPlaces", { success: Schema.Array(PullRequestPlace), error: Failure }).pipe(
+      reads("The repositories where a pull request may be opened, and their branches."),
+    ),
     Rpc.make("CreatePullRequest", {
       payload: { place: Schema.String, draft: PullRequestDraft },
       success: PullRequest,
       error: Failure,
-    }),
-    Rpc.make("RefreshPullRequests"),
+    }).pipe(writes("Opens a pull request from a branch that is pushed.", "create")),
+    Rpc.make("RefreshPullRequests").pipe(reads("Reads every source again now.")),
   ),
 })
