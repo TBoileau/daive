@@ -1,0 +1,32 @@
+{
+  "name": "@daive/plugin-github",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Brings the pull requests and the issues of GitHub to Daive.",
+  "license": "FSL-1.1-MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fake": "./src/fake/index.ts"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@daive/plugin-issues": "workspace:*",
+    "@daive/plugin-pull-requests": "workspace:*",
+    "@daive/sdk": "workspace:*",
+    "@daive/ui": "workspace:*",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "vitest": "catalog:"
+  }
+}
