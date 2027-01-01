@@ -50,6 +50,27 @@ export const WorkEntry = Schema.Struct({
 })
 export type WorkEntry = typeof WorkEntry.Type
 
+/** What something that runs may be given: what the plugins do, and what Claude Code has. */
+export const Abilities = Schema.Struct({
+  actions: Schema.Array(
+    Schema.Struct({
+      /** `issues.comment` */
+      id: Schema.String,
+      title: Text,
+      help: Schema.String,
+      effect: Schema.Literals(["read", "write"]),
+      /** A JSON Schema. */
+      input: Schema.Json,
+      /** The plugin that offers it. */
+      plugin: Text,
+    }),
+  ),
+  /** The tools of Claude Code it does not have without being given them. */
+  tools: Schema.Array(Schema.Struct({ name: Schema.String, title: Text, group: Text })),
+  models: Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
+})
+export type Abilities = typeof Abilities.Type
+
 /** What the pages of every plugin ask the core: it answers them with its own. */
 export const workRpcs = RpcGroup.make(
   Rpc.make("ListStores", { success: Schema.Array(StoreInfo) }).pipe(
@@ -83,6 +104,9 @@ export const workRpcs = RpcGroup.make(
       runnables: Schema.Array(Schema.Struct({ ...Runnable.fields, kind: Schema.String })),
     }),
   }).pipe(reads("The agents, scripts and whatever else can be launched, with their inputs.")),
+  Rpc.make("ListAbilities", { success: Abilities }).pipe(
+    reads("What an agent or a script may be given: actions of plugins, tools, models."),
+  ),
   Rpc.make("ListSchemas", { success: Schema.Record(Schema.String, SchemaFields) }).pipe(
     reads("The schemas of the project, by name."),
   ),

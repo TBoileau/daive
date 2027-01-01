@@ -11,3 +11,4 @@ export {
   schemaNamed,
 } from "./fields.ts"
 export { fieldsOfJsonSchema, type JsonSchema, jsonSchemaOf, Unreadable } from "./jsonSchema.ts"
+export { WrittenFields } from "./written.ts"
