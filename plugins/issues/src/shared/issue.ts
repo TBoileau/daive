@@ -1,0 +1,99 @@
+import { Text } from "@daive/sdk/i18n"
+import { Schema } from "effect"
+
+/** What every state comes down to, whatever a source calls its own; in the order work goes. */
+export const STATE_TYPES = ["backlog", "todo", "started", "done", "canceled"] as const
+export const StateType = Schema.Literals(STATE_TYPES)
+export type StateType = typeof StateType.Type
+
+export const IssueState = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  type: StateType,
+})
+export type IssueState = typeof IssueState.Type
+
+/** 0 none, 1 urgent, 2 high, 3 medium, 4 low. */
+export const Priority = Schema.Literals([0, 1, 2, 3, 4])
+export type Priority = typeof Priority.Type
+
+/** A field only one source has: a cycle, a milestone. It is shown as it is. */
+export const Extra = Schema.Struct({
+  label: Text,
+  value: Schema.String,
+  url: Schema.NullOr(Schema.String),
+})
+export type Extra = typeof Extra.Type
+
+export const Issue = Schema.Struct({
+  /** `<source>:<id in the source>`. */
+  id: Schema.String,
+  source: Schema.String,
+  /** Where it lives in its source, as `IssueTarget.id`. */
+  target: Schema.String,
+  /** What people call it: `ENG-12`, `api#7`. */
+  key: Schema.String,
+  title: Schema.String,
+  /** Markdown. */
+  body: Schema.String,
+  state: IssueState,
+  priority: Priority,
+  assignee: Schema.NullOr(
+    Schema.Struct({ name: Schema.String, avatar: Schema.NullOr(Schema.String) }),
+  ),
+  /** Assigned to the person Daive runs for. */
+  mine: Schema.Boolean,
+  labels: Schema.Array(Schema.String),
+  /** Its page in its source, when there is one. */
+  url: Schema.NullOr(Schema.String),
+  createdAt: Schema.Number,
+  updatedAt: Schema.Number,
+  extras: Schema.Array(Extra),
+})
+export type Issue = typeof Issue.Type
+
+export const IssueComment = Schema.Struct({
+  id: Schema.String,
+  author: Schema.String,
+  /** Markdown. */
+  body: Schema.String,
+  at: Schema.Number,
+})
+export type IssueComment = typeof IssueComment.Type
+
+/** A place where an issue may be created: a team, a repository, my notes. */
+export const IssueTarget = Schema.Struct({
+  /** `<source>:<id in the source>`. */
+  id: Schema.String,
+  name: Schema.String,
+  states: Schema.Array(IssueState),
+  /** Without it, priorities are not offered. */
+  priorities: Schema.Boolean,
+})
+export type IssueTarget = typeof IssueTarget.Type
+
+export const IssueDraft = Schema.Struct({
+  title: Schema.NonEmptyString,
+  body: Schema.String,
+  priority: Priority,
+  mine: Schema.Boolean,
+})
+export type IssueDraft = typeof IssueDraft.Type
+
+/** What changes of an issue: what is absent stays as it is. */
+export const IssuePatch = Schema.Struct({
+  title: Schema.optionalKey(Schema.NonEmptyString),
+  body: Schema.optionalKey(Schema.String),
+  /** The id of a state of its target. */
+  state: Schema.optionalKey(Schema.String),
+  priority: Schema.optionalKey(Priority),
+  mine: Schema.optionalKey(Schema.Boolean),
+})
+export type IssuePatch = typeof IssuePatch.Type
+
+export const isOpen = ({ state }: Pick<Issue, "state">) =>
+  state.type !== "done" && state.type !== "canceled"
+
+/** Urgent first and no priority last; then the one that moved last. */
+export const byPriority = (a: Issue, b: Issue) =>
+  (a.priority || 5) - (b.priority || 5) || b.updatedAt - a.updatedAt
