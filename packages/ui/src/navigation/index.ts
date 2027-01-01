@@ -1,3 +1,10 @@
+export {
+  PageMenu,
+  type PageMenuGroup,
+  type PageMenuItem,
+  type PageMenuPlace,
+  type PageMenuProps,
+} from "./PageMenu.tsx"
 export { Pagination, type PaginationProps, pagesShown } from "./Pagination.tsx"
 export {
   Sidebar,
