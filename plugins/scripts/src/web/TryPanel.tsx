@@ -1,10 +1,10 @@
 import type { Text } from "@daive/sdk/i18n"
 import { type NamedSchemas, readerOf } from "@daive/sdk/schema"
 import { descriptorsOf, filledIn, schemasAtom, useLoadable, useRun } from "@daive/sdk/web"
-import { Banner, Button, CodeBlock, FormSection, SchemaFields } from "@daive/ui"
+import { Banner, Button, CodeBlock, SchemaFields } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
 import { Result } from "effect"
-import { FlaskConical } from "lucide-react"
+import { Play } from "lucide-react"
 import { type Ref, useImperativeHandle, useState } from "react"
 import { ScriptsMessages } from "../shared/messages.ts"
 import type { Script } from "../shared/script.ts"
@@ -16,8 +16,8 @@ export interface TryHandle {
 
 const NO_SCHEMAS: NamedSchemas = {}
 
-/** Runs the script from its page, and shows there what it gives. */
-export const TrySection = ({
+/** Runs the script beside its code, and shows there what it gives. */
+export const TryPanel = ({
   id,
   value,
   items,
@@ -51,14 +51,8 @@ export const TrySection = ({
   }
   useImperativeHandle(ref, () => ({ run: () => void run() }))
   return (
-    <FormSection
-      id="try"
-      variant="step"
-      optional
-      icon={FlaskConical}
-      title={t("try")}
-      description={t("tryHint")}
-    >
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+      <p className="text-small text-secondary">{t("tryHint")}</p>
       {inputs.length === 0 || items !== null ? null : (
         <SchemaFields
           fields={drawn}
@@ -67,12 +61,18 @@ export const TrySection = ({
         />
       )}
       <div>
-        <Button pending={tried.pending} disabledReason={disabledReason} onClick={() => void run()}>
+        <Button
+          variant="primary"
+          icon={Play}
+          pending={tried.pending}
+          disabledReason={disabledReason}
+          onClick={() => void run()}
+        >
           {t("trySaved")}
         </Button>
       </div>
       {last === null ? null : <Outcome {...last.value} />}
-    </FormSection>
+    </div>
   )
 }
 

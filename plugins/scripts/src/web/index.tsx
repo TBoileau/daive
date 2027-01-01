@@ -10,8 +10,8 @@ export default defineWebPlugin(scripts, {
   catalogs: [ScriptsMessages],
   pages: [
     { path: "/", component: ScriptsPage, title: ScriptsMessages.text("scripts") },
-    { path: "/+new", component: NewScriptPage, title: ScriptsMessages.text("add") },
-    { path: "/:id", component: ScriptPage, title: ScriptsMessages.text("script") },
+    { path: "/+new", component: NewScriptPage, title: ScriptsMessages.text("add"), layout: "fill" },
+    { path: "/:id", component: ScriptPage, title: ScriptsMessages.text("script"), layout: "fill" },
   ],
   navigation: [
     {
