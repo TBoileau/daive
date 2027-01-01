@@ -43,8 +43,13 @@ export const useFilters = <F extends { readonly [Name in keyof F]: string }>(
 ) => {
   const filters = read(useSearch())
   const change = (next: Partial<F>) => {
-    const kept = Object.entries<string>({ ...filters, ...next }).filter(([, value]) => value !== "")
-    navigate(`${location.pathname}?${new URLSearchParams(kept)}`, { replace: true })
+    // What another part of the page keeps in the address stays there.
+    const query = new URLSearchParams(location.search)
+    for (const [name, value] of Object.entries<string>({ ...filters, ...next })) {
+      if (value === "") query.delete(name)
+      else query.set(name, value)
+    }
+    navigate(`${location.pathname}?${query}`, { replace: true })
   }
   return [filters, change] as const
 }

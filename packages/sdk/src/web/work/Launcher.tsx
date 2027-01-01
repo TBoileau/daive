@@ -1,0 +1,242 @@
+import { Field, LaunchDialog, PlacePicker, SchemaFields, Textarea, toast } from "@daive/ui"
+import { useT, useText } from "@daive/ui/i18n/react"
+import { Result } from "effect"
+import { Folder } from "lucide-react"
+import { useEffect, useEffectEvent, useState } from "react"
+import { type SchemaFields as Inputs, type NamedSchemas, readValue } from "../../schema/index.ts"
+import {
+  type ItemRef,
+  type LaunchPlan,
+  type LaunchTarget,
+  placeIn,
+  type RunPlace,
+  type WorkspaceRule,
+} from "../../work/index.ts"
+import { SdkMessages } from "../messages.ts"
+import { navigate } from "../navigation.ts"
+import { useLoadable, useRun } from "../query.ts"
+import {
+  launchAtom,
+  planLaunchAtom,
+  REACTIVITY,
+  schemasAtom,
+  storesAtom,
+  workspacesAtom,
+} from "./client.ts"
+import { descriptorsOf, filledIn } from "./descriptors.ts"
+import { RuleEditor, ruleIsWhole } from "./RuleEditor.tsx"
+
+/** What someone asked to start. */
+export interface LaunchRequest {
+  readonly target:
+    | { readonly type: "runnable"; readonly kind: string; readonly id: string }
+    | { readonly type: "session" }
+  /** "Code review". */
+  readonly name: string
+  readonly inputs: Inputs
+  /** On what; `null` on nothing. */
+  readonly item: (ItemRef & { readonly title: string }) | null
+  /** Ask where it runs, even when a rule says it. */
+  readonly ask?: boolean
+}
+
+export interface LauncherProps {
+  readonly request: LaunchRequest | null
+  /** It started, or I gave up. */
+  readonly onClose: () => void
+}
+
+/**
+ * Starts what is asked at once when a rule finds its workspace and nothing else is missing, and
+ * asks for the rest otherwise.
+ */
+export const Launcher = ({ request, onClose }: LauncherProps) => {
+  const plan = useRun(planLaunchAtom)
+  const launch = useLaunch(onClose)
+  const [planned, setPlanned] = useState<{
+    readonly request: LaunchRequest
+    readonly plan: LaunchPlan
+  } | null>(null)
+  const begin = useEffectEvent(async (asked: LaunchRequest, isLast: () => boolean) => {
+    const done = await plan.run({ payload: { item: refOf(asked.item), workspace: null } })
+    if (!isLast()) return
+    if (done === null) return onClose()
+    const { workspace, place } = done.value
+    const whole = workspace !== null && asked.inputs.length === 0 && asked.ask !== true
+    // A refusal is then shown in the dialog, where it can be put right.
+    if (whole && (await launch.run(asked, { inputs: {}, workspace, place, rule: null }))) return
+    if (isLast()) setPlanned({ request: asked, plan: done.value })
+  })
+  useEffect(() => {
+    if (request === null) return
+    let last = true
+    void begin(request, () => last)
+    return () => {
+      last = false
+    }
+  }, [request])
+  return planned === null || planned.request !== request ? null : (
+    <LaunchForm {...planned} launch={launch} onClose={onClose} />
+  )
+}
+
+const refOf = (item: ItemRef | null): ItemRef | null =>
+  item === null ? null : { store: item.store, id: item.id }
+
+interface Chosen {
+  readonly inputs: Extract<LaunchTarget, { readonly type: "runnable" }>["inputs"]
+  readonly prompt?: string
+  readonly workspace: string | null
+  readonly place: RunPlace
+  readonly rule: WorkspaceRule | null
+}
+
+/** Gives whether it started; a toast says why it did not. */
+const useLaunch = (onStarted: () => void) => {
+  const t = useT(SdkMessages)
+  const { run, pending } = useRun(launchAtom)
+  return {
+    pending,
+    run: async ({ target, name, item }: LaunchRequest, chosen: Chosen) => {
+      const { inputs, prompt = "", ...where } = chosen
+      const done = await run({
+        payload: {
+          ...where,
+          item: refOf(item),
+          target:
+            target.type === "session"
+              ? { type: "session", prompt: prompt.trim() || null }
+              : { ...target, inputs },
+        },
+        reactivityKeys: REACTIVITY,
+      })
+      if (done === null) return false
+      onStarted()
+      // One talks in a session: it is opened. A run is followed from where it was started.
+      if (target.type === "session") navigate(done.value)
+      else toast({ tone: "success", title: t("started", { name }), href: done.value })
+      return true
+    },
+  }
+}
+
+const NO_SCHEMAS: NamedSchemas = {}
+
+const LaunchForm = ({
+  request,
+  plan: first,
+  launch,
+  onClose,
+}: {
+  readonly request: LaunchRequest
+  readonly plan: LaunchPlan
+  readonly launch: ReturnType<typeof useLaunch>
+  readonly onClose: () => void
+}) => {
+  const t = useT(SdkMessages)
+  const text = useText()
+  const { value: work } = useLoadable(workspacesAtom)
+  const { value: stores } = useLoadable(storesAtom)
+  const { value: schemas = NO_SCHEMAS } = useLoadable(schemasAtom)
+  const replan = useRun(planLaunchAtom)
+  const [plan, setPlan] = useState(first)
+  const [workspace, setWorkspace] = useState(first.workspace)
+  const [place, setPlace] = useState(first.place)
+  const [rule, setRule] = useState(first.suggested)
+  const [values, setValues] = useState<Readonly<Record<string, unknown>>>({})
+  const [prompt, setPrompt] = useState("")
+  const { item, name, inputs, target } = request
+  const all = work?.workspaces ?? []
+  const picked = all.find(({ id }) => id === workspace)
+  const store = stores?.find(({ id }) => id === item?.store)
+
+  const pick = async (id: string | null) => {
+    setWorkspace(id)
+    if (id === null) return
+    const done = await replan.run({ payload: { item: refOf(item), workspace: id } })
+    if (done === null) return
+    setPlan(done.value)
+    setPlace(done.value.place)
+    setRule(done.value.suggested)
+  }
+
+  const given = filledIn(inputs, values)
+  const read = readValue(inputs, given, schemas)
+  const missing = inputs.find((field) => field.required && given[field.name] === undefined)
+  const disabledReason =
+    missing !== undefined
+      ? t("inputMissing", { field: missing.label ?? missing.name })
+      : Result.isFailure(read)
+        ? t("inputWrong", { reason: text(read.failure.reason) })
+        : undefined
+  const shownPlace = picked === undefined ? place : placeIn(place, picked, plan.branch)
+
+  return (
+    <LaunchDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+      title={t("start", { name })}
+      description={item?.title}
+      workspaces={all.map(({ id, name: label, path, available }) => ({
+        value: id,
+        label,
+        description: path,
+        icon: Folder,
+        disabledReason: available ? undefined : path,
+      }))}
+      workspace={workspace}
+      onWorkspaceChange={(id) => void pick(id)}
+      because={plan.because === null ? undefined : text(plan.because)}
+      rule={
+        rule === null || store === undefined ? undefined : (
+          <RuleEditor rule={rule} onChange={setRule} store={store} kinds={work?.ruleKinds ?? []} />
+        )
+      }
+      ruleRefused={rule !== null && !ruleIsWhole(rule) ? t("ruleEmpty") : undefined}
+      place={
+        picked === undefined || shownPlace === "none" ? undefined : (
+          <PlacePicker
+            value={shownPlace}
+            onChange={setPlace}
+            branch={plan.branch ?? undefined}
+            notIsolated={picked.kind === "folder" ? t("notRepository") : undefined}
+          />
+        )
+      }
+      pending={launch.pending || replan.pending}
+      disabledReason={disabledReason}
+      onLaunch={(save) => {
+        if (Result.isFailure(read)) return
+        void launch.run(request, {
+          inputs: read.success,
+          prompt,
+          workspace,
+          place: shownPlace,
+          rule: save ? rule : null,
+        })
+      }}
+    >
+      {inputs.length === 0 ? null : (
+        <SchemaFields
+          fields={descriptorsOf(inputs, schemas)}
+          values={values}
+          onChange={(field, value) => setValues((now) => ({ ...now, [field]: value }))}
+        />
+      )}
+      {target.type === "session" ? (
+        <Field label={t("firstMessage")} help={t("firstMessageHint")}>
+          {(ids) => (
+            <Textarea
+              id={ids.id}
+              aria-describedby={ids.describedBy}
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+            />
+          )}
+        </Field>
+      ) : null}
+    </LaunchDialog>
+  )
+}
