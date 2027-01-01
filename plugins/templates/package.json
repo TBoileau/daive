@@ -1,0 +1,32 @@
+{
+  "name": "@daive/plugin-templates",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Templates, and the pages made of them.",
+  "license": "FSL-1.1-MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@daive/sdk": "workspace:*",
+    "@daive/ui": "workspace:*",
+    "@types/react": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "vite": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react-dom": "catalog:",
+    "vitest": "catalog:"
+  }
+}
