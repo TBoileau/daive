@@ -4,6 +4,8 @@ import { type Rpc, RpcGroup } from "effect/rpc"
 import type { ServerPlugin } from "../server/defineServerPlugin.ts"
 import type { SettingsSpec, ValuesOf } from "./settings.ts"
 
+type EventNames = Readonly<Record<string, Text>>
+
 /**
  * What a plugin is, for its server side and its web side alike: it holds data and schemas, no code
  * that runs on one side only.
@@ -13,6 +15,7 @@ export interface Plugin<
   Options extends Schema.Top = Schema.Top,
   Rpcs extends Rpc.Any = Rpc.Any,
   Settings extends SettingsSpec = SettingsSpec,
+  Events extends EventNames = EventNames,
 > {
   /** In its addresses, its files and its requests: `issues`. */
   readonly id: Id
@@ -22,12 +25,14 @@ export interface Plugin<
   readonly options: Options
   /** What a person may choose, on its page. */
   readonly settings: Settings
+  /** What happens in it, that scripts and agents may start on: `created` is `issues.created`. */
+  readonly events: Events
   /** What its web side asks its server side. */
   readonly rpcs: RpcGroup.RpcGroup<Rpcs>
 }
 
 /** Any plugin, where only its words and its id matter. */
-export type AnyPlugin = Pick<Plugin, "id" | "name" | "description" | "settings">
+export type AnyPlugin = Pick<Plugin, "id" | "name" | "description" | "settings" | "events">
 
 /** Where the server side of a plugin answers: `/api/rpc/issues`. */
 export const RPC_PATH = "/api/rpc"
@@ -40,6 +45,7 @@ export const definePlugin = <
   Options extends Schema.Top = Schema.Struct<Record<never, never>>,
   Rpcs extends Rpc.Any = never,
   const Settings extends SettingsSpec = Record<never, never>,
+  const Events extends EventNames = Record<never, never>,
 >(
   id: Id,
   given: {
@@ -47,17 +53,19 @@ export const definePlugin = <
     readonly description: Text
     readonly options?: Options
     readonly settings?: Settings
+    readonly events?: Events
     readonly rpcs?: RpcGroup.RpcGroup<Rpcs>
   },
-): Plugin<Id, Options, Rpcs, Settings> => {
+): Plugin<Id, Options, Rpcs, Settings, Events> => {
   if (!ID.test(id)) throw new Error(`"${id}" is not a plugin id: lowercase letters, digits, "-"`)
   return {
     id,
     name: given.name,
     description: given.description,
-    // The defaults of `Options`, `Settings` and `Rpcs`, which are what they are when nothing is given.
+    // The defaults of the type parameters, which are what they are when nothing is given.
     options: given.options ?? (Schema.Struct({}) as Schema.Top as Options),
     settings: given.settings ?? ({} as Settings),
+    events: given.events ?? ({} as Events),
     rpcs: given.rpcs ?? (RpcGroup.make() as RpcGroup.Any as RpcGroup.RpcGroup<Rpcs>),
   }
 }

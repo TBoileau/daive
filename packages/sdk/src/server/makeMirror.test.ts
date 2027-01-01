@@ -4,16 +4,25 @@ import { literal } from "../i18n/index.ts"
 import { Failure } from "../plugin/index.ts"
 import { pluginServices } from "../testing/index.ts"
 import { Contracts, defineContract } from "./Contracts.ts"
-import { type Mirrored, makeMirror } from "./makeMirror.ts"
+import { type Mirrored, makeMirror, type Renewal } from "./makeMirror.ts"
 
 const Item = Schema.Struct({ id: Schema.String, title: Schema.String })
 type Item = typeof Item.Type
 const Sources = defineContract<Mirrored<Item>>()("test.source")
 
-const setup = Effect.fnUntraced(function* (list: Mirrored<Item>["list"]) {
+const setup = Effect.fnUntraced(function* (
+  list: Mirrored<Item>["list"],
+  onRenewal: (renewal: Renewal<Item>) => Effect.Effect<void> = () => Effect.void,
+) {
   const contracts = yield* Contracts
   yield* contracts.provide(Sources, { id: "acme", name: literal("Acme"), list })
-  return yield* makeMirror({ name: "read", contract: Sources, item: Item, every: "1 minute" })
+  return yield* makeMirror({
+    name: "read",
+    contract: Sources,
+    item: Item,
+    every: "1 minute",
+    onRenewal,
+  })
 })
 
 describe("a mirror", () => {
@@ -29,6 +38,27 @@ describe("a mirror", () => {
       const [feed] = yield* mirror.feeds
       assert.deepStrictEqual(feed?.items, [{ id: "1", title: "One" }])
       assert.deepStrictEqual(feed?.problem, literal("Down."))
+    }).pipe(Effect.scoped, Effect.provide(pluginServices("test"))),
+  )
+
+  it.effect("says what each read after the first one renews", () =>
+    Effect.gen(function* () {
+      const [one, two] = [
+        { id: "1", title: "One" },
+        { id: "2", title: "Two" },
+      ]
+      let held: ReadonlyArray<Item> = [one]
+      const renewals: Array<Renewal<Item>> = []
+      const mirror = yield* setup(
+        Effect.sync(() => held),
+        (renewal) => Effect.sync(() => void renewals.push(renewal)),
+      )
+      yield* mirror.refresh
+      assert.isEmpty(renewals.filter(({ before }) => before.length === 0))
+      held = [one, two]
+      yield* mirror.refresh
+      const last = renewals.at(-1)
+      assert.deepStrictEqual([last?.before, last?.after], [[one], [one, two]])
     }).pipe(Effect.scoped, Effect.provide(pluginServices("test"))),
   )
 

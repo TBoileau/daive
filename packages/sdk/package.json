@@ -10,6 +10,7 @@
     "./contracts/ui": "./src/contracts/ui/index.ts",
     "./i18n": "./src/i18n/index.ts",
     "./plugin": "./src/plugin/index.ts",
+    "./script": "./src/script.ts",
     "./server": "./src/server/index.ts",
     "./testing": "./src/testing/index.ts",
     "./web": "./src/web/index.ts"

@@ -34,6 +34,14 @@ export interface Mirror<Item, Source> {
   readonly put: (source: string, item: Item) => Effect.Effect<void, Failure>
 }
 
+/** What a source held, and what it holds now. */
+export interface Renewal<Item> {
+  readonly before: ReadonlyArray<Item>
+  readonly after: ReadonlyArray<Item>
+  /** When `before` was read. */
+  readonly since: number
+}
+
 interface Reader<Source> {
   readonly source: Source
   readonly lock: Semaphore.Semaphore
@@ -65,7 +73,10 @@ export const makeMirror = Effect.fn("makeMirror")(function* <
   readonly every: Duration.Input
   /** After each read and each change. */
   readonly onChange?: (feeds: ReadonlyArray<Feed<Item, Source>>) => Effect.Effect<void>
+  /** Each time a source holds something else. Not for its first read: all of it would look new. */
+  readonly onRenewal?: (renewal: Renewal<Item>) => Effect.Effect<void>
 }) {
+  type Held = { readonly items: ReadonlyArray<Item>; readonly readAt: number }
   const contracts = yield* Contracts
   const changes = yield* Changes
   const documents = yield* Documents
@@ -95,6 +106,20 @@ export const makeMirror = Effect.fn("makeMirror")(function* <
     yield* changes.publish
   })
 
+  /** Keeps what a source holds now, and says what came of it. */
+  const keep = Effect.fnUntraced(function* (id: string, next: (held: Held) => Held) {
+    const now = yield* Clock.currentTimeMillis
+    let renewal: Renewal<Item> | null = null
+    yield* kept.update((all) => {
+      const held = all[id]
+      const after = next(held ?? { items: [], readAt: now })
+      renewal =
+        held === undefined ? null : { before: held.items, after: after.items, since: held.readAt }
+      return { ...all, [id]: after }
+    })
+    if (renewal !== null && options.onRenewal !== undefined) yield* options.onRenewal(renewal)
+  })
+
   const read = (reader: Reader<Source>) =>
     Effect.gen(function* () {
       const { source } = reader
@@ -105,7 +130,7 @@ export const makeMirror = Effect.fn("makeMirror")(function* <
         items = yield* source.list
       } while (puts !== reader.puts)
       const readAt = yield* Clock.currentTimeMillis
-      yield* kept.update((all) => ({ ...all, [source.id]: { items, readAt } }))
+      yield* keep(source.id, () => ({ items, readAt }))
       reader.problem = null
     }).pipe(
       Effect.catch((failure) =>
@@ -158,18 +183,12 @@ export const makeMirror = Effect.fn("makeMirror")(function* <
     put: Effect.fnUntraced(function* (id, item) {
       const reader = readers.get(id)
       if (reader !== undefined) reader.puts += 1
-      const now = yield* Clock.currentTimeMillis
-      yield* kept.update((all) => {
-        const { items, readAt } = all[id] ?? { items: [], readAt: now }
-        const known = items.some((one) => one.id === item.id)
-        return {
-          ...all,
-          [id]: {
-            items: known ? items.map((one) => (one.id === item.id ? item : one)) : [item, ...items],
-            readAt,
-          },
-        }
-      })
+      yield* keep(id, ({ items, readAt }) => ({
+        items: items.some((one) => one.id === item.id)
+          ? items.map((one) => (one.id === item.id ? item : one))
+          : [item, ...items],
+        readAt,
+      }))
       yield* tell
     }),
   }

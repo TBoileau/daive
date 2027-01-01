@@ -2,10 +2,12 @@ import { Effect, Layer, Stream, SubscriptionRef } from "effect"
 import { FetchHttpClient } from "effect/http"
 import type { SettingsSpec, ValuesOf } from "../plugin/index.ts"
 import {
+  Actions,
   Changes,
   Contracts,
   Credentials,
   Documents,
+  Events,
   PluginContext,
   Settings,
   Waiting,
@@ -43,6 +45,8 @@ export const pluginServices = (id: string) =>
     Layer.succeed(PluginContext, PluginContext.of({ id, projectFolder: "/project" })),
     Layer.succeed(Changes, Changes.of({ publish: Effect.void })),
     Layer.succeed(Waiting, Waiting.of({ show: () => Effect.void })),
+    Layer.succeed(Actions, Actions.of({ provide: () => Effect.void })),
+    Layer.succeed(Events, Events.of({ of: () => ({ emit: () => Effect.void }) })),
     Layer.succeed(Documents, memory),
     Layer.succeed(Credentials, memory),
     fixedSettings(),
