@@ -55,7 +55,7 @@ interface RunParts {
 /** What is asked to run, and who asks. */
 export interface Asked {
   readonly kind: Pick<RunnableKind, "id" | "run">
-  readonly runnable: Pick<Runnable, "id" | "name" | "actions" | "inputs" | "outputs">
+  readonly runnable: Pick<Runnable, "id" | "name" | "actions" | "inputs" | "outputs" | "digest">
   readonly by: Starter
   readonly event: Happening | null
   readonly item: WorkItem | null
@@ -365,7 +365,8 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
     const { kind, runnable, at, item, event, inputs } = job
     const variables = yield* data.values
     const given = yield* kind.run(runnable.id, {
-      ...{ folder: at.folder, workspace: at.workspace, item, event, inputs, variables },
+      ...{ digest: runnable.digest, folder: at.folder, workspace: at.workspace },
+      ...{ item, event, inputs, variables },
       act: act(run, job),
       say: say(run),
       claude: (asked) => runClaude(run, job, asked, variables),

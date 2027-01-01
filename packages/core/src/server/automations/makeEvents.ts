@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
-import { readValue, type SchemaField, type SchemaFields } from "@daive/sdk/schema"
+import { readValue, type SchemaFields } from "@daive/sdk/schema"
 import { Actions, Changes, Documents, openJsonFiles } from "@daive/sdk/server"
-import type { StoreField, StoreValues } from "@daive/sdk/work"
+import { type StoreField, type StoreValues, storeFieldsOf, storeValueOf } from "@daive/sdk/work"
 import { Clock, Effect, Result, Schema } from "effect"
 import { CUSTOM, CustomEvent, EMIT, type EventType, Happening } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
@@ -11,52 +11,16 @@ import type { AutomationHub, Said } from "./AutomationHub.ts"
 
 const words = AutomationsMessages.text
 
-/** A field a condition may be put on; nothing for what holds several. */
-const fieldOf = ({ name, label, type }: SchemaField): ReadonlyArray<StoreField> => {
-  const field = { name, label: { literal: label ?? name } }
-  switch (type.kind) {
-    case "text":
-    case "markdown":
-    case "url":
-      return [{ ...field, type: "text" }]
-    case "number":
-    case "boolean":
-    case "date":
-      return [{ ...field, type: type.kind }]
-    case "choice":
-      return [
-        {
-          ...field,
-          type: "choice",
-          options: type.options.map((value) => ({ value, label: { literal: value } })),
-        },
-      ]
-    case "list":
-      return type.of.kind === "text" || type.of.kind === "choice"
-        ? [{ ...field, type: "choice" }]
-        : []
-    default:
-      return []
-  }
-}
-
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 /** What an event says, as the fields of its conditions read it. */
 const valuesIn = (fields: ReadonlyArray<StoreField>, data: Schema.Json): StoreValues =>
   Object.fromEntries(
-    fields.map(({ name, type }) => {
-      const value = isRecord(data) && Object.hasOwn(data, name) ? data[name] : null
-      if (type === "date") return [name, typeof value === "string" ? Date.parse(value) : null]
-      if (Array.isArray(value)) return [name, value.map(String)]
-      return [
-        name,
-        typeof value === "string" || typeof value === "number" || typeof value === "boolean"
-          ? value
-          : null,
-      ]
-    }),
+    fields.map(({ name, type }) => [
+      name,
+      storeValueOf(type, isRecord(data) && Object.hasOwn(data, name) ? data[name] : null),
+    ]),
   )
 
 /** What happened, what may happen, and the events of my own. */
@@ -81,7 +45,7 @@ export const makeEvents = Effect.fn("makeEvents")(function* ({
     fields: SchemaFields,
   ): Effect.fn.Return<EventType> {
     const info = store === null ? null : yield* Effect.orElseSucceed(stores.info(store), () => null)
-    return { type, title, store, fields: info?.fields ?? fields.flatMap(fieldOf) }
+    return { type, title, store, fields: info?.fields ?? fields.flatMap(storeFieldsOf) }
   })
   const types = Effect.gen(function* () {
     const { found } = yield* files.all

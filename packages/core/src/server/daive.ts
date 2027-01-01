@@ -23,6 +23,7 @@ import { automationsPlugin } from "./automations/automationsPlugin.ts"
 import { makeEvents } from "./automations/makeEvents.ts"
 import { makeHooks } from "./automations/makeHooks.ts"
 import { makePermissions } from "./automations/makePermissions.ts"
+import { makeRunner } from "./automations/makeRunner.ts"
 import { makeRuns } from "./automations/makeRuns.ts"
 import { makeTools } from "./automations/makeTools.ts"
 import { ChangeHub } from "./ChangeHub.ts"
@@ -144,7 +145,9 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
       leave: workspaces.leave,
     }),
   )
-  yield* automationHub.also(makeTools({ contracts, runs, data: keptData, workspaces }))
+  const runner = makeRunner({ contracts, runs, data: keptData, workspaces })
+  yield* automationHub.runWith(runner.service)
+  yield* automationHub.also(makeTools({ contracts, runs, runner, data: keptData }))
   const allSessions = yield* sessionsPart.with(
     makeSessions({
       ...{ projectFolder, claude, hub: automationHub, permissions, stores, workspaces },

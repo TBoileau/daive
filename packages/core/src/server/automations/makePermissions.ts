@@ -16,8 +16,11 @@ export const makePermissions = Effect.fn("makePermissions")(function* () {
 
   return {
     rules: { get: rules.get, changes: rules.changes },
-    of: Effect.fnUntraced(function* ({ id, action, digest }: Offered) {
-      const said = (yield* chosen.get)[id]
+    /** Whether I said never to what this starts, under any name it had as a tool. */
+    isNever: (starts: string) => Effect.map(chosen.get, (all) => all[starts] === "deny"),
+    of: Effect.fnUntraced(function* ({ id, action, digest, starts = id }: Offered) {
+      const all = yield* chosen.get
+      const said = all[starts] === "deny" ? "deny" : all[id]
       if (digest === undefined) return said ?? (action.effect === "read" ? "allow" : "ask")
       // Its own file says what it changes: that is no reason to trust it.
       return said === "allow" && (yield* marks.get)[id] !== digest ? "ask" : (said ?? "ask")
@@ -31,7 +34,12 @@ export const makePermissions = Effect.fn("makePermissions")(function* () {
       }
       yield* chosen.update((all) => ({
         ...all,
-        ...Object.fromEntries(actions.map(({ id }) => [id, permission])),
+        ...Object.fromEntries(
+          actions.flatMap(({ id, starts = id }) => [
+            [id, permission],
+            [starts, permission],
+          ]),
+        ),
       }))
       yield* changes.publish
     }),
