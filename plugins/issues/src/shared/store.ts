@@ -88,6 +88,7 @@ export const issuesStore = defineStore<Issue>({
     key: issue.key,
     title: titleOf(issue),
     href: issueHref(issue.id),
+    over: !isOpen(issue.state.type),
     ...(issue.url === null ? {} : { url: issue.url }),
     ...(issue.pullRequests === undefined ? {} : { links: issue.pullRequests }),
   }),

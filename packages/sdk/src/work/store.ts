@@ -23,6 +23,8 @@ export const StoreItem = Schema.Struct({
   url: Schema.optionalKey(Schema.String),
   /** The addresses of what its service ties it to: the pull requests of an issue. */
   links: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Nothing is left to do on it: done, merged. Left out by a store that does not know. */
+  over: Schema.optionalKey(Schema.Boolean),
   values: StoreValues,
 })
 export type StoreItem = typeof StoreItem.Type

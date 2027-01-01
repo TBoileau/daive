@@ -75,6 +75,7 @@ export const pullsStore = defineStore<Standing>({
   item: (pull) => ({
     ...{ id: pull.id, key: pull.key, title: titleOf(pull), href: pullHref(pull.id) },
     url: pull.url,
+    over: pull.stage === "merged" || pull.stage === "closed",
   }),
   views: [
     { id: "pull-requests.open", name: words("showOpen"), conditions: [OPEN] },
