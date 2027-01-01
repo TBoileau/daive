@@ -4,6 +4,7 @@ import { Failure, initialOf, type SettingsSpec, type ValuesOf } from "../plugin/
 import {
   Actions,
   Changes,
+  ClaudeFolders,
   Contracts,
   Credentials,
   Documents,
@@ -98,6 +99,10 @@ export const pluginServices = (id: string) =>
   Layer.mergeAll(
     Layer.succeed(PluginContext, PluginContext.of({ id, projectFolder: "/project" })),
     Layer.succeed(Changes, Changes.of({ publish: Effect.void })),
+    Layer.succeed(
+      ClaudeFolders,
+      ClaudeFolders.of({ mine: "/claude", workspaces: Effect.succeed([]) }),
+    ),
     Layer.succeed(Waiting, Waiting.of({ show: () => Effect.void })),
     Layer.succeed(Actions, Actions.of({ provide: () => Effect.void })),
     Layer.succeed(Events, Events.of({ of: () => ({ emit: () => Effect.void }) })),
