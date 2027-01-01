@@ -1,6 +1,8 @@
-import { Duration, Effect, Schema } from "effect"
+import { Duration, Effect, Option, Schema } from "effect"
 import { HttpClient, type HttpClientRequest } from "effect/http"
 import { Failure } from "../plugin/index.ts"
+
+const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
 
 /**
  * How a connector asks its service: an answer read with a schema, or a `Failure` a person
@@ -17,15 +19,21 @@ export const makeSend = Effect.fn("makeSend")(function* (options: {
 }) {
   const { service, problemIn } = options
   const http = yield* HttpClient.HttpClient
-  return <A, I>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Codec<A, I>) =>
+  return <A, I>(
+    request: HttpClientRequest.HttpClientRequest,
+    schema: Schema.Codec<A, I>,
+    /** `text` for an answer that is not JSON: a log. */
+    as: "json" | "text" = "json",
+  ) =>
     Effect.gen(function* () {
       const response = yield* http.execute(request)
-      const body: unknown = yield* Effect.orElseSucceed(response.json, () => null)
+      const text = yield* response.text
+      const body = Option.getOrNull(readJson(text))
       const problem = problemIn(response.status, body)
       if (problem !== null) return yield* Failure.of(problem)
       if (response.status >= 400)
         return yield* Failure.of(`${service} answered ${response.status}.`)
-      return yield* Schema.decodeUnknownEffect(schema)(body)
+      return yield* Schema.decodeUnknownEffect(schema)(as === "text" ? text : body)
     }).pipe(
       Effect.timeoutOrElse({
         duration: Duration.seconds(20),
