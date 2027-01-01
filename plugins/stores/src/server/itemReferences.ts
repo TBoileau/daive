@@ -5,6 +5,7 @@ import { Effect } from "effect"
 import { itemHref, storeHref } from "../shared/item.ts"
 import { StoresMessages } from "../shared/messages.ts"
 import { stores } from "../shared/plugin.ts"
+import { storeIdOf } from "../shared/store.ts"
 import type { OwnStores } from "./makeOwnStores.ts"
 import { whole } from "./serveOwnStores.ts"
 
@@ -33,6 +34,12 @@ export const itemReferences = (own: OwnStores): ReferenceKind => {
         ...all.flatMap(([, ...of]) => of),
       ]
     }),
+    item: (asked) => {
+      const [id = "", item] = asked.split("/")
+      return item === undefined
+        ? Effect.fail(Failure.of("It is a store, not one of its items."))
+        : Effect.succeed({ store: storeIdOf(id), id: item })
+    },
     read: Effect.fnUntraced(function* (asked) {
       const [id = "", item] = asked.split("/")
       const store = (yield* own.files).found.find((one) => one.id === id)
