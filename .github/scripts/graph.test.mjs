@@ -6,15 +6,15 @@ const pack = (name, folder, needs = []) => ({ name, folder, needs, scripts: [] }
 const WORKSPACE = [
   pack("@acme/ui", "packages/ui"),
   pack("@acme/sdk", "packages/sdk", ["@acme/ui", "effect"]),
-  pack("@acme/github", "plugins/github", ["@acme/sdk"]),
-  pack("@acme/linear", "plugins/linear", ["@acme/sdk"]),
+  pack("@acme/github", "connectors/github", ["@acme/sdk"]),
+  pack("@acme/linear", "connectors/linear", ["@acme/sdk"]),
 ]
 const affected = (files, lock) =>
   affectedBy(files, WORKSPACE, lock).packages.map((one) => one.name.replace("@acme/", ""))
 
 describe("affectedBy", () => {
   it("runs a plugin alone", () => {
-    assert.deepEqual(affected(["plugins/github/src/index.ts"]), ["github"])
+    assert.deepEqual(affected(["connectors/github/src/index.ts"]), ["github"])
   })
   it("adds what depends on it, from near or far", () => {
     assert.deepEqual(affected(["packages/sdk/src/a.ts"]), ["sdk", "github", "linear"])
@@ -30,7 +30,7 @@ describe("affectedBy", () => {
     assert.equal(affected(["pnpm-lock.yaml"], { all: true, folders: [] }).length, 4)
   })
   it("follows the lockfile to who it concerns", () => {
-    const lock = { all: false, folders: ["plugins/linear"] }
+    const lock = { all: false, folders: ["connectors/linear"] }
     assert.deepEqual(affected(["pnpm-lock.yaml"], lock), ["linear"])
   })
   it("is not fooled by a folder that starts the same", () => {
@@ -55,7 +55,7 @@ importers:
       react:
         version: 19.3.1
 
-  plugins/github:
+  connectors/github:
     dependencies: {}
 
 packages:
@@ -83,10 +83,13 @@ describe("lockChanges", () => {
     )
   it("names who gets a new dependency", () => {
     const added = after(
-      ["plugins/github:\n    dependencies: {}", "plugins/github:\n    dependencies:\n      z: 2"],
+      [
+        "connectors/github:\n    dependencies: {}",
+        "connectors/github:\n    dependencies:\n      z: 2",
+      ],
       ["snapshots:\n", "snapshots:\n\n  z@2.0.0: {}\n"],
     )
-    assert.deepEqual(added, { all: false, folders: ["plugins/github"] })
+    assert.deepEqual(added, { all: false, folders: ["connectors/github"] })
   })
   it("runs everything when an entry that stays changed", () => {
     assert.equal(after(["z: 1.0.0", "z: 1.0.1"]).all, true)
@@ -116,7 +119,7 @@ describe("problemsOf", () => {
   it("refuses the way through the folders, in CSS too", () => {
     assert.equal(found("packages/sdk/src/a.ts", 'import("../../ui/src/index.ts")').length, 1)
     assert.equal(
-      found("plugins/github/src/a.css", '@import "../../../packages/ui/src/theme.css";').length,
+      found("connectors/github/src/a.css", '@import "../../../packages/ui/src/theme.css";').length,
       1,
     )
   })
