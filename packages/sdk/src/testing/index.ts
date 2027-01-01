@@ -55,3 +55,4 @@ export const pluginServices = (id: string) =>
   )
 
 export { type FakeAnswer, type FakeRequest, fakeService } from "./fakeService.ts"
+export { recordAutomation } from "./recordAutomation.ts"

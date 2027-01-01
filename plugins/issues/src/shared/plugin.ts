@@ -22,6 +22,10 @@ export const issues = definePlugin("issues", {
       initial: true,
     },
   },
+  events: {
+    created: IssuesMessages.text("eventCreated"),
+    moved: IssuesMessages.text("eventMoved"),
+  },
   rpcs: RpcGroup.make(
     Rpc.make("ListIssues", {
       success: Schema.Struct({
