@@ -4,6 +4,7 @@ import { Text } from "../i18n/index.ts"
 import { Failure, reads, WasVersion, writes } from "../plugin/index.ts"
 import { SchemaFields } from "../schema/index.ts"
 import { RunPlace } from "./place.ts"
+import { Reference, ReferenceKindInfo } from "./reference.ts"
 import { Runnable, RunnableKindInfo, RunnableRef, WorkState } from "./runnable.ts"
 import { ItemRef, StoreInfo, View } from "./store.ts"
 import { RuleKindInfo, Workspace, WorkspaceRule } from "./workspace.ts"
@@ -110,6 +111,23 @@ export const workRpcs = RpcGroup.make(
   Rpc.make("ListSchemas", { success: Schema.Record(Schema.String, SchemaFields) }).pipe(
     reads("The schemas of the project, by name."),
   ),
+  Rpc.make("ListReferenceKinds", { success: Schema.Array(ReferenceKindInfo) }).pipe(
+    reads("The kinds of things a message may point at, such as @issue/ and @agent/."),
+  ),
+  Rpc.make("SearchReferences", {
+    payload: {
+      prefix: Schema.String,
+      /** What is typed after it; all of them without. */
+      typed: Schema.String,
+    },
+    success: Schema.Array(Reference),
+    error: Failure,
+  }).pipe(reads("The things of a kind whose name has what is typed, the first ones only.")),
+  Rpc.make("ReadReference", {
+    payload: { prefix: Schema.String, id: Schema.String },
+    success: Schema.String,
+    error: Failure,
+  }).pipe(reads("All there is to know of what @prefix/id points at.")),
   Rpc.make("PlanLaunch", {
     payload: {
       item: Schema.NullOr(ItemRef),

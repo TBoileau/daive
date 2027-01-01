@@ -14,6 +14,8 @@ import { RunPlace } from "./place.ts"
 /** An item of any store, as what knows nothing of its plugin shows it. */
 export const StoreItem = Schema.Struct({
   id: Schema.String,
+  /** What people say it by, and cite it by when no other has it: `ENG-12`. */
+  key: Schema.optionalKey(Schema.String),
   /** What people call it: `ENG-12 The cart loses its discount`. */
   title: Schema.String,
   href: Schema.String,
@@ -45,8 +47,8 @@ export const StoreInfo = Schema.Struct({
   /** "Issues", then "Issue". */
   name: Text,
   one: Text,
-  /** What one of its items is cited by: `issue`. */
-  prefix: Schema.String,
+  /** What one of its items is cited by: `issue`. `null` when its plugin says it otherwise. */
+  prefix: Schema.NullOr(Schema.String),
   /** The name of a lucide icon. */
   icon: Schema.String,
   /** Where what starts on one of its items runs, unless someone says otherwise. */

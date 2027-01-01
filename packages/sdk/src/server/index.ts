@@ -28,6 +28,12 @@ export { makePageSignIn } from "./makePageSignIn.ts"
 export { makeSend, type Send } from "./makeSend.ts"
 export { type FileFormat, openFiles, openJsonFiles } from "./projectFiles.ts"
 export { quoted } from "./quoted.ts"
+export {
+  foundIn,
+  type ReferenceKind,
+  referenceContract,
+  serveReferences,
+} from "./references.ts"
 export { type RunnableFilesOptions, serveRunnableFiles } from "./runnableFiles.ts"
 export {
   Changes,

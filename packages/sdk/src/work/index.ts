@@ -11,6 +11,14 @@ export {
 } from "./condition.ts"
 export { type ItemCheckout, placeIn, RunPlace } from "./place.ts"
 export {
+  PREFIX,
+  Reference,
+  ReferenceKindInfo,
+  referencesIn,
+  searchReferences,
+  writtenAs,
+} from "./reference.ts"
+export {
   Abilities,
   LaunchPlan,
   LaunchTarget,
