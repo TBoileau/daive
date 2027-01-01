@@ -1,5 +1,5 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
-import { useLoadable, useRun } from "@daive/sdk/web"
+import { runnablesAtom, useLoadable, useRun, workspacesAtom } from "@daive/sdk/web"
 import {
   AsyncContent,
   Banner,
@@ -13,6 +13,7 @@ import {
   Page,
   PageHeader,
   RelativeTime,
+  Section,
   ToolCall,
 } from "@daive/ui"
 import { Markdown } from "@daive/ui/content"
@@ -22,19 +23,25 @@ import { useState } from "react"
 import {
   type ActionEntry,
   type Answer,
+  hookHref,
   type Run,
   type RunEntry,
+  runHref,
   waitingIn,
 } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
-import { automationHref, client, runAtom } from "./client.ts"
-import { Link, RunBadge } from "./look.tsx"
+import { sessionHref } from "../../shared/sessions.ts"
+import { workspaceHref } from "../../shared/work.ts"
+import { client, runAtom } from "./client.ts"
+import { Link, RunBadge, useKindLook } from "./look.tsx"
+import { useStarter } from "./RunsPage.tsx"
 
 /** A run: what it said and did, as it does it, and what it asks me. */
 export const RunPage = ({ params }: PageProps) => {
   const t = useT(AutomationsMessages)
   const text = useText()
   const { state, retry } = useLoadable(runAtom(params.id ?? ""))
+  const starterOf = useStarter()
   const stop = useRun(client.mutation("StopRun"))
   return (
     <AsyncContent
@@ -51,7 +58,7 @@ export const RunPage = ({ params }: PageProps) => {
               breadcrumb={[{ label: t("runs"), href: "/automations/runs" }]}
               title={run.name}
               documentTitle={run.name}
-              description={run.event === null ? t("startedByMe") : run.event.title}
+              description={run.item?.title ?? run.event?.title ?? starterOf(run.by)}
               status={<RunBadge status={run.status} waits={waitingIn(run).length > 0} />}
               actions={
                 run.status !== "running" ? null : (
@@ -86,6 +93,10 @@ export const RunPage = ({ params }: PageProps) => {
                 </li>
               ))}
             </ol>
+          )}
+          {run.outputs === null ? null : <Values title={t("outputs")} values={run.outputs} />}
+          {Object.keys(run.inputs).length === 0 ? null : (
+            <Values title={t("inputs")} values={run.inputs} />
           )}
         </Page>
       )}
@@ -167,6 +178,22 @@ const Act = ({ run, entry }: { readonly run: Run; readonly entry: ActionEntry })
 
 const Details = ({ run }: { readonly run: Run }) => {
   const t = useT(AutomationsMessages)
+  const lookOf = useKindLook()
+  const { value: work } = useLoadable(workspacesAtom)
+  const { value: runnables } = useLoadable(runnablesAtom)
+  const runnable = runnables?.runnables.find(
+    ({ kind, id }) => kind === run.kind && id === run.runnable,
+  )
+  const workspace = work?.workspaces.find(({ id }) => id === run.workspace)
+  const { by } = run
+  const byHref =
+    by.type === "hook"
+      ? hookHref(by.id)
+      : by.type === "run"
+        ? runHref(by.id)
+        : by.type === "session"
+          ? sessionHref(by.id)
+          : null
   return (
     <div className="flex flex-col gap-3">
       <GroupLabel>{t("details")}</GroupLabel>
@@ -174,14 +201,44 @@ const Details = ({ run }: { readonly run: Run }) => {
         layout="stacked"
         items={[
           {
-            key: t(run.kind),
-            value: <Link href={automationHref(run.kind, run.name)}>{run.name}</Link>,
+            key: lookOf(run.kind).name,
+            value: runnable === undefined ? run.name : <Link href={runnable.href}>{run.name}</Link>,
           },
+          ...(run.item === null
+            ? []
+            : [
+                {
+                  key: t("worksOn"),
+                  value: <Link href={run.item.href}>{run.item.title}</Link>,
+                },
+              ]),
           {
             key: t("startedBy"),
             value:
-              run.event === null ? t("me") : <Link href={run.event.href}>{run.event.title}</Link>,
+              by.type === "me" || byHref === null ? (
+                t("me")
+              ) : (
+                <Link href={byHref}>{by.name || t(by.type)}</Link>
+              ),
           },
+          ...(run.event === null
+            ? []
+            : [{ key: t("event"), value: <Link href={run.event.href}>{run.event.title}</Link> }]),
+          ...(run.workspace === null
+            ? []
+            : [
+                {
+                  key: t("workspace"),
+                  value:
+                    workspace === undefined ? (
+                      run.workspace
+                    ) : (
+                      <Link href={workspaceHref(workspace.id)}>{workspace.name}</Link>
+                    ),
+                },
+              ]),
+          { key: t("folder"), value: run.folder, mono: true },
+          ...(run.branch === null ? [] : [{ key: t("branch"), value: run.branch, mono: true }]),
           ...(run.auto === true ? [{ key: t("autoMode"), value: t("autoOn") }] : []),
           { key: t("started"), value: <RelativeTime at={run.startedAt} /> },
           {
@@ -198,3 +255,10 @@ const Details = ({ run }: { readonly run: Run }) => {
     </div>
   )
 }
+
+/** What it was given, or what it gave. */
+const Values = ({ title, values }: { readonly title: string; readonly values: unknown }) => (
+  <Section title={title}>
+    <CodeBlock code={JSON.stringify(values, null, 2)} language="json" wrap />
+  </Section>
+)

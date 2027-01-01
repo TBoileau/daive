@@ -14,25 +14,7 @@ import {
   SegmentedControl,
 } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
-import {
-  ArrowRight,
-  Ban,
-  Bot,
-  CalendarClock,
-  Check,
-  ChevronRight,
-  FileText,
-  Globe,
-  Hand,
-  ListTodo,
-  type LucideIcon,
-  MessageCircle,
-  Plug,
-  Puzzle,
-  SearchX,
-  Sparkles,
-  Terminal,
-} from "lucide-react"
+import { ArrowRight, Ban, Check, ChevronRight, Hand, Puzzle, SearchX } from "lucide-react"
 import { useId, useState } from "react"
 import { automations } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
@@ -53,18 +35,7 @@ import {
   placesOf,
   preciseOf,
 } from "./permissionEntries.ts"
-
-const TOOL_ICONS: Readonly<Record<ToolGroup, LucideIcon>> = {
-  files: FileText,
-  commands: Terminal,
-  web: Globe,
-  delegation: Bot,
-  organization: ListTodo,
-  later: CalendarClock,
-  me: MessageCircle,
-  servers: Plug,
-  claude: Sparkles,
-}
+import { TOOL_ICONS } from "./toolLook.ts"
 
 /** Shown folded: what an agent is rarely given. */
 const FOLDED: ReadonlySet<string> = new Set<ToolGroup>([

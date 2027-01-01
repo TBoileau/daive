@@ -1,5 +1,6 @@
-import { StatusBadge } from "@daive/ui"
-import { useT } from "@daive/ui/i18n/react"
+import { runnablesAtom, useLoadable } from "@daive/sdk/web"
+import { actionIconOf, StatusBadge } from "@daive/ui"
+import { useT, useText } from "@daive/ui/i18n/react"
 import type { LucideIcon, Tone } from "@daive/ui/types"
 import {
   CircleCheck,
@@ -11,7 +12,7 @@ import {
   TriangleAlert,
   Zap,
 } from "lucide-react"
-import type { RunSummary, Trigger } from "../../shared/automations.ts"
+import type { Listening, RunSummary } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
 
 interface Look {
@@ -34,18 +35,27 @@ export const RunBadge = ({ status, waits }: Pick<RunSummary, "status" | "waits">
   return <StatusBadge {...look} label={t(words)} />
 }
 
-const TRIGGERS = {
-  on: { tone: "success", icon: Zap, words: "triggerOn" },
-  off: { tone: "neutral", icon: CircleDashed, words: "triggerOff" },
-  changed: { tone: "warning", icon: TriangleAlert, words: "triggerChanged" },
-} as const
+const LISTENING = {
+  on: { tone: "success", icon: Zap, words: "listening" },
+  off: { tone: "neutral", icon: CircleDashed, words: "turnedOff" },
+  changed: { tone: "warning", icon: TriangleAlert, words: "turnedOffChanged" },
+} as const satisfies Record<Listening, object>
 
-/** Whether it starts by itself; nothing for one that never does. */
-export const TriggerBadge = ({ trigger }: { readonly trigger: Trigger }) => {
+/** Whether a hook listens, on this computer. */
+export const ListeningBadge = ({ listening }: { readonly listening: Listening }) => {
   const t = useT(AutomationsMessages)
-  if (trigger === "none") return null
-  const { words, ...look } = TRIGGERS[trigger]
+  const { words, ...look } = LISTENING[listening]
   return <StatusBadge {...look} label={t(words)} />
+}
+
+/** The icon of what ran, or of what may: that of its kind. */
+export const useKindLook = () => {
+  const text = useText()
+  const { value } = useLoadable(runnablesAtom)
+  return (kind: string) => {
+    const known = value?.kinds.find(({ id }) => id === kind)
+    return { name: known === undefined ? kind : text(known.name), icon: actionIconOf(known?.icon) }
+  }
 }
 
 /** A link in the details of a page. */

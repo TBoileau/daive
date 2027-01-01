@@ -1,27 +1,37 @@
 import { randomUUID } from "node:crypto"
-import { join } from "node:path"
 import { literal, type Text } from "@daive/sdk/i18n"
 import { Failure, type ValuesOf, type WaitingItem } from "@daive/sdk/plugin"
-import { Changes, type Document, Documents, PluginContext, Waiting } from "@daive/sdk/server"
-import { Cause, Clock, Deferred, Effect, Exit, FiberMap, Schema } from "effect"
+import { jsonSchemaOf, readValue } from "@daive/sdk/schema"
+import {
+  Documents,
+  type RunContext,
+  type RunnableKind,
+  Waiting,
+  type WorkItem,
+} from "@daive/sdk/server"
+import type { Runnable } from "@daive/sdk/work"
+import { Cause, Clock, Deferred, Effect, Exit, FiberMap, Result, Schema } from "effect"
 import {
   type ActionEntry,
   type Answer,
-  type Automation,
   type automations,
   type Happening,
   Run,
   type RunEntry,
   type RunSummary,
   runHref,
+  type Starter,
   waitingIn,
 } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
 import type { Permission } from "../../shared/permission.ts"
-import type { ToolRules } from "../../shared/toolRules.ts"
 import type { ClaudeCode } from "../claude/ClaudeCode.ts"
-import type { AutomationHub, Offered } from "./AutomationHub.ts"
-import { runScript } from "./runScript.ts"
+import type { Data } from "../data/makeData.ts"
+import type { Stores } from "../work/makeStores.ts"
+import { type AutomationHub, offerOf, readInput } from "./AutomationHub.ts"
+import { Caller, type Station } from "./Caller.ts"
+import type { Permissions } from "./makePermissions.ts"
+import { promptOf } from "./promptOf.ts"
 
 const words = AutomationsMessages.text
 
@@ -32,14 +42,31 @@ const TEXT_KEPT = 4000
 interface RunParts {
   readonly hub: AutomationHub["Service"]
   readonly claude: ClaudeCode["Service"]
-  readonly permissionOf: (offered: Offered) => Effect.Effect<Permission>
-  /** From now on, this action is done without asking me. */
-  readonly alwaysAct: (action: string) => Effect.Effect<void>
-  /** What I said of the tools of Claude Code. */
-  readonly rules: Pick<Document<ToolRules>, "get" | "changes"> & {
-    readonly allow: (rules: ReadonlyArray<string>) => Effect.Effect<void>
-  }
+  readonly permissions: Permissions
+  readonly data: Data
+  readonly stores: Stores
   readonly settings: Effect.Effect<ValuesOf<typeof automations.settings>>
+  /** Says that they changed. They do so at each step, which is nothing to what only names one. */
+  readonly publish: Effect.Effect<void>
+  /** Once it is over, whatever became of it. */
+  readonly leave: (at: Station) => Effect.Effect<void>
+}
+
+/** What is asked to run, and who asks. */
+export interface Asked {
+  readonly kind: Pick<RunnableKind, "id" | "run">
+  readonly runnable: Pick<Runnable, "id" | "name" | "actions" | "inputs" | "outputs">
+  readonly by: Starter
+  readonly event: Happening | null
+  readonly item: WorkItem | null
+  readonly inputs: Readonly<Record<string, Schema.Json>>
+}
+
+/** What is asked to run, once it is known where. */
+export interface Job extends Asked {
+  readonly at: Station
+  /** How many runs are above it. */
+  readonly depth?: number
 }
 
 /** What the runs wait for, as the home page shows it. */
@@ -64,10 +91,10 @@ interface Question {
 const isPending = ({ outcome }: ActionEntry) => outcome === "waiting" || outcome === "running"
 
 const summaryOf = (run: Run): RunSummary => {
-  const { id, automation, kind, name, event, startedAt, status } = run
+  const { id, kind, runnable, name, by, item, workspace, branch } = run
+  const { startedAt, endedAt, status } = run
   return {
-    ...{ id, automation, kind, name, startedAt, status },
-    event: event?.title ?? null,
+    ...{ id, kind, runnable, name, by, item, workspace, branch, startedAt, endedAt, status },
     waits: waitingIn(run).length > 0,
   }
 }
@@ -76,13 +103,14 @@ const summaryOf = (run: Run): RunSummary => {
 export const makeRuns = Effect.fn("makeRuns")(function* ({
   hub,
   claude,
-  permissionOf,
-  alwaysAct,
-  rules,
+  permissions,
+  data,
+  stores,
   settings,
+  publish,
+  leave,
 }: RunParts) {
-  const { projectFolder } = yield* PluginContext
-  const changes = yield* Changes
+  const { rules } = permissions
   const waiting = yield* Waiting
   const documents = yield* Documents
   const kept = yield* documents.open("runs", Schema.Array(Run), [])
@@ -101,7 +129,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
       if (asks.map(({ id }) => id).join() !== asked.map(({ id }) => id).join()) {
         yield* waiting.show(asks)
       }
-      yield* changes.publish
+      yield* publish
     })
   const edit = (id: string, change: (run: Run) => Run) =>
     update((runs) => runs.map((run) => (run.id === id ? change(run) : run)))
@@ -195,15 +223,15 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
     return entry
   })
 
-  const act = (run: string, { actions, file }: Automation) =>
+  const act = (run: string, { runnable, at, item, depth = 0 }: Job) =>
     Effect.fnUntraced(function* (id: string, given: unknown, judged = false) {
-      if (!actions.includes(id)) return yield* Failure.of(`${file} does not list "${id}".`)
+      if (!runnable.actions.includes(id)) {
+        return yield* Failure.of(`${runnable.name} does not declare "${id}".`)
+      }
       const offered = yield* hub.action(id)
       const { action } = offered
-      const input = yield* Schema.decodeUnknownEffect(action.input)(given).pipe(
-        Effect.mapError(({ message }) => Failure.of(`The input of ${id}: ${message}`)),
-      )
-      const permission = yield* permissionOf(offered)
+      const input = yield* readInput(id, action.input)(given)
+      const permission = yield* permissions.of(offered)
       const safe = permission === "ask" && judged && (yield* find(run)).auto === true
       const entry = yield* asked(
         run,
@@ -214,9 +242,14 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
           input: JSON.stringify(input, null, 2),
           always: [id],
         },
-        alwaysAct(id),
+        Effect.orDie(permissions.permit([offered], "allow")),
       )
       return yield* action.run(input).pipe(
+        Effect.provideService(Caller, {
+          ...at,
+          ...{ item, depth },
+          by: { type: "run", id: run, name: runnable.name },
+        }),
         Effect.tap(() => settle(run, entry, { outcome: "done", problem: null })),
         Effect.tapError(({ reason }) => settle(run, entry, { outcome: "failed", problem: reason })),
       )
@@ -241,25 +274,33 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
     return run ?? (yield* Failure.of("This run is not kept any more."))
   })
 
-  const execute = Effect.fnUntraced(function* (
+  const runClaude = Effect.fnUntraced(function* (
     run: string,
-    automation: Automation,
-    event: Happening | null,
+    asks: Job,
+    job: Parameters<RunContext["claude"]>[0],
+    variables: RunContext["variables"],
   ) {
-    const shared = { projectFolder, event, act: act(run, automation) }
-    if (automation.kind === "script") {
-      const file = join(projectFolder, automation.file)
-      return yield* runScript({ ...shared, file, log: say(run) })
-    }
-    const offered = yield* Effect.forEach(automation.actions, hub.action)
+    const offered = yield* Effect.forEach(asks.runnable.actions, hub.action)
     const { mode, model, turns } = yield* settings
     const use = (tool: string, input: unknown) => ({
       action: tool,
       about: words("usesClaude", { tool }),
       input: JSON.stringify(input, null, 2),
     })
-    yield* claude.run({
-      ...shared,
+    return yield* claude.run({
+      folder: asks.at.folder,
+      event: asks.event,
+      item: asks.item,
+      act: act(run, asks),
+      prompt: promptOf({
+        ...asks,
+        variables,
+        about:
+          asks.item === null
+            ? null
+            : yield* stores.tell(asks.item).pipe(Effect.orElseSucceed(() => null)),
+      }),
+      outputs: job.outputs.length === 0 ? null : jsonSchemaOf(job.outputs, yield* data.named),
       started: Effect.fnUntraced(function* (auto) {
         autos.set(run, auto)
         if (mode !== "auto") return
@@ -277,13 +318,10 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
       turns,
       rules,
       readOutside: Effect.map(settings, ({ readOutside }) => readOutside),
-      instructions: automation.source,
-      model: automation.model ?? (model === "default" ? null : model),
-      tools: automation.tools,
-      actions: offered.map(({ id, action: { help, input } }) => {
-        const { schema, definitions } = Schema.toJsonSchemaDocument(input)
-        return { id, help, input: { ...schema, $defs: definitions } }
-      }),
+      instructions: job.instructions,
+      model: job.model ?? (model === "default" ? null : model),
+      tools: job.tools,
+      actions: offered.map(offerOf),
       allow: Effect.fnUntraced(function* (tool, input, { rules: suggested, unchecked }) {
         const { allow } = yield* rules.get
         const known = suggested.length > 0 && suggested.every((rule) => allow.includes(rule))
@@ -295,7 +333,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
             ...(suggested.length === 0 ? {} : { always: suggested }),
             ...(unchecked ? { problem: words("unchecked") } : {}),
           },
-          rules.allow(suggested),
+          Effect.orDie(permissions.place(suggested, "allow")),
         ).pipe(
           // How it ends is not followed.
           Effect.tap((entry) => settle(run, entry, { outcome: "done", problem: null })),
@@ -323,13 +361,38 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
     })
   })
 
+  const execute = Effect.fnUntraced(function* (run: string, job: Job) {
+    const { kind, runnable, at, item, event, inputs } = job
+    const variables = yield* data.values
+    const given = yield* kind.run(runnable.id, {
+      ...{ folder: at.folder, workspace: at.workspace, item, event, inputs, variables },
+      act: act(run, job),
+      say: say(run),
+      claude: (asked) => runClaude(run, job, asked, variables),
+    })
+    if (runnable.outputs.length === 0) return null
+    const outputs = readValue(runnable.outputs, given ?? {}, yield* data.named)
+    if (Result.isSuccess(outputs)) return outputs.success
+    return yield* new Failure({
+      reason: words("wrongOutputs", { reason: outputs.failure.message }),
+    })
+  })
+
   const record = Effect.fnUntraced(function* (
-    { id: automation, kind, name }: Automation,
-    event: Happening | null,
+    { kind, runnable, by, event, item, inputs }: Asked,
+    at: Station | null,
   ) {
     const startedAt = yield* Clock.currentTimeMillis
     const run: Run = {
-      ...{ id: randomUUID(), automation, kind, name, event, startedAt },
+      ...{ id: randomUUID(), kind: kind.id, runnable: runnable.id, name: runnable.name },
+      ...{ by, event, inputs, startedAt, outputs: null },
+      item:
+        item === null
+          ? null
+          : { store: item.store, id: item.id, title: item.title, href: item.href },
+      workspace: at?.workspace?.id ?? null,
+      folder: at?.folder ?? "",
+      branch: at?.branch ?? null,
       ...{ endedAt: null, status: "running", problem: null, entries: [] },
     }
     const { runsKept } = yield* settings
@@ -343,24 +406,40 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
   return {
     all: Effect.map(kept.get, (runs) => runs.map(summaryOf)),
     find,
-    start: Effect.fn("runs.start")(function* (automation: Automation, event: Happening | null) {
-      const id = yield* record(automation, event)
-      yield* execute(id, automation, event).pipe(
+    start: Effect.fn("runs.start")(function* (job: Job) {
+      const id = yield* record(job, job.at)
+      const outputs = yield* Deferred.make<Schema.Json, Failure>()
+      yield* execute(id, job).pipe(
+        Effect.tap((given) => edit(id, (run) => ({ ...run, outputs: given }))),
         Effect.onExit((exit) =>
-          Exit.isSuccess(exit)
+          (Exit.isSuccess(exit)
             ? end(id, "done", null)
             : Cause.hasInterruptsOnly(exit.cause)
               ? end(id, "stopped", null)
-              : end(id, "failed", Failure.reasonOf(exit.cause)),
+              : end(id, "failed", Failure.reasonOf(exit.cause))
+          ).pipe(
+            // A tool works where its caller does, which goes on.
+            Effect.andThen((job.depth ?? 0) === 0 ? leave(job.at) : Effect.void),
+            Effect.ensuring(
+              Deferred.done(
+                outputs,
+                Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
+                  ? Exit.fail(Failure.of(`${job.runnable.name} was stopped.`))
+                  : exit,
+              ),
+            ),
+          ),
         ),
         Effect.ensuring(Effect.sync(() => void autos.delete(id))),
+        // What starts it may end before it does.
+        Effect.provideService(Caller, null),
         FiberMap.run(fibers, id),
       )
-      return id
+      return { id, outputs: Deferred.await(outputs) }
     }),
     /** Writes why one did not start. */
-    refuse: Effect.fnUntraced(function* (automation: Automation, event: Happening, why: Text) {
-      yield* end(yield* record(automation, event), "failed", why)
+    refuse: Effect.fnUntraced(function* (asked: Asked, why: Text) {
+      yield* end(yield* record(asked, null), "failed", why)
     }),
     stop: (id: string) => FiberMap.remove(fibers, id),
     answer: Effect.fnUntraced(function* (entry: string, answer: Answer) {
@@ -379,3 +458,4 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
     }),
   }
 })
+export type Runs = Effect.Success<ReturnType<typeof makeRuns>>
