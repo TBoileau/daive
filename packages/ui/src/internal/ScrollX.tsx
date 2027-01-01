@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react"
 import { cx, focusRingInset } from "./cx.ts"
 
 /**
@@ -16,10 +16,12 @@ export const ScrollX = ({
 }) => {
   const box = useRef<HTMLDivElement | null>(null)
   const [wider, setWider] = useState(false)
-  useEffect(() => {
+  // Before it is shown: it is never there with no way to scroll it from the keyboard.
+  useLayoutEffect(() => {
     const node = box.current
     if (node === null || typeof ResizeObserver === "undefined") return
     const measure = () => setWider(node.scrollWidth > node.clientWidth)
+    measure()
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     for (const child of node.children) observer.observe(child)
