@@ -30,6 +30,10 @@ export const PullRequest = Schema.Struct({
   mine: Schema.Boolean,
   /** My review is asked. */
   reviewAsked: Schema.Boolean,
+  /** Those whose review is asked, in a source that says it. */
+  reviewers: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Where its repository is cloned from: `https://host/acme/api`. */
+  repository: Schema.optionalKey(Schema.String),
   branch: Schema.String,
   /** Its branch is in a copy of the repository: nothing here is stacked on it. */
   fork: Schema.Boolean,

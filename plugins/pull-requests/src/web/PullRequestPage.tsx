@@ -1,5 +1,13 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
-import { Comments, SourceMark, SourceProblems, useLoadable, useRun } from "@daive/sdk/web"
+import {
+  Comments,
+  RunMenu,
+  SourceMark,
+  SourceProblems,
+  useLoadable,
+  useRun,
+  WorkList,
+} from "@daive/sdk/web"
 import {
   AsyncContent,
   Avatar,
@@ -16,6 +24,7 @@ import {
   parsePatch,
   RelativeTime,
   Row,
+  Section,
   Tabs,
 } from "@daive/ui"
 import { Markdown } from "@daive/ui/content"
@@ -42,11 +51,13 @@ import {
   titleOf,
 } from "../shared/pullRequest.ts"
 import { blocksOf, childrenOf, mayReview, stageOf } from "../shared/rules.ts"
+import { pullsStore } from "../shared/store.ts"
 import { client } from "./client.ts"
 import { CheckBadge, Size, StageBadge } from "./look.tsx"
 import { MergeDialog } from "./MergeDialog.tsx"
 import { ReviewDialog } from "./ReviewDialog.tsx"
 
+const itemOf = ({ id }: PullRequest) => ({ store: pullsStore.id, id })
 const pullAtom = Atom.family((id: string) => client.query("ReadPullRequest", { id }))
 
 export const PullRequestPage = ({ params }: PageProps) => {
@@ -93,6 +104,7 @@ const PullRequestView = ({ pull, source, stack, live, problem }: PullRequestDeta
               <Button href={pull.url} target="_blank" iconEnd={ExternalLink}>
                 {t("openIn", { source: text(source) })}
               </Button>
+              <RunMenu variant="secondary" item={{ ...itemOf(pull), title: titleOf(pull) }} />
               {pull.state !== "open" ? null : (
                 <>
                   {!mayReview(pull) ? null : (
@@ -166,6 +178,9 @@ const Conversation = ({
       ) : (
         <Markdown source={pull.body} variant="docs" />
       )}
+      <Section title={t("ran")}>
+        <WorkList of={{ item: itemOf(pull) }} aria-label={t("ran")} />
+      </Section>
       <Comments
         comments={
           comments?.map(({ where, verdict, ...said }) => ({

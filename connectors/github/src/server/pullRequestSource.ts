@@ -135,6 +135,9 @@ const pullOf = (node: Node, me: string): PullRequest => ({
   reviewAsked: node.reviewRequests.nodes.some(
     ({ requestedReviewer }) => requestedReviewer?.login === me,
   ),
+  reviewers: node.reviewRequests.nodes.flatMap(({ requestedReviewer }) =>
+    requestedReviewer?.login === undefined ? [] : [requestedReviewer.login],
+  ),
   branch: node.headRefName,
   fork: node.isCrossRepository,
   base: node.baseRefName,

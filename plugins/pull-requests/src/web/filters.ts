@@ -1,23 +1,9 @@
-import { hasWords, oneOf } from "@daive/sdk/web"
+import { hasWords } from "@daive/sdk/web"
 import type { PullRequest } from "../shared/pullRequest.ts"
-import { askOf } from "../shared/rules.ts"
 
-const SHOWN = ["waiting", "open", "all"] as const
+export const searchIn = (query: URLSearchParams) => ({ search: query.get("search") ?? "" })
 
-export interface Filters {
-  readonly show: (typeof SHOWN)[number]
-  readonly search: string
-}
-
-export const filtersIn = (query: URLSearchParams): Filters => ({
-  show: oneOf(SHOWN, query.get("show"), "open"),
-  search: query.get("search") ?? "",
-})
-
-/** Those `filters` lets through. */
-export const filtered = (all: ReadonlyArray<PullRequest>, { show, search }: Filters) =>
-  all.filter(
-    (pull) =>
-      (show === "all" || (show === "open" ? pull.state === "open" : askOf(pull, all) !== null)) &&
-      hasWords([pull.key, pull.title, pull.branch, pull.author.name], search),
+export const searched = <Pull extends PullRequest>(all: ReadonlyArray<Pull>, search: string) =>
+  all.filter(({ key, title, branch, author }) =>
+    hasWords([key, title, branch, author.name], search),
   )

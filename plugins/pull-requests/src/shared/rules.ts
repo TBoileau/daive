@@ -15,28 +15,40 @@ export const BLOCKS = [
 export type Block = (typeof BLOCKS)[number]
 
 /** Where it stands: who has the next move. */
-export type Stage =
-  | "draft"
-  | "toFix"
-  | "inReview"
-  | "checking"
-  | "stacked"
-  | "ready"
-  | "merged"
-  | "closed"
+export const STAGES = [
+  "draft",
+  "toFix",
+  "inReview",
+  "checking",
+  "stacked",
+  "ready",
+  "merged",
+  "closed",
+] as const
+export type Stage = (typeof STAGES)[number]
 
 type All = ReadonlyArray<PullRequest>
 
+/** Those others may be stacked on, by branch: each pull request of a list asks for its own. */
+const bases = new WeakMap<All, ReadonlyMap<string, All>>()
+const basesIn = (all: All) => {
+  const known = bases.get(all)
+  if (known !== undefined) return known
+  const found = new Map<string, Array<PullRequest>>()
+  for (const pull of all) {
+    if (pull.state !== "open" || pull.fork) continue
+    const key = `${pull.place} ${pull.branch}`
+    found.set(key, [...(found.get(key) ?? []), pull])
+  }
+  bases.set(all, found)
+  return found
+}
+
 /** The one `pull` is stacked on: its base is the branch of another that is open. */
 export const parentOf = (pull: PullRequest, all: All) =>
-  all.find(
-    (one) =>
-      one.id !== pull.id &&
-      one.state === "open" &&
-      !one.fork &&
-      one.place === pull.place &&
-      one.branch === pull.base,
-  )
+  basesIn(all)
+    .get(`${pull.place} ${pull.base}`)
+    ?.find(({ id }) => id !== pull.id)
 
 /** Those stacked right on `pull`. */
 export const childrenOf = (pull: PullRequest, all: All): All =>
@@ -89,15 +101,33 @@ export const stageOf = (pull: PullRequest, all: All): Stage => {
 }
 
 /** Why it waits for me; `null` when the next move is someone else's. */
-export type Ask = "review" | "fix" | "merge"
+export const ASKS = ["review", "fix", "merge"] as const
+export type Ask = (typeof ASKS)[number]
 
-export const askOf = (pull: PullRequest, all: All): Ask | null => {
-  const stage = stageOf(pull, all)
+export const askOf = (pull: PullRequest, all: All, stage = stageOf(pull, all)): Ask | null => {
   if (stage === "merged" || stage === "closed" || stage === "draft") return null
   if (!pull.mine) return pull.reviewAsked ? "review" : null
   if (stage === "toFix") return "fix"
   return stage === "ready" ? "merge" : null
 }
+
+/** A pull request with what the others around it say of it. */
+export interface Standing extends PullRequest {
+  readonly stage: Stage
+  readonly ask: Ask | null
+  /** What keeps it from being merged. */
+  readonly blocks: ReadonlyArray<Block>
+}
+
+export const standingIn = (all: All): ReadonlyArray<Standing> =>
+  all.map((pull) => {
+    const stage = stageOf(pull, all)
+    return { ...pull, stage, ask: askOf(pull, all, stage), blocks: blocksOf(pull, all) }
+  })
+
+/** Whether its branch is in the repository: a fork has its own, and one that is over loses it. */
+export const hasBranch = ({ state, fork, repository }: PullRequest) =>
+  state === "open" && !fork && repository !== undefined
 
 /** Nobody reviews their own. */
 export const mayReview = ({ mine, state }: PullRequest) => !mine && state === "open"

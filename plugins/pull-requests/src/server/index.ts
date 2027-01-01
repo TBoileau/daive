@@ -6,6 +6,7 @@ import {
   type Feed,
   makeMirror,
   Settings,
+  serveStore,
   statusOf,
 } from "@daive/sdk/server"
 import { Effect } from "effect"
@@ -21,8 +22,16 @@ import {
   type Unmoved,
   type Verdict,
 } from "../shared/pullRequest.ts"
-import { askOf, blocksOf, childrenOf, needsWords, stackOf } from "../shared/rules.ts"
-import { makeTell, offerActions } from "./automation.ts"
+import {
+  blocksOf,
+  childrenOf,
+  hasBranch,
+  needsWords,
+  stackOf,
+  standingIn,
+} from "../shared/rules.ts"
+import { pullsStore } from "../shared/store.ts"
+import { makeTell, offerActions, whole } from "./automation.ts"
 import { type PullRequestSource, PullRequestSources } from "./contract.ts"
 
 type Feeds = ReadonlyArray<Feed<PullRequest, PullRequestSource>>
@@ -39,12 +48,8 @@ const REASONS = {
 const ORDER = ["review", "merge", "fix"]
 
 const waitingIn = (feeds: Feeds) => {
-  const all = pullsIn(feeds)
-  return all
-    .flatMap((pull) => {
-      const ask = askOf(pull, all)
-      return ask === null ? [] : [{ pull, ask }]
-    })
+  return standingIn(pullsIn(feeds))
+    .flatMap((pull) => (pull.ask === null ? [] : [{ pull, ask: pull.ask }]))
     .toSorted((a, b) => ORDER.indexOf(a.ask) - ORDER.indexOf(b.ask))
     .map(({ pull, ask }) => ({
       id: pull.id,
@@ -132,6 +137,18 @@ export const answers = () =>
       const create = (place: string, draft: PullRequestDraft) =>
         mirror.create(place, (source) => source.create(place, draft))
 
+      yield* serveStore(pullsStore, {
+        items: Effect.map(all, standingIn),
+        tell: (pull) =>
+          details(pull.id).pipe(
+            Effect.orElseSucceed(() => null),
+            Effect.map((known) => whole(pull, known)),
+          ),
+        checkout: (pull) => ({
+          remote: pull.repository ?? null,
+          branch: hasBranch(pull) ? pull.branch : null,
+        }),
+      })
       yield* offerActions({
         all,
         find: (id) => Effect.map(mirror.find(id), ({ item }) => item),

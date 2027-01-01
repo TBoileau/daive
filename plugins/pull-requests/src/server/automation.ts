@@ -1,5 +1,5 @@
 import type { Failure } from "@daive/sdk/plugin"
-import { Actions, Events, isNews, type Renewal } from "@daive/sdk/server"
+import { Actions, Events, isNews, quoted, type Renewal } from "@daive/sdk/server"
 import { Effect, Schema } from "effect"
 import { PullRequestsMessages } from "../shared/messages.ts"
 import { pullRequests } from "../shared/plugin.ts"
@@ -13,7 +13,8 @@ import {
   type Unmoved,
   Verdict,
 } from "../shared/pullRequest.ts"
-import { hasFailed, stageOf } from "../shared/rules.ts"
+import { hasBranch, hasFailed, type Standing, stageOf } from "../shared/rules.ts"
+import { pullsStore } from "../shared/store.ts"
 
 /** A pull request as scripts and agents get it, with where it stands among `all`. */
 const told = (pull: PullRequest, all: ReadonlyArray<PullRequest>) => {
@@ -61,10 +62,63 @@ export const makeTell = Effect.map(Events, (events) => {
           title: titleOf(pull),
           href: pullHref(pull.id),
           data: told(pull, renewal.after),
+          item: { store: pullsStore.id, id: pull.id },
         }),
       { discard: true },
     )
 })
+
+const VERDICT_WORDS = { approved: "approves", changes: "asks for changes" } as const
+
+/** `checksFailed` is "checks failed". */
+const wordsOf = (block: string) => block.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)
+
+/** All there is to know of a pull request, for Claude. */
+export const whole = (
+  pull: Standing,
+  known: {
+    readonly comments: ReadonlyArray<PullRequestComment>
+    readonly files: ReadonlyArray<ChangedFile>
+  } | null,
+) => {
+  const failed = pull.checks.filter(({ state }) => state === "failed")
+  return [
+    `# ${titleOf(pull)}`,
+    [
+      `From ${pull.branch} into ${pull.base}, by ${pull.author.name}`,
+      ...(hasBranch(pull)
+        ? []
+        : [
+            `Its code is not in this folder, which is on another branch${pull.fork ? ": it comes from a fork" : ""}. The action pull-requests.read gives its files with their patch.`,
+          ]),
+      `State: ${wordsOf(pull.stage)}`,
+      ...(pull.blocks.length === 0 || pull.state !== "open"
+        ? []
+        : [`Not merged yet because: ${pull.blocks.map(wordsOf).join(", ")}`]),
+      ...(failed.length === 0 ? [] : [`Failed: ${failed.map(({ name }) => name).join(", ")}`]),
+      `Id, for the actions on pull requests: ${pull.id}`,
+      pull.url,
+    ].join("\n"),
+    quoted(pull.body),
+    ...(known === null
+      ? ["Its comments and its files could not be read."]
+      : [
+          `## Files\n\n${known.files
+            .map(({ path, additions, deletions }) => `- ${path} (+${additions} -${deletions})`)
+            .join("\n")}`,
+          ...known.comments.map(({ author, where, body, verdict }) =>
+            [
+              `## Comment of ${author}`,
+              where === null ? "" : ` on ${where}`,
+              verdict === null ? "" : `, who ${VERDICT_WORDS[verdict]}`,
+              `\n\n${quoted(body)}`,
+            ].join(""),
+          ),
+        ]),
+  ]
+    .filter((part) => part !== ">")
+    .join("\n\n")
+}
 
 /** What the pages do too. */
 interface Deeds {
