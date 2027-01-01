@@ -1135,6 +1135,7 @@ export const Row = ({
           {href !== undefined ? (
             <a
               href={href}
+              {...(mark === "external" ? { target: "_blank", rel: "noreferrer noopener" } : {})}
               data-row-link=""
               title={titleHint}
               tabIndex={inList ? -1 : undefined}

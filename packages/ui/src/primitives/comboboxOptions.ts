@@ -24,6 +24,14 @@ export interface Ranked<O> {
 }
 
 /** How well a label matches: 0 whole, 1 its start, 2 a word's start, 3 anywhere; null not at all. */
+/** Whether a text holds each word of a search, wherever it is. */
+export const holdsWords = (text: string, search: string): boolean => {
+  const folded = foldText(text)
+  return foldText(search)
+    .split(/\s+/)
+    .every((word) => folded.includes(word))
+}
+
 const scoreOf = (text: string, query: string): { score: number; at: number } | null => {
   const folded = foldText(text)
   if (folded === query) return { score: 0, at: 0 }

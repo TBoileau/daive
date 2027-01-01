@@ -4,6 +4,14 @@
  */
 import GithubSlugger from "github-slugger"
 
+/**
+ * An address of Daive itself. `//a.com` and `/\\a.com` are of another site, and a browser drops the
+ * tabs and the new lines that would hide one.
+ */
+export const isOwnPath = (href: string): boolean =>
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: these are what it refuses.
+  /^\/(?!\/)/.test(href) && !/[\u0000-\u001f\\]/.test(href)
+
 /** What a link may open: the web (`http`, `https`) and the app's own routes (`#/…`, `#anchor`). */
 export const safeHref = (
   href: string,
@@ -17,7 +25,7 @@ export const safeHref = (
   if (resolved === null) return null
   // What the resolver returns obeys the same rule, plus same-origin paths (`/docs/…` assets).
   if (/^https?:\/\//i.test(resolved) || resolved.startsWith("#")) return resolved
-  if (resolved.startsWith("/") && !resolved.startsWith("//")) return resolved
+  if (isOwnPath(resolved)) return resolved
   return null
 }
 
@@ -31,7 +39,7 @@ export const safeImageSrc = (
 ): string | null => {
   if (resolveLink === undefined) return null
   const resolved = resolveLink(src.trim())
-  return resolved?.startsWith("/") === true && !resolved.startsWith("//") ? resolved : null
+  return resolved !== null && isOwnPath(resolved) ? resolved : null
 }
 
 /** Whether a link leaves the app (opens in a new tab, with an external mark). */

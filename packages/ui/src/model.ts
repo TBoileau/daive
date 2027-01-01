@@ -11,3 +11,10 @@ export {
   type SchemaType,
   schemaIsWhole,
 } from "./forms/schemaTypes.ts"
+export {
+  added as addedToGrid,
+  GRID_COLUMNS,
+  type GridLeast,
+  type GridPlace,
+  settled as settledGrid,
+} from "./templates/gridModel.ts"

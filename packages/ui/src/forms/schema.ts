@@ -157,7 +157,7 @@ export const emptyValueOf = (field: FieldDescriptor): unknown => {
 }
 
 /** Whether a field left as it is gives nothing. */
-const isEmpty = (value: unknown): boolean =>
+export const isEmpty = (value: unknown): boolean =>
   value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)
 
 /**
