@@ -2,7 +2,7 @@ import type { Text } from "@daive/ui/i18n"
 import { Schema } from "effect"
 import { type Rpc, RpcGroup } from "effect/rpc"
 import type { ServerPlugin } from "../server/defineServerPlugin.ts"
-import type { EventKinds } from "./events.ts"
+import { type EventKind, type EventKinds, eventKindOf } from "./events.ts"
 import type { FixableOf, SettingsSpec } from "./settings.ts"
 
 /** A connector feeds the others from a service outside; a plugin brings a notion and its pages. */
@@ -29,7 +29,7 @@ export interface Plugin<
   /** What a person may choose, on its page. */
   readonly settings: Settings
   /** What happens in it, that scripts and agents may start on: `created` is `issues.created`. */
-  readonly events: Events
+  readonly events: { readonly [Name in keyof Events]: EventKind }
   /** What its web side asks its server side. */
   readonly rpcs: RpcGroup.RpcGroup<Rpcs>
 }
@@ -69,7 +69,9 @@ export const definePlugin = <
     // The defaults of the type parameters, which are what they are when nothing is given.
     options: given.options ?? (Schema.Struct({}) as Schema.Top as Options),
     settings: given.settings ?? ({} as Settings),
-    events: given.events ?? ({} as Events),
+    events: Object.fromEntries(
+      Object.entries(given.events ?? {}).map(([name, kind]) => [name, eventKindOf(kind)]),
+    ) as { readonly [Name in keyof Events]: EventKind },
     rpcs: given.rpcs ?? (RpcGroup.make() as RpcGroup.Any as RpcGroup.RpcGroup<Rpcs>),
   }
 }

@@ -2,8 +2,8 @@ import { Field, LaunchDialog, PlacePicker, SchemaFields, Textarea, toast } from 
 import { useT, useText } from "@daive/ui/i18n/react"
 import { Result } from "effect"
 import { Folder, FolderX } from "lucide-react"
-import { useEffect, useEffectEvent, useRef, useState } from "react"
-import { type SchemaFields as Inputs, type NamedSchemas, readValue } from "../../schema/index.ts"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
+import { type SchemaFields as Inputs, type NamedSchemas, readerOf } from "../../schema/index.ts"
 import {
   type ItemRef,
   type LaunchPlan,
@@ -157,9 +157,7 @@ const LaunchForm = ({
   const { value: schemas = NO_SCHEMAS } = useLoadable(schemasAtom)
   const replan = useRun(planLaunchAtom)
   const [plan, setPlan] = useState(first)
-  const [workspace, setWorkspace] = useState(first.workspace)
-  const [place, setPlace] = useState(first.place)
-  const [rule, setRule] = useState(first.suggested)
+  const { workspace, place, suggested: rule } = plan
   const [values, setValues] = useState<Readonly<Record<string, unknown>>>({})
   const [prompt, setPrompt] = useState("")
   const { item, name, inputs, target } = request
@@ -172,20 +170,18 @@ const LaunchForm = ({
   const last = useRef(workspace)
   const pick = async (id: string | null) => {
     last.current = id
-    setWorkspace(id)
     // What was planned is about the one before.
-    setPlan({ ...plan, because: null, branch: null })
-    setRule(null)
+    setPlan((now) => ({ ...now, workspace: id, because: null, branch: null, suggested: null }))
     if (id === null || id === NOWHERE) return
     const done = await replan.run({ payload: { item: refOf(item), workspace: id } })
     if (done === null || last.current !== id) return
-    setPlan(done.value)
-    setPlace(done.value.place)
-    setRule(done.value.suggested)
+    setPlan({ ...done.value, workspace: id })
   }
 
-  const given = filledIn(inputs, values, schemas)
-  const read = readValue(inputs, given, schemas)
+  const drawn = useMemo(() => descriptorsOf(inputs, schemas), [inputs, schemas])
+  const reader = useMemo(() => readerOf(inputs, schemas), [inputs, schemas])
+  const given = filledIn(inputs, values, drawn)
+  const read = reader(given)
   const missing = inputs.find((field) => field.required && given[field.name] === undefined)
   const unfinished = unfinishedIn(inputs, given)
   const disabledReason =
@@ -232,7 +228,12 @@ const LaunchForm = ({
       because={plan.because === null ? undefined : text(plan.because)}
       rule={
         rule === null || store === undefined ? undefined : (
-          <RuleEditor rule={rule} onChange={setRule} store={store} kinds={work?.ruleKinds ?? []} />
+          <RuleEditor
+            rule={rule}
+            onChange={(suggested) => setPlan((now) => ({ ...now, suggested }))}
+            store={store}
+            kinds={work?.ruleKinds ?? []}
+          />
         )
       }
       ruleRefused={rule !== null && !ruleIsWhole(rule, ruleKind) ? t("ruleEmpty") : undefined}
@@ -240,7 +241,7 @@ const LaunchForm = ({
         picked === undefined || shownPlace === "none" ? undefined : (
           <PlacePicker
             value={shownPlace}
-            onChange={setPlace}
+            onChange={(place) => setPlan((now) => ({ ...now, place }))}
             branch={plan.branch ?? undefined}
             notIsolated={picked.kind === "folder" ? t("notRepository") : undefined}
           />
@@ -265,7 +266,7 @@ const LaunchForm = ({
     >
       {inputs.length === 0 ? null : (
         <SchemaFields
-          fields={descriptorsOf(inputs, schemas)}
+          fields={drawn}
           values={values}
           onChange={(field, value) => setValues((now) => ({ ...now, [field]: value }))}
         />

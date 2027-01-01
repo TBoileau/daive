@@ -101,14 +101,15 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     fixed: {},
   })
 
-  const appOf = (id: string) => {
-    if (id === core.id) return coreApp?.app
-    if (id === automations.id) return automationsApp?.app
-    return plugins.all().find(({ entry, app }) => app !== null && entry.plugin.id === id)?.app
+  const startedOf = (id: string) => {
+    if (id === core.id) return coreApp
+    if (id === automations.id) return automationsApp
+    return plugins.all().find(({ entry, started }) => started !== null && entry.plugin.id === id)
+      ?.started
   }
   return yield* serveWeb({
     port: options.port ?? 8100,
-    handler: guarded(webHandler(route(appOf))),
+    handler: guarded(webHandler(route((id) => startedOf(id)?.app))),
     modules: () =>
       plugins.all().flatMap(({ entry, on, problem }) =>
         entry.web === undefined

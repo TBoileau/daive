@@ -4,7 +4,7 @@ import {
   type Condition,
   Conditions,
   ME,
-  matches,
+  matcherOf,
   StoreField,
   type StoreValue,
   StoreValues,
@@ -107,8 +107,10 @@ export const itemsIn = <Item>(
   items: ReadonlyArray<Item>,
   conditions: ReadonlyArray<Condition>,
   now: number,
-): ReadonlyArray<Item> =>
-  items.filter((item) => matches(store.fields, conditions, valuesOf(store, item), now))
+): ReadonlyArray<Item> => {
+  const isOne = matcherOf(store.fields, conditions, now)
+  return items.filter((item) => isOne((field) => field.read(item)))
+}
 
 /** The store as data, for what does not know it. */
 export const infoOf = <Item>(store: Store<Item>, items: ReadonlyArray<Item>): StoreInfo => {

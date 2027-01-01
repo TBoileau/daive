@@ -2,10 +2,12 @@
 export {
   codecOf,
   type NamedSchemas,
+  readerOf,
   readValue,
   refsOf,
   SchemaField,
   SchemaFields,
   SchemaType,
+  schemaNamed,
 } from "./fields.ts"
 export { fieldsOfJsonSchema, type JsonSchema, jsonSchemaOf, Unreadable } from "./jsonSchema.ts"

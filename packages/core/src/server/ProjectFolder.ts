@@ -13,6 +13,8 @@ import {
   Stream,
 } from "effect"
 
+import { writeWhole } from "./writeWhole.ts"
+
 /** Where the project keeps what is made with Daive: in git, for everyone who works on it. */
 export const SHARED_FOLDER = "daive"
 
@@ -95,11 +97,14 @@ export class ProjectFolder extends Context.Service<
                 .map((entry) => entry.slice(0, -extension.length))
                 .filter((name) => NAME.test(name))
                 .toSorted((a, b) => a.localeCompare(b))
-              const read = yield* Effect.forEach(names, (name) =>
-                contentOf(name).pipe(
-                  Effect.orElseSucceed(() => null),
-                  Effect.map((content) => ({ name, file: fileOf(name), content })),
-                ),
+              const read = yield* Effect.forEach(
+                names,
+                (name) =>
+                  contentOf(name).pipe(
+                    Effect.orElseSucceed(() => null),
+                    Effect.map((content) => ({ name, file: fileOf(name), content })),
+                  ),
+                { concurrency: 16 },
               )
               // One may go between the list and its reading.
               return read.flatMap(({ content, ...one }) =>
@@ -127,11 +132,10 @@ export class ProjectFolder extends Context.Service<
                 yield* fs
                   .makeDirectory(path.join(root, folder), { recursive: true })
                   .pipe(
-                    Effect.andThen(fs.writeFileString(`${whole(name)}.new`, content)),
-                    Effect.andThen(fs.rename(`${whole(name)}.new`, whole(name))),
+                    Effect.andThen(writeWhole(fs, whole(name), content)),
                     Effect.mapError(Failure.from),
                   )
-                yield* onChange
+                PubSub.publishUnsafe(changed, folder)
               },
               // Two at once would both find the file as they read it.
               (written) => writing.withPermit(written),
@@ -139,7 +143,7 @@ export class ProjectFolder extends Context.Service<
             remove: Effect.fnUntraced(function* (name) {
               yield* named(name)
               yield* Effect.mapError(fs.remove(whole(name)), Failure.from)
-              yield* onChange
+              PubSub.publishUnsafe(changed, folder)
             }),
           }
           return files

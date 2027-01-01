@@ -5,7 +5,7 @@ import {
   type HttpServerRequest,
   type HttpServerResponse,
 } from "effect/http"
-import { Rpc, RpcSchema, type RpcSerialization, RpcServer } from "effect/rpc"
+import { type Rpc, type RpcGroup, RpcSchema, type RpcSerialization, RpcServer } from "effect/rpc"
 import { type About, Failure, type Plugin, RequestAbout } from "../plugin/index.ts"
 import type { Actions, Events } from "./automation.ts"
 import type { Contracts } from "./Contracts.ts"
@@ -70,12 +70,20 @@ export interface ServerPlugin {
   >
 }
 
+/** The group forgot what its requests are: each one is read with its own schemas. */
+const opened = (group: RpcGroup.Any) =>
+  group as unknown as {
+    readonly requests: ReadonlyMap<string, Rpc.AnyWithProps>
+    readonly accessHandler: (
+      tag: string,
+    ) => Effect.Effect<(input: unknown, asked: object) => Effect.Effect<unknown, unknown>>
+  }
+
 const requestsOf = (
-  group: { readonly requests: ReadonlyMap<string, Rpc.Any> },
+  group: RpcGroup.Any,
   handlers: Context.Context<never>,
 ): ReadonlyArray<PluginRequest> =>
-  // The group forgot what its requests are: each one is read with its own schemas.
-  [...(group.requests as ReadonlyMap<string, Rpc.AnyWithProps>).values()]
+  [...opened(group).requests.values()]
     .map((rpc) => ({ rpc, about: Context.get(rpc.annotations, RequestAbout) }))
     .filter(
       ({ rpc, about }) => about.access !== "person" && !RpcSchema.isStreamSchema(rpc.successSchema),
@@ -88,42 +96,25 @@ const requestsOf = (
         ? NOTHING
         : Schema.toCodecJson(rpc.payloadSchema as unknown as Schema.Codec<unknown, unknown>),
       make: Effect.fnUntraced(function* (input: unknown) {
-        const { handler, context } = Context.getUnsafe(
-          handlers,
-          Context.Service<Rpc.Handler<string>>(rpc.key),
-        )
         // No client asks: what is not there is what a handler of a plugin never looks at.
-        const answer = yield* Effect.suspend(
-          () =>
-            Rpc.unwrap(
-              handler(input, {
-                rpc,
-                headers: Headers.empty,
-                remoteParentSpan: undefined,
-              } as unknown as Parameters<typeof handler>[1]),
-            ) as Effect.Effect<unknown, unknown>,
+        const asked = { headers: Headers.empty, remoteParentSpan: undefined }
+        const answer = yield* Effect.flatMap(opened(group).accessHandler(rpc._tag), (handler) =>
+          handler(input, asked),
         ).pipe(
           // As the server does for each request.
           Effect.scoped,
-          Effect.provide(context),
+          Effect.provide(handlers),
           Effect.catchDefect((defect) => Effect.fail(defect)),
-          Effect.mapError(toFailure),
+          Effect.mapError(Failure.from),
         )
         if (holdsSecret(answer)) return yield* Failure.of("What it answers holds a secret.")
         return yield* Schema.encodeUnknownEffect(
           Schema.toCodecJson(rpc.successSchema as unknown as Schema.Codec<unknown, unknown>),
-        )(answer).pipe(Effect.mapError(toFailure))
+        )(answer).pipe(Effect.mapError(Failure.from))
       }),
     }))
 
 const NOTHING: Schema.Codec<unknown, unknown> = Schema.Struct({})
-
-const toFailure = (error: unknown) =>
-  error instanceof Failure
-    ? error
-    : error instanceof Error || typeof error !== "object"
-      ? Failure.from(error)
-      : Failure.of(JSON.stringify(error))
 
 /** Written as JSON, a secret would be in clear. */
 const holdsSecret = (value: unknown): boolean =>

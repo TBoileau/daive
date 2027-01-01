@@ -14,13 +14,16 @@ export class Failure extends Schema.TaggedError<Failure>()("Failure", { reason: 
 
   /** Why something failed, whatever it failed with. */
   static reasonOf(cause: Cause.Cause<unknown>): Text {
-    const error = Cause.squash(cause)
-    return error instanceof Failure ? error.reason : Failure.from(error).reason
+    return Failure.from(Cause.squash(cause)).reason
   }
 
   /** From what was thrown. */
   static from(error: unknown): Failure {
-    return Failure.of(error instanceof Error ? error.message : String(error))
+    if (error instanceof Failure) return error
+    if (error instanceof Error) return Failure.of(error.message)
+    return Failure.of(
+      typeof error === "object" && error !== null ? JSON.stringify(error) : String(error),
+    )
   }
 
   override get message(): string {

@@ -17,7 +17,7 @@ export {
   type PluginKind,
   RPC_PATH,
 } from "./definePlugin.ts"
-export { type EventKind, type EventKinds, eventKindOf } from "./events.ts"
+export type { EventKind, EventKinds } from "./events.ts"
 export { Failure } from "./Failure.ts"
 export {
   accepts,

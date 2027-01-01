@@ -21,6 +21,7 @@ const Kept = Schema.fromJsonString(Conditions)
 const readKept = Schema.decodeUnknownOption(Kept)
 const writeKept = Schema.encodeSync(Kept)
 const NONE: ReadonlyArray<View> = []
+const UNFILTERED: ReadonlyArray<Condition> = []
 
 const inAddress = (query: URLSearchParams) => ({
   view: query.get("view") ?? "",
@@ -42,11 +43,13 @@ export const useStoreViews = <Item>(
     [store, saved],
   )
   const current = views.find(({ id }) => id === address.view) ?? views[0]
-  const changed = Option.getOrNull(readKept(address.filters))
-  const conditions = changed ?? current?.conditions ?? []
-  const key = JSON.stringify(conditions)
+  const changed = useMemo(() => Option.getOrNull(readKept(address.filters)), [address.filters])
+  const conditions = changed ?? current?.conditions ?? UNFILTERED
   const fields = useDrawnFields(useMemo(() => fieldsOf(store, items), [store, items]))
-  const shown = useMemo(() => itemsIn(store, items, conditions, Date.now()), [store, items, key])
+  const shown = useMemo(
+    () => itemsIn(store, items, conditions, Date.now()),
+    [store, items, conditions],
+  )
   const counts = useMemo(
     () =>
       new Map(

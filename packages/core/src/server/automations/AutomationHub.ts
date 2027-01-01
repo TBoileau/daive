@@ -1,5 +1,5 @@
 import type { Text } from "@daive/sdk/i18n"
-import { type AnyPlugin, eventKindOf, Failure } from "@daive/sdk/plugin"
+import { type AnyPlugin, Failure } from "@daive/sdk/plugin"
 import { type Action, Actions, Events, type Happened } from "@daive/sdk/server"
 import { Context, Effect, Layer, PubSub, type Scope } from "effect"
 
@@ -58,8 +58,8 @@ export class AutomationHub extends Context.Service<
               Events,
               Effect.acquireRelease(
                 Effect.sync(() => {
-                  for (const [event, title] of Object.entries(plugin.events)) {
-                    types.set(`${plugin.id}.${event}`, eventKindOf(title).title)
+                  for (const [event, { title }] of Object.entries(plugin.events)) {
+                    types.set(`${plugin.id}.${event}`, title)
                   }
                   return Events.of({
                     of: () => ({

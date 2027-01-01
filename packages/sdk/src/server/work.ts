@@ -4,7 +4,6 @@ import { Failure, type SettingsSpec, type ValuesOf } from "../plugin/index.ts"
 import type { SchemaFields } from "../schema/index.ts"
 import {
   type ItemCheckout,
-  type ItemRef,
   infoOf,
   itemOf,
   type RuleKindInfo,
@@ -17,6 +16,7 @@ import {
   viewsOf,
   type Workspace,
 } from "../work/index.ts"
+import type { Happened } from "./automation.ts"
 import { Contracts, defineContract } from "./Contracts.ts"
 
 /** An item with what is needed to work on it. */
@@ -128,14 +128,10 @@ export interface RunContext {
 }
 
 /** What happened, as what starts on it is told. */
-export interface RunEvent {
+export interface RunEvent extends Happened {
   /** `issues.created` */
   readonly type: string
   readonly at: number
-  readonly title: string
-  readonly href: string
-  readonly data: Schema.Json
-  readonly item?: ItemRef
 }
 
 /** A kind of thing people launch: its plugin says what there is, and how one runs. */

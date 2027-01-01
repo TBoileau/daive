@@ -1,6 +1,6 @@
 import { isFieldName, SCHEMA_MAX_DEPTH } from "@daive/ui/model"
 import type { NamedSchemas, SchemaField, SchemaFields, SchemaType } from "./fields.ts"
-import { refsOf } from "./fields.ts"
+import { refsOf, schemaNamed } from "./fields.ts"
 
 /** A JSON Schema, as Claude and the editors outside read it. */
 export type JsonSchema = Readonly<Record<string, unknown>>
@@ -54,7 +54,7 @@ export const jsonSchemaOf = (fields: SchemaFields, named: NamedSchemas = {}): Js
   const defs = new Map<string, JsonSchema>()
   const pending = [...refsOf(fields)]
   for (const name of pending) {
-    const found = Object.hasOwn(named, name) ? named[name] : undefined
+    const found = schemaNamed(named, name)
     if (defs.has(name) || found === undefined) continue
     defs.set(name, ofFields(found))
     pending.push(...refsOf(found))

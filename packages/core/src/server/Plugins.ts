@@ -6,11 +6,11 @@ import {
   Changes,
   Credentials,
   Documents,
-  type PluginApp,
   PluginContext,
   ProjectFiles,
   type ServerPlugin,
   Settings,
+  type StartedPlugin,
   Waiting,
 } from "@daive/sdk/server"
 import { Effect, Exit, Layer, Schema, Scope, Semaphore } from "effect"
@@ -28,7 +28,7 @@ export interface HostedPlugin {
   /** Whether I want it here. */
   readonly on: boolean
   /** What answers its requests; `null` when it does not run, or has no server side. */
-  readonly app: PluginApp | null
+  readonly started: StartedPlugin | null
   /** Why it does not run though it is on. */
   readonly problem: Text | null
 }
@@ -114,7 +114,7 @@ const startEntry = Effect.fn("startEntry")(function* (entry: PluginEntry, folder
     options: entry.options,
     fixed: entry.fixed,
   })
-  return started?.app ?? null
+  return started
 })
 
 /** The plugins of the config, which I turn on and off while Daive runs. */
@@ -152,17 +152,17 @@ export const hostPlugins = Effect.fn("hostPlugins")(function* (
     )
     if (Exit.isSuccess(exit)) {
       scopes.set(id, scope)
-      return { entry, on: true, app: exit.value, problem: null }
+      return { entry, on: true, started: exit.value, problem: null }
     }
     yield* Scope.close(scope, exit)
     yield* Effect.logError(`The plugin "${id}" does not run`, exit.cause)
-    return { entry, on: true, app: null, problem: Failure.reasonOf(exit.cause) }
+    return { entry, on: true, started: null, problem: Failure.reasonOf(exit.cause) }
   })
   const stop = Effect.fnUntraced(function* (entry: PluginEntry) {
     const scope = scopes.get(entry.plugin.id)
     scopes.delete(entry.plugin.id)
     if (scope !== undefined) yield* Scope.close(scope, Exit.void)
-    return { entry, on: false, app: null, problem: null }
+    return { entry, on: false, started: null, problem: null }
   })
 
   const unwanted = yield* off.get
@@ -175,7 +175,7 @@ export const hostPlugins = Effect.fn("hostPlugins")(function* (
         return {
           entry,
           on: true,
-          app: null,
+          started: null,
           problem: Failure.of(`"${id}" is listed twice.`).reason,
         }
       }

@@ -34,15 +34,15 @@ export const memoryFiles = (given: Readonly<Record<string, string>> = {}) => {
     ProjectFiles.of({
       open: (folder, extension) =>
         Effect.sync(() => {
-          const fileOf = (name: string) => `daive/${folder}/${name}${extension}`
+          const prefix = `daive/${folder}/`
+          const fileOf = (name: string) => `${prefix}${name}${extension}`
           const nothing = (name: string) => Failure.of(`There is no ${fileOf(name)}.`)
           return {
             all: Effect.sync(() =>
               [...files]
-                .filter(([file]) => file.startsWith(fileOf("").slice(0, -extension.length)))
-                .filter(([file]) => file.endsWith(extension))
+                .filter(([file]) => file.startsWith(prefix) && file.endsWith(extension))
                 .map(([file, content]) => ({
-                  name: file.slice(fileOf("").length - extension.length, -extension.length),
+                  name: file.slice(prefix.length, -extension.length),
                   file,
                   content,
                 }))

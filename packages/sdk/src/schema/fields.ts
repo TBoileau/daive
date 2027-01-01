@@ -51,6 +51,10 @@ export const SchemaFields: Schema.Codec<SchemaFields> = Schema.Array(SchemaField
 /** The schemas of a project, by name: what a `ref` points at. */
 export type NamedSchemas = Readonly<Record<string, SchemaFields>>
 
+/** The one called `name`: `constructor` is not one of them. */
+export const schemaNamed = (named: NamedSchemas, name: string): SchemaFields | undefined =>
+  Object.hasOwn(named, name) ? named[name] : undefined
+
 /** `Date.parse` takes the 31st of February for the 3rd of March. */
 const isDate = (text: string) => {
   const day = /^(\d{4}-\d{2}-\d{2})(T.*)?$/.exec(text)?.[1]
@@ -93,7 +97,7 @@ const codecOfType = (type: SchemaType, named: NamedSchemas): Schema.Codec<unknow
     case "ref":
       // Once it is needed: a schema may hold itself.
       return Schema.suspend(() => {
-        const fields = Object.hasOwn(named, type.to) ? named[type.to] : undefined
+        const fields = schemaNamed(named, type.to)
         return fields === undefined
           ? (Schema.Never as Schema.Codec<unknown, unknown>)
           : codecOf(fields, named)
@@ -115,17 +119,19 @@ export const codecOf = (
     ),
   )
 
-/** The value, once it is what `fields` describe; what nobody described is left out. */
-export const readValue = (
-  fields: SchemaFields,
-  value: unknown,
-  named: NamedSchemas = {},
-): Result.Result<Readonly<Record<string, Schema.Json>>, Failure> =>
-  Schema.decodeUnknownResult(codecOf(fields, named))(value).pipe(
-    // Every type above is made of JSON.
-    Result.map((read) => read as Readonly<Record<string, Schema.Json>>),
-    Result.mapError((error) => Failure.of(error.message)),
-  )
+/** What gives a value once it is what `fields` describe; what nobody described is left out. */
+export const readerOf = (fields: SchemaFields, named: NamedSchemas = {}) => {
+  const read = Schema.decodeUnknownResult(codecOf(fields, named))
+  return (value: unknown): Result.Result<Readonly<Record<string, Schema.Json>>, Failure> =>
+    read(value).pipe(
+      // Every type above is made of JSON.
+      Result.map((one) => one as Readonly<Record<string, Schema.Json>>),
+      Result.mapError((error) => Failure.of(error.message)),
+    )
+}
+
+export const readValue = (fields: SchemaFields, value: unknown, named: NamedSchemas = {}) =>
+  readerOf(fields, named)(value)
 
 /** The names `fields` point at, at any depth. */
 export const refsOf = (fields: SchemaFields): ReadonlyArray<string> => {

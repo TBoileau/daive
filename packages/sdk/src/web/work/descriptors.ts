@@ -1,6 +1,12 @@
 import { emptyValueOf, type FieldDescriptor } from "@daive/ui"
 import type { Setting, SettingsSpec } from "../../plugin/index.ts"
-import type { NamedSchemas, SchemaField, SchemaFields, SchemaType } from "../../schema/index.ts"
+import {
+  type NamedSchemas,
+  type SchemaField,
+  type SchemaFields,
+  type SchemaType,
+  schemaNamed,
+} from "../../schema/index.ts"
 
 /** A schema that holds itself would be drawn for ever. */
 const DEEPEST = 4
@@ -44,7 +50,7 @@ const ofType = (
         ? { ...base, kind: "json" }
         : { ...base, kind: "object", fields: ofFields(type.fields, named, depth + 1) }
     case "ref": {
-      const fields = Object.hasOwn(named, type.to) ? named[type.to] : undefined
+      const fields = schemaNamed(named, type.to)
       return fields === undefined || depth >= DEEPEST
         ? { ...base, kind: "json" }
         : { ...base, kind: "object", fields: ofFields(fields, named, depth + 1) }
@@ -81,13 +87,11 @@ export const descriptorsOf = (fields: SchemaFields, named: NamedSchemas = {}) =>
 export const filledIn = (
   fields: SchemaFields,
   values: Readonly<Record<string, unknown>>,
-  named: NamedSchemas = {},
+  drawn: ReadonlyArray<FieldDescriptor> = descriptorsOf(fields),
 ) =>
   given(fields, {
     ...Object.fromEntries(
-      descriptorsOf(fields, named)
-        .filter(({ required }) => required)
-        .map((field) => [field.name, emptyValueOf(field)]),
+      drawn.filter(({ required }) => required).map((field) => [field.name, emptyValueOf(field)]),
     ),
     ...Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null)),
   })

@@ -103,16 +103,29 @@ const holds = (
 }
 
 /**
- * Whether all of it is true of an item. A condition on a field that is no longer there is never
+ * What says whether all of it is true of an item, given how to read its fields. A condition on a field that is no longer there is never
  * true: what a filter starts must not start on everything because a connector was removed.
  */
+export const matcherOf = <Field extends StoreField>(
+  fields: ReadonlyArray<Field>,
+  conditions: ReadonlyArray<Condition>,
+  now: number,
+) => {
+  const asked = saidOf(conditions).map((condition) => ({
+    condition,
+    field: fields.find(({ name }) => name === condition.field),
+  }))
+  return (read: (field: Field) => StoreValue): boolean =>
+    asked.every(
+      ({ condition, field }) =>
+        field !== undefined && holds(field.type, read(field), condition, now),
+    )
+}
+
+/** Whether all of it is true of an item whose fields are read. */
 export const matches = (
   fields: ReadonlyArray<StoreField>,
   conditions: ReadonlyArray<Condition>,
   values: StoreValues,
   now: number,
-): boolean =>
-  saidOf(conditions).every((condition) => {
-    const field = fields.find(({ name }) => name === condition.field)
-    return field !== undefined && holds(field.type, values[field.name] ?? null, condition, now)
-  })
+): boolean => matcherOf(fields, conditions, now)(({ name }) => values[name] ?? null)
