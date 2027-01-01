@@ -23,7 +23,7 @@ pnpm check            # lint, types and unit tests
 ```
 
 - `DAIVE_THEME=dark pnpm test:stories` runs them in the dark theme.
-- The stories need a Chromium: `pnpm exec playwright install chromium`, or the path of one already
+- The stories need a Chromium: `pnpm --filter @daive/ui exec playwright install chromium`, or the path of one already
   there in `DAIVE_CHROMIUM`.
 - If Corepack refuses pnpm's signature, update it (`npm install -g corepack@latest`), or put
   `npx -y pnpm@11.9.0` in place of `pnpm`.
