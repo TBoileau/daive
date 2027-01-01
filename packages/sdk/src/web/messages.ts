@@ -64,6 +64,7 @@ export const SdkMessages = defineMessages("sdk", {
     ruleType: "What the rule looks at",
     ruleFilter: (p: { items: string }) => `Fields of the ${p.items.toLowerCase()}`,
     ruleEmpty: "It needs a condition first.",
+    nothingRan: "Nothing ran yet.",
     ruleConditions: "Conditions of the rule",
   },
 })

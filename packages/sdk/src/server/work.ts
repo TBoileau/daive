@@ -1,6 +1,5 @@
 import { Effect, type Schema, type Scope } from "effect"
-import type { Text } from "../i18n/index.ts"
-import { Failure, type SettingsSpec, type ValuesOf } from "../plugin/index.ts"
+import { Failure, type FileProblems, type SettingsSpec, type ValuesOf } from "../plugin/index.ts"
 import type { SchemaFields } from "../schema/index.ts"
 import {
   type ItemCheckout,
@@ -139,7 +138,7 @@ export interface RunnableKind extends RunnableKindInfo {
   readonly list: Effect.Effect<{
     readonly runnables: ReadonlyArray<Runnable>
     /** The files that cannot be read, and why. */
-    readonly problems: ReadonlyArray<{ readonly file: string; readonly problem: Text }>
+    readonly problems: FileProblems
   }>
   /** Runs one to its end, and gives what its `outputs` describe. It stops with the effect. */
   readonly run: (id: string, context: RunContext) => Effect.Effect<unknown, Failure>

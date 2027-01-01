@@ -100,7 +100,14 @@ describe("a store", () => {
         'Nothing here is called "y".',
       )
       assert.deepStrictEqual(served.views, [
-        { id: "all", name: words("All"), conditions: [], store: "a.a", builtIn: true },
+        {
+          id: "all",
+          name: words("All"),
+          conditions: [],
+          store: "a.a",
+          builtIn: true,
+          version: null,
+        },
       ])
       yield* Scope.close(scope, yield* Effect.exit(Effect.void))
       assert.isEmpty(yield* contracts.sources(storeContract))

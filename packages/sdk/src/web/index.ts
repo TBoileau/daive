@@ -6,11 +6,15 @@ export { pluginClient } from "./client.ts"
 export { connectorHref } from "./connector.ts"
 export { defineWebConnector } from "./defineWebConnector.tsx"
 export { defineWebPlugin, type WebPlugin } from "./defineWebPlugin.ts"
+export { FileProblems } from "./FileProblems.tsx"
 export { SdkMessages } from "./messages.ts"
+export { NameField } from "./NameField.tsx"
 export { hasWords, navigate, oneOf, useFilters, usePath, useSearch } from "./navigation.ts"
 export { useLoadable, useRun } from "./query.ts"
+export { RemoveButton } from "./RemoveButton.tsx"
 export { SourceIcons, SourceMark } from "./SourceMark.tsx"
 export { SourceProblems, SourcesFreshness } from "./Sources.tsx"
+export { useDraft } from "./useDraft.ts"
 export {
   runnablesAtom,
   schemasAtom,
@@ -19,7 +23,10 @@ export {
   workspacesAtom,
 } from "./work/client.ts"
 export { descriptorsOf, descriptorsOfForm, filledIn } from "./work/descriptors.ts"
+export { FieldsEditor, type FieldsEditorProps } from "./work/FieldsEditor.tsx"
 export { Launcher, type LauncherProps, type LaunchRequest } from "./work/Launcher.tsx"
 export { RuleEditor, type RuleEditorProps } from "./work/RuleEditor.tsx"
 export { RunMenu, type RunMenuProps } from "./work/RunMenu.tsx"
+export { useDrawnFields } from "./work/useDrawnFields.ts"
 export { useStoreViews } from "./work/useStoreViews.ts"
+export { WorkList, type WorkListProps } from "./work/WorkList.tsx"
