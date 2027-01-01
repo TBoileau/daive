@@ -4,11 +4,13 @@ import {
   actionIconOf,
   Button,
   EmptyState,
+  KindIcon,
   List,
   ListSkeleton,
   Page,
   PageHeader,
   Row,
+  Tagline,
 } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { PanelsTopLeft, Plus } from "lucide-react"
@@ -68,11 +70,16 @@ export const PagesPage = () => {
                 return (
                   <Row
                     href={pageHref(id)}
-                    leading={<Icon aria-hidden className="size-4 text-tertiary" />}
+                    leading={<KindIcon icon={Icon} tint="violet" size={28} label={t("page")} />}
                     title={name}
-                    meta={[description, shows?.name ?? template, runs?.name ?? script.id].filter(
-                      Boolean,
-                    )}
+                    meta={description}
+                    details={
+                      <span className="flex min-w-0 items-center gap-1">
+                        <Tagline>{runs?.name ?? script.id}</Tagline>
+                        <span aria-hidden>→</span>
+                        <Tagline>{shows?.name ?? template}</Tagline>
+                      </span>
+                    }
                   />
                 )
               }}

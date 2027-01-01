@@ -1,6 +1,7 @@
 import type { PageProps } from "@daive/sdk/contracts/ui"
 import {
   Found,
+  GuidedForm,
   navigate,
   RemoveButton,
   runnablesAtom,
@@ -13,17 +14,19 @@ import {
   Banner,
   Combobox,
   Field,
-  FormActionBar,
-  FormSection,
   IconPicker,
   Input,
+  KindIcon,
   Page,
   PageHeader,
-  SegmentedControl,
+  PreviewCard,
+  RadioGroup,
   Select,
+  Step,
+  Steps,
 } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
-import { LayoutTemplate, PanelsTopLeft, Play, Tag } from "lucide-react"
+import { LayoutTemplate, Play, Rocket, Tag } from "lucide-react"
 import { TemplatesMessages } from "../shared/messages.ts"
 import {
   type ListedPage,
@@ -68,7 +71,9 @@ const PageEditor = ({ saved }: { readonly saved: ListedPage | null }) => {
   const save = useRun(client.mutation("SavePage"))
   const remove = useRun(client.mutation("RemovePage"))
   const { value } = draft
-  const { template, isRead, problems } = usePageParts(value)
+  const { template, runnable, isRead, problems } = usePageParts(value)
+  const shows = template?.name ?? value.template
+  const runs = runnable?.name ?? value.script.id
   const change = (next: Partial<PageFile>) => draft.change({ ...value, ...next })
   const isPicked = value.template !== "" && value.script.id !== ""
 
@@ -97,8 +102,17 @@ const PageEditor = ({ saved }: { readonly saved: ListedPage | null }) => {
             { label: t("pages"), href: PAGES },
             ...(saved === null ? [] : [{ label: saved.name, href: pageHref(saved.id) }]),
           ]}
-          title={saved === null ? t("newPage") : t("edit")}
+          leading={
+            <KindIcon
+              icon={actionIconOf(value.icon ?? PAGE_ICON)}
+              tint="violet"
+              size={36}
+              label={t("page")}
+            />
+          }
+          title={value.name || t("newPage")}
           documentTitle={saved?.name ?? t("newPage")}
+          description={value.description || t("pagesHint")}
           actions={
             saved === null ? undefined : (
               <RemoveButton
@@ -115,77 +129,145 @@ const PageEditor = ({ saved }: { readonly saved: ListedPage | null }) => {
         />
       }
     >
-      <div className="flex min-w-0 flex-col gap-5">
-        <FormSection id="about" variant="step" icon={Tag} title={t("about")}>
-          <Field label={t("name")} required>
-            {({ id }) => (
-              <Input
-                id={id}
-                value={value.name}
-                onChange={({ target }) => change({ name: target.value })}
-              />
-            )}
-          </Field>
-          <Field label={t("descriptionField")}>
-            {({ id }) => (
-              <Input
-                id={id}
-                value={value.description}
-                onChange={({ target }) => change({ description: target.value })}
-              />
-            )}
-          </Field>
-          <Field label={t("icon")}>
-            {({ id, labelId }) => (
-              <div>
-                <IconPicker
-                  id={id}
-                  aria-labelledby={labelId}
-                  value={value.icon ?? PAGE_ICON}
-                  onChange={(icon) => change({ icon })}
-                />
-              </div>
-            )}
-          </Field>
-        </FormSection>
-        <FormSection id="template" variant="step" icon={LayoutTemplate} title={t("whatItShows")}>
-          <TemplateField value={value} change={change} />
-        </FormSection>
-        <FormSection id="script" variant="step" icon={Play} title={t("whatFillsIt")}>
-          <ScriptField value={value} change={change} />
-          {!isPicked || !isRead ? null : problems.length > 0 ? (
-            <Misfits problems={problems} />
-          ) : (
-            <Banner tone="success">{t("fits")}</Banner>
-          )}
-          {template?.kind === "view" ? (
-            <Field
-              label={t("form")}
-              help={value.form === "view" ? t("formViewHint") : t("formPageHint")}
-            >
-              {() => (
-                <SegmentedControl<PageFile["form"]>
-                  aria-label={t("form")}
-                  value={value.form}
-                  onChange={(form) => change({ form })}
-                  options={[
-                    { value: "page", label: t("formPage"), icon: PanelsTopLeft },
-                    { value: "view", label: t("formView"), icon: LayoutTemplate },
-                  ]}
-                />
-              )}
-            </Field>
-          ) : null}
-        </FormSection>
-      </div>
-      <FormActionBar
-        width="full"
+      <GuidedForm
+        isNew={saved === null}
+        createLabel={t("create")}
+        closeHref={saved === null ? PAGES : pageHref(saved.id)}
         dirty={draft.dirty}
-        saveLabel={saved === null ? t("create") : undefined}
         pending={save.pending}
         disabledReason={disabledReason}
         onSave={() => void onSave()}
         onDiscard={draft.discard}
+        aside={
+          <PreviewCard title={t("whatHappens")} icon={Rocket}>
+            <Steps>
+              <Step number={1} title={t("inMenu")} muted={value.name.trim() === ""}>
+                {value.name || t("needsName")}
+              </Step>
+              <Step number={2} title={t("whatFillsIt")} muted={value.script.id === ""}>
+                {runs || t("needsScript")}
+              </Step>
+              <Step number={3} title={t("whatItShows")} muted={value.template === ""}>
+                {shows || t("needsTemplate")}
+              </Step>
+            </Steps>
+          </PreviewCard>
+        }
+        steps={[
+          {
+            id: "identity",
+            title: t("stepIdentity"),
+            summary: [value.name, value.description].filter(Boolean).join(" · "),
+            sections: [
+              {
+                id: "about",
+                icon: Tag,
+                title: t("whatItIs"),
+                description: t("whatItIsHint"),
+                status: value.name.trim() === "" ? "pending" : "done",
+                children: (
+                  <>
+                    <Field label={t("name")} required>
+                      {({ id }) => (
+                        <Input
+                          id={id}
+                          autoFocus={saved === null}
+                          value={value.name}
+                          onChange={({ target }) => change({ name: target.value })}
+                        />
+                      )}
+                    </Field>
+                    <Field label={t("descriptionField")}>
+                      {({ id }) => (
+                        <Input
+                          id={id}
+                          value={value.description}
+                          onChange={({ target }) => change({ description: target.value })}
+                        />
+                      )}
+                    </Field>
+                    <Field label={t("icon")}>
+                      {({ id, labelId }) => (
+                        <div>
+                          <IconPicker
+                            id={id}
+                            aria-labelledby={labelId}
+                            value={value.icon ?? PAGE_ICON}
+                            onChange={(icon) => change({ icon })}
+                          />
+                        </div>
+                      )}
+                    </Field>
+                  </>
+                ),
+              },
+            ],
+          },
+          {
+            id: "content",
+            title: t("stepContent"),
+            description: t("stepContentHint"),
+            summary: [shows, runs].filter(Boolean).join(" · "),
+            sections: [
+              {
+                id: "template",
+                icon: LayoutTemplate,
+                title: t("whatItShows"),
+                description: t("templatesHint"),
+                status: value.template === "" ? "pending" : "done",
+                children: <TemplateField value={value} change={change} />,
+              },
+              {
+                id: "script",
+                icon: Play,
+                title: t("whatFillsIt"),
+                description: t("whatFillsItHint"),
+                status:
+                  value.script.id === ""
+                    ? "pending"
+                    : isPicked && isRead && problems.length > 0
+                      ? { issues: problems.length }
+                      : "done",
+                children: (
+                  <>
+                    <ScriptField value={value} change={change} />
+                    {!isPicked || !isRead ? null : problems.length > 0 ? (
+                      <Misfits problems={problems} />
+                    ) : (
+                      <Banner tone="success">{t("fits")}</Banner>
+                    )}
+                    {template?.kind === "view" ? (
+                      <Field label={t("form")}>
+                        {() => (
+                          <RadioGroup<PageFile["form"]>
+                            variant="cards"
+                            columns={2}
+                            aria-label={t("form")}
+                            value={value.form}
+                            onChange={(form) => change({ form })}
+                            options={[
+                              {
+                                value: "page",
+                                label: t("formPage"),
+                                description: t("formPageHint"),
+                              },
+                              {
+                                value: "view",
+                                label: t("formView"),
+                                description: t("formViewHint"),
+                              },
+                            ]}
+                          />
+                        )}
+                      </Field>
+                    ) : null}
+                  </>
+                ),
+              },
+            ],
+          },
+          { id: "review", title: t("stepReview"), description: t("stepReviewHint") },
+        ]}
       />
     </Page>
   )

@@ -22,6 +22,7 @@ interface SourceEditorProps {
   readonly onSave: () => void
 }
 
+/** The code, on the whole height it is given. */
 export const SourceEditor = ({ template, onChange, onSave }: SourceEditorProps) => {
   const t = useT(TemplatesMessages)
   const { kind, file, fields, source } = template
@@ -30,14 +31,16 @@ export const SourceEditor = ({ template, onChange, onSave }: SourceEditorProps) 
   return kind === "view" ? (
     <ViewEditor template={template} onChange={onChange} onSave={onSave} />
   ) : (
-    <CodeEditor
-      aria-label={t("code")}
-      minLines={24}
-      placeholders={names}
-      header={<EditorBar file={file} hint={t("textEditorHint")} />}
-      value={source}
-      onChange={onChange}
-    />
+    <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <CodeEditor
+        aria-label={t("code")}
+        minLines={24}
+        placeholders={names}
+        header={<EditorBar file={file} hint={t("textEditorHint")} />}
+        value={source}
+        onChange={onChange}
+      />
+    </div>
   )
 }
 
@@ -61,11 +64,11 @@ const ViewEditor = ({
     [react, fields, named],
   )
   return (
-    <div className="overflow-hidden rounded-xl border border-default">
+    <div className="flex min-h-0 flex-1 flex-col">
       <EditorBar file={file} hint={t("editorHint")} />
       <TsEditor
         aria-label={t("code")}
-        className="h-[clamp(320px,calc(100vh-440px),720px)]"
+        className="min-h-0 flex-1"
         path={`/${file}`}
         libraries={libraries}
         files={BROWSER}

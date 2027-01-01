@@ -23,7 +23,7 @@ export default defineWebPlugin(templates, {
     { path: "/pages/new", component: NewPage, title: words("newPage") },
     { path: "/pages/:id", component: PagePage, title: words("pages") },
     { path: "/pages/:id/edit", component: EditPage, title: words("pages") },
-    { path: "/:id", component: TemplatePage, title: words("templates") },
+    { path: "/:id", component: TemplatePage, title: words("templates"), layout: "fill" },
   ],
   navigation: [
     {

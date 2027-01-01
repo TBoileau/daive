@@ -1,24 +1,27 @@
-import { FileProblems, navigate, useLoadable, useRun } from "@daive/sdk/web"
+import { FieldChips, FileProblems, navigate, typesOf, useLoadable, useRun } from "@daive/sdk/web"
 import {
   AsyncContent,
+  Badge,
   Button,
   Dialog,
   EmptyState,
   Field,
   Form,
   Input,
+  KindIcon,
   List,
   ListSkeleton,
   Page,
   PageHeader,
+  RadioGroup,
   Row,
-  SegmentedControl,
 } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { LayoutTemplate, Plus } from "lucide-react"
 import { useState } from "react"
 import { TemplatesMessages } from "../shared/messages.ts"
-import { STARTERS, type TemplateKind, templateHref } from "../shared/template.ts"
+import { STARTS, type StartId } from "../shared/starters.ts"
+import { templateHref } from "../shared/template.ts"
 import { client, templatesAtom } from "./client.ts"
 import { templateIcon } from "./look.ts"
 
@@ -69,13 +72,11 @@ export const TemplatesPage = () => {
                 return (
                   <Row
                     href={templateHref(id)}
-                    leading={<Icon aria-hidden className="size-4 text-tertiary" />}
+                    leading={<KindIcon icon={Icon} tint="violet" size={28} label={t(kind)} />}
                     title={name}
-                    meta={[
-                      t(kind),
-                      description || file,
-                      t("countFields", { count: fields.length }),
-                    ]}
+                    badges={<Badge>{t(kind)}</Badge>}
+                    meta={description || file}
+                    details={<FieldChips fields={typesOf(fields)} />}
                   />
                 )
               }}
@@ -91,17 +92,18 @@ export const TemplatesPage = () => {
 const NewTemplateDialog = ({ onClose }: { readonly onClose: () => void }) => {
   const t = useT(TemplatesMessages)
   const [name, setName] = useState("")
-  const [kind, setKind] = useState<TemplateKind>("view")
+  const [start, setStart] = useState<StartId>("view")
   const { run, pending } = useRun(client.mutation("SaveTemplate"))
   const submit = async () => {
     if (name.trim() === "" || pending) return
-    const template = { name: name.trim(), description: "", icon: null, kind, ...STARTERS[kind] }
+    const template = { name: name.trim(), description: "", ...STARTS[start] }
     const made = await run({ payload: { id: null, was: null, template } })
     if (made !== null) navigate(templateHref(made.value.id))
   }
   return (
     <Dialog
       open
+      size="wide"
       onOpenChange={(open) => (open ? undefined : onClose())}
       title={t("newTemplate")}
       dirty={name !== ""}
@@ -130,17 +132,18 @@ const NewTemplateDialog = ({ onClose }: { readonly onClose: () => void }) => {
             />
           )}
         </Field>
-        <Field label={t("kind")} help={t(`${kind}Hint`)}>
+        <Field label={t("startsFrom")} help={t("startsFromHint")}>
           {() => (
-            <SegmentedControl<TemplateKind>
-              fill
-              aria-label={t("kind")}
-              value={kind}
-              onChange={setKind}
-              options={(["view", "text"] as const).map((value) => ({
+            <RadioGroup<StartId>
+              variant="cards"
+              columns={2}
+              aria-label={t("startsFrom")}
+              value={start}
+              onChange={setStart}
+              options={(Object.keys(STARTS) as ReadonlyArray<StartId>).map((value) => ({
                 value,
-                label: t(value),
-                icon: templateIcon({ icon: null, kind: value }),
+                label: t(`starter_${value}`),
+                description: t(`starter_${value}Hint`),
               }))}
             />
           )}

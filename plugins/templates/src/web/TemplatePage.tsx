@@ -4,33 +4,36 @@ import {
   FieldsEditor,
   Found,
   filledIn,
+  hasRoomBeside,
   navigate,
   RemoveButton,
   schemasAtom,
   useDraft,
   useLoadable,
   useRun,
+  Workbench,
+  WorkbenchForm,
 } from "@daive/sdk/web"
 import {
+  Badge,
+  Button,
   Card,
   DataList,
   Field,
-  FormActionBar,
+  FormSection,
   GroupLabel,
   IconPicker,
   Input,
   KindIcon,
-  Page,
-  PageHeader,
   PageNotFound,
   SchemaFields,
+  SplitPane,
   Switch,
   schemaIsWhole,
-  TabPanel,
-  Tabs,
   toast,
 } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
+import { Braces, Code, Eye, EyeOff, Settings2 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { TemplatesMessages } from "../shared/messages.ts"
 import { pageHref } from "../shared/page.ts"
@@ -44,6 +47,7 @@ export const TemplatePage = ({ params }: PageProps) => {
   const t = useT(TemplatesMessages)
   return (
     <Found
+      fill
       from={useLoadable(templatesAtom)}
       errorTitle={t("templatesUnreadable")}
       find={({ templates }) => templates.find(({ id }) => id === params.id)}
@@ -72,8 +76,6 @@ const useSettled = <A,>(value: A, delay = 400) => {
 
 const templateOf = ({ id, file, version, ...template }: ListedTemplate): Template => template
 
-const TABS = ["code", "data", "example", "about"] as const
-
 const TemplateEditor = ({ saved }: { readonly saved: ListedTemplate }) => {
   const t = useT(TemplatesMessages)
   const text = useText()
@@ -82,6 +84,7 @@ const TemplateEditor = ({ saved }: { readonly saved: ListedTemplate }) => {
   const remove = useRun(client.mutation("RemoveTemplate"))
   const [tab, setTab] = useState<string>("code")
   const [unread, setUnread] = useState(false)
+  const [isPreviewed, setPreviewed] = useState(hasRoomBeside)
   const { value } = draft
   const change = (next: Partial<Template>) => draft.change({ ...value, ...next })
 
@@ -104,83 +107,126 @@ const TemplateEditor = ({ saved }: { readonly saved: ListedTemplate }) => {
       toast({ tone: "warning", title: t("savedBroken", { reason: text(problem) }) })
     }
   }
+  const isCounted = value.fields.length > 0
   return (
-    <Page
-      header={
-        <PageHeader
-          size="detail"
-          breadcrumb={[{ label: t("templates"), href: "/templates" }]}
-          leading={
-            <KindIcon icon={templateIcon(value)} tint="violet" size={36} label={t(value.kind)} />
-          }
-          title={value.name || saved.name}
-          documentTitle={saved.name}
-          description={value.description || t(value.kind)}
-          actions={
-            <RemoveButton
-              label={t("removeTemplate")}
-              title={t("removeTemplateTitle", { name: saved.name })}
-              body={t("removeBody")}
-              confirmLabel={t("remove")}
-              onRemove={async () => {
-                if ((await remove.run({ payload: { id: saved.id } })) !== null) {
-                  navigate("/templates")
-                }
-              }}
-            />
-          }
-        />
+    <Workbench
+      breadcrumb={[{ label: t("templates"), href: "/templates" }]}
+      leading={
+        <KindIcon icon={templateIcon(value)} tint="violet" size={28} label={t(value.kind)} />
+      }
+      title={value.name || saved.name}
+      documentTitle={saved.name}
+      status={<Badge>{t(value.kind)}</Badge>}
+      tab={tab}
+      onTab={(next) => {
+        setTab(next)
+        // It covers what is chosen.
+        if (!hasRoomBeside()) setPreviewed(false)
+      }}
+      tabs={[
+        { value: "code", label: t("code"), icon: Code },
+        {
+          ...{ value: "data", label: t("data"), icon: Braces },
+          ...(isCounted ? { count: value.fields.length } : {}),
+        },
+        { value: "about", label: t("settings"), icon: Settings2 },
+      ]}
+      dirty={draft.dirty || unread}
+      pending={save.pending}
+      disabledReason={disabledReason}
+      onSave={() => void onSave()}
+      onDiscard={draft.discard}
+      actions={
+        <>
+          <Button
+            variant="ghost"
+            icon={isPreviewed ? EyeOff : Eye}
+            onClick={() => setPreviewed(!isPreviewed)}
+          >
+            {t(isPreviewed ? "hidePreview" : "showPreview")}
+          </Button>
+          <RemoveButton
+            label={t("removeTemplate")}
+            title={t("removeTemplateTitle", { name: saved.name })}
+            body={t("removeBody")}
+            confirmLabel={t("remove")}
+            onRemove={async () => {
+              if ((await remove.run({ payload: { id: saved.id } })) !== null) navigate("/templates")
+            }}
+          />
+        </>
       }
     >
-      <div className="@container">
-        <div className="grid items-start gap-6 @[900px]:grid-cols-2">
-          <Tabs
-            aria-label={t("template")}
-            value={tab}
-            onChange={setTab}
-            items={TABS.map((one) => ({
-              value: one,
-              label: t(one),
-              ...(one === "data" ? { count: value.fields.length } : {}),
-            }))}
-          >
-            <TabPanel value="code">
-              <SourceEditor
-                template={{ ...saved, ...value }}
-                onChange={(source) => change({ source })}
-                onSave={() => void onSave()}
-              />
-            </TabPanel>
-            <TabPanel value="data" className="flex flex-col gap-3">
-              <p className="text-body text-secondary">{t("dataHint")}</p>
-              <FieldsEditor
-                aria-label={t("data")}
-                empty={t("noField")}
-                fields={value.fields}
-                onChange={(fields) => change({ fields })}
-                onUnread={setUnread}
-              />
-            </TabPanel>
-            <TabPanel value="example" className="flex flex-col gap-4">
-              <p className="text-body text-secondary">{t("exampleHint")}</p>
-              <ExampleFields value={value} onChange={(example) => change({ example })} />
-            </TabPanel>
-            <TabPanel value="about" className="flex flex-col gap-5">
-              <About value={value} saved={saved} change={change} />
-            </TabPanel>
-          </Tabs>
-          <Preview value={value} />
-        </div>
-      </div>
-      <FormActionBar
-        width="full"
-        dirty={draft.dirty || unread}
-        pending={save.pending}
-        disabledReason={disabledReason}
-        onSave={() => void onSave()}
-        onDiscard={draft.discard}
+      <SplitPane
+        id="templates.editor"
+        className="min-h-0 flex-1 border-t border-subtle"
+        cover={720}
+        panes={[
+          {
+            ...{ id: "code", default: "fill" as const, min: 340 },
+            children: (
+              <div className="flex h-full min-h-0 min-w-0 flex-col">
+                {/* Hidden rather than gone: what was typed can still be undone. */}
+                <div
+                  role="tabpanel"
+                  aria-label={t("code")}
+                  className={tab === "code" ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+                >
+                  <SourceEditor
+                    template={{ ...saved, ...value }}
+                    onChange={(source) => change({ source })}
+                    onSave={() => void onSave()}
+                  />
+                </div>
+                <WorkbenchForm label={t("data")} shown={tab === "data"}>
+                  <FormSection
+                    id="data"
+                    variant="step"
+                    icon={Braces}
+                    title={t("dataTitle")}
+                    description={t("dataHint")}
+                  >
+                    <FieldsEditor
+                      key={draft.discards}
+                      aria-label={t("data")}
+                      empty={t("noField")}
+                      fields={value.fields}
+                      onChange={(fields) => change({ fields })}
+                      onUnread={setUnread}
+                    />
+                  </FormSection>
+                  <FormSection
+                    id="example"
+                    variant="step"
+                    icon={Eye}
+                    title={t("exampleTitle")}
+                    description={t("exampleHint")}
+                  >
+                    <ExampleFields value={value} onChange={(example) => change({ example })} />
+                  </FormSection>
+                </WorkbenchForm>
+                <WorkbenchForm label={t("settings")} shown={tab === "about"}>
+                  <FormSection
+                    id="about"
+                    variant="step"
+                    icon={Settings2}
+                    title={t("about")}
+                    description={t("settingsHint")}
+                  >
+                    <About value={value} saved={saved} change={change} />
+                  </FormSection>
+                </WorkbenchForm>
+              </div>
+            ),
+          },
+          {
+            ...{ id: "preview", label: t("preview"), default: 520, min: 300, max: 1100 },
+            ...(isPreviewed ? {} : { collapsed: 0 }),
+            children: isPreviewed ? <Preview value={value} /> : null,
+          },
+        ]}
       />
-    </Page>
+    </Workbench>
   )
 }
 
@@ -219,19 +265,18 @@ const Preview = ({ value }: { readonly value: Template }) => {
     [isEmpty, settled.fields, settled.example, named],
   )
   return (
-    <section
-      aria-label={t("preview")}
-      className="flex min-w-0 flex-col gap-4 pt-1 @[900px]:sticky @[900px]:top-24"
-    >
-      <div className="flex h-9 items-center justify-between gap-3">
+    <section aria-label={t("preview")} className="flex h-full min-h-0 min-w-0 flex-col">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-subtle px-3">
         <GroupLabel>{t("preview")}</GroupLabel>
         {value.kind === "view" ? (
           <Switch checked={isEmpty} label={t("previewWithout")} onChange={setEmpty} />
         ) : null}
       </div>
-      <Card>
-        <TemplateView template={settled} data={data} />
-      </Card>
+      <div className="min-h-0 flex-1 overflow-y-auto bg-canvas p-5">
+        <Card>
+          <TemplateView template={settled} data={data} />
+        </Card>
+      </div>
     </section>
   )
 }
