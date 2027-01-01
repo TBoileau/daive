@@ -57,7 +57,7 @@ export const IssuesPage = () => {
             <>
               <SearchField
                 pageSearch
-                className="w-64"
+                className="w-64!"
                 value={filters.search}
                 onChange={(search) => change({ search })}
                 placeholder={t("searchPlaceholder")}
