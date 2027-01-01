@@ -1,0 +1,30 @@
+{
+  "name": "@daive/plugin-scripts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The scripts of a project, written, run and promoted to tools in the interface.",
+  "license": "FSL-1.1-MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@daive/sdk": "workspace:*",
+    "@daive/ui": "workspace:*",
+    "effect": "catalog:",
+    "es-module-lexer": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "vitest": "catalog:"
+  }
+}
