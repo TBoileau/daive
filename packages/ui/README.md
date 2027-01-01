@@ -18,7 +18,7 @@ From the root of the repository:
 ```bash
 pnpm storybook        # http://127.0.0.1:6006
 pnpm test:stories     # every story in Chromium: it renders, its test passes, axe finds nothing
-pnpm test             # unit tests of ui and sdk
+pnpm test             # unit tests of every package
 pnpm check            # lint, types and unit tests
 ```
 

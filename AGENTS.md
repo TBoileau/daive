@@ -2,6 +2,12 @@
 
 UI work: read `packages/ui/AGENTS.md` first.
 
+## Packages
+
+- CI: one job per changed package, plus its dependents. `pnpm affected` lists them
+- uses another package: declare it in `package.json`, import by name, never by path
+- scripts CI runs, if present: `lint` `typecheck` `test` `build` `test:browser`
+
 ## Commits
 
 Commitizen: `type(scope): message`
