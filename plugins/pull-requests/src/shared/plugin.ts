@@ -1,0 +1,91 @@
+import { Text } from "@daive/sdk/i18n"
+import { definePlugin, Failure, SourceStatus } from "@daive/sdk/plugin"
+import { Schema } from "effect"
+import { Rpc, RpcGroup } from "effect/rpc"
+import { PullRequestsMessages } from "./messages.ts"
+import {
+  ChangedFile,
+  PullRequest,
+  PullRequestComment,
+  PullRequestDraft,
+  PullRequestPlace,
+  Verdict,
+} from "./pullRequest.ts"
+
+const byId = { id: Schema.String }
+const words = PullRequestsMessages.text
+
+export const pullRequests = definePlugin("pull-requests", {
+  name: words("pullRequests"),
+  description: words("description"),
+  settings: {
+    mergeWith: {
+      kind: "choice",
+      label: words("mergeWith"),
+      help: words("mergeWithHint"),
+      initial: "squash",
+      options: [
+        { value: "squash", label: words("squash") },
+        { value: "merge", label: words("mergeCommit") },
+        { value: "rebase", label: words("rebase") },
+      ],
+    },
+    waiting: {
+      kind: "toggle",
+      label: words("waitingSetting"),
+      help: words("waitingSettingHint"),
+      initial: true,
+    },
+  },
+  rpcs: RpcGroup.make(
+    Rpc.make("ListPullRequests", {
+      success: Schema.Struct({
+        pulls: Schema.Array(PullRequest),
+        sources: Schema.Array(SourceStatus),
+      }),
+    }),
+    Rpc.make("ReadPullRequest", {
+      payload: byId,
+      success: Schema.Struct({
+        pull: PullRequest,
+        source: Text,
+        /** The stack it is in, the lowest first, each with what `rules.ts` needs. */
+        stack: Schema.Array(PullRequest),
+        /** `null` when its source did not answer. */
+        live: Schema.NullOr(
+          Schema.Struct({
+            comments: Schema.Array(PullRequestComment),
+            files: Schema.Array(ChangedFile),
+          }),
+        ),
+        problem: Schema.NullOr(Text),
+      }),
+      error: Failure,
+    }),
+    Rpc.make("CommentPullRequest", {
+      payload: { ...byId, body: Schema.NonEmptyString },
+      error: Failure,
+    }),
+    Rpc.make("ReviewPullRequest", {
+      payload: { ...byId, verdict: Verdict, body: Schema.String },
+      error: Failure,
+    }),
+    Rpc.make("MergePullRequest", {
+      payload: {
+        ...byId,
+        /** The commit I saw. Another one since then, and nothing is merged. */
+        head: Schema.String,
+        /** Those stacked on it then go into its base, instead of its branch. */
+        moveChildren: Schema.Boolean,
+      },
+      error: Failure,
+    }),
+    Rpc.make("ListPlaces", { success: Schema.Array(PullRequestPlace), error: Failure }),
+    Rpc.make("CreatePullRequest", {
+      payload: { place: Schema.String, draft: PullRequestDraft },
+      success: PullRequest,
+      error: Failure,
+    }),
+    Rpc.make("RefreshPullRequests"),
+  ),
+})

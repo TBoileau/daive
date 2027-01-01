@@ -1,0 +1,81 @@
+import { literal } from "@daive/sdk/i18n"
+import { Failure } from "@daive/sdk/plugin"
+import { Contracts } from "@daive/sdk/server"
+import { pluginServices } from "@daive/sdk/testing"
+import { assert, describe, it } from "@effect/vitest"
+import { Effect, Layer } from "effect"
+import { RpcTest } from "effect/rpc"
+import { pullRequests } from "../shared/plugin.ts"
+import type { PullRequest } from "../shared/pullRequest.ts"
+import { pull } from "../testing/pull.ts"
+import { type PullRequestSource, PullRequestSources } from "./contract.ts"
+import { answers } from "./index.ts"
+
+/** A service that holds `pulls`, and refuses to merge a commit that is not the last. */
+const service = (pulls: Array<PullRequest>): PullRequestSource => {
+  const change = (id: string, over: Partial<PullRequest>) => {
+    const index = pulls.findIndex((one) => one.id === id)
+    const next = { ...(pulls[index] as PullRequest), ...over }
+    pulls[index] = next
+    return next
+  }
+  return {
+    id: "acme",
+    name: literal("Acme"),
+    list: Effect.sync(() => [...pulls]),
+    places: Effect.succeed([]),
+    comments: () => Effect.succeed([]),
+    files: () => Effect.succeed([]),
+    comment: () => Effect.void,
+    review: ({ id }, verdict) =>
+      Effect.sync(() => change(id, { review: verdict === "approve" ? "approved" : "changes" })),
+    merge: ({ id, head }) =>
+      pulls.find((one) => one.id === id)?.head === head
+        ? Effect.sync(() => change(id, { state: "merged" }))
+        : Effect.fail(Failure.of("Its branch moved.")),
+    moveOnto: ({ id }, base) => Effect.sync(() => change(id, { base })),
+    create: () => Effect.sync(() => pull("new")),
+  }
+}
+
+const connected = Effect.fnUntraced(function* (pulls: Array<PullRequest>) {
+  const ask = yield* RpcTest.makeClient(pullRequests.rpcs)
+  yield* Contracts.use((contracts) => contracts.provide(PullRequestSources, service(pulls)))
+  yield* ask.RefreshPullRequests()
+  return ask
+})
+const plugin = answers().pipe(Layer.provideMerge(pluginServices("pull-requests")))
+
+describe("the pull requests", () => {
+  it.effect("are merged from the lowest of a stack, never one that is blocked", () =>
+    Effect.gen(function* () {
+      const ask = yield* connected([pull("low"), pull("top", { base: "low" })])
+      const merge = (id: string, head = "c0ffee") =>
+        ask.MergePullRequest({ id, head, moveChildren: true })
+      const stacked = yield* Effect.flip(merge("acme:top"))
+      assert.deepInclude(stacked.reason, { key: "pullRequests.blockNotLowest" })
+      const moved = yield* Effect.flip(merge("acme:low", "another"))
+      assert.strictEqual(moved.message, "Its branch moved.")
+
+      yield* merge("acme:low")
+      yield* merge("acme:top")
+      const { pulls } = yield* ask.ListPullRequests()
+      assert.deepStrictEqual(
+        pulls.map(({ state, base }) => [state, base]),
+        [
+          ["merged", "main"],
+          ["merged", "main"],
+        ],
+      )
+    }).pipe(Effect.scoped, Effect.provide(plugin)),
+  )
+
+  it.effect("are reviewed, with words when there is something to say", () =>
+    Effect.gen(function* () {
+      const ask = yield* connected([pull("a", { review: "required" })])
+      yield* Effect.flip(ask.ReviewPullRequest({ id: "acme:a", verdict: "changes", body: " " }))
+      yield* ask.ReviewPullRequest({ id: "acme:a", verdict: "approve", body: "" })
+      assert.strictEqual((yield* ask.ReadPullRequest({ id: "acme:a" })).pull.review, "approved")
+    }).pipe(Effect.scoped, Effect.provide(plugin)),
+  )
+})
