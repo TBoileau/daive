@@ -117,6 +117,8 @@ export interface RunContext {
   readonly event: RunEvent | null
   /** What its fields describe: they were read before it starts. */
   readonly inputs: Readonly<Record<string, Schema.Json>>
+  /** Those of the project, by name. */
+  readonly variables: Readonly<Record<string, Schema.Json>>
   /** Does one of the actions it declares, once I allow it. */
   readonly act: (action: string, input: unknown) => Effect.Effect<unknown, Failure>
   /** Writes a line in the run. */

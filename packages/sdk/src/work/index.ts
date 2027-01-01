@@ -10,7 +10,7 @@ export {
   saidOf,
 } from "./condition.ts"
 export { type ItemCheckout, placeIn, RunPlace } from "./place.ts"
-export { CORE, LaunchPlan, LaunchTarget, workRpcs } from "./rpcs.ts"
+export { LaunchPlan, LaunchTarget, WORK, workRpcs } from "./rpcs.ts"
 export { Runnable, RunnableKindInfo, RunnableRef, WorkState } from "./runnable.ts"
 export {
   defineStore,

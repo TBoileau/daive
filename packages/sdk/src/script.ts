@@ -10,6 +10,8 @@ export interface ScriptContext {
   } | null
   /** What it was started with, as its inputs describe it. */
   readonly inputs: Readonly<Record<string, unknown>>
+  /** The variables of the project, by name. */
+  readonly variables: Readonly<Record<string, unknown>>
   /** What it was started on; `null` on nothing. */
   readonly item: {
     /** `issues.issues` */

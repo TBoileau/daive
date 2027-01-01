@@ -14,6 +14,7 @@ import type {
   Credentials,
   Documents,
   PluginContext,
+  ProjectFiles,
   Settings,
   Waiting,
 } from "./services.ts"
@@ -23,6 +24,7 @@ export type PluginServices =
   | PluginContext
   | Changes
   | Documents
+  | ProjectFiles
   | Credentials
   | Settings
   | Waiting

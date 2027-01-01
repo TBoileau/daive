@@ -1,8 +1,8 @@
-import { CORE, workRpcs } from "../../work/index.ts"
+import { WORK, workRpcs } from "../../work/index.ts"
 import { pluginClient } from "../client.ts"
 
 /** What any page asks the core about the work it shows. */
-export const work = pluginClient({ id: CORE, rpcs: workRpcs })
+export const work = pluginClient({ id: WORK, rpcs: workRpcs })
 
 export const storesAtom = work.query("ListStores", undefined)
 export const viewsAtom = work.query("ListViews", undefined)
@@ -15,4 +15,4 @@ export const planLaunchAtom = work.mutation("PlanLaunch")
 export const launchAtom = work.mutation("Launch")
 
 /** What changed is asked again by every page that shows it. */
-export const REACTIVITY = [CORE]
+export const REACTIVITY = [WORK]

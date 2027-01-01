@@ -1,6 +1,6 @@
 import { Effect, Layer, Stream, SubscriptionRef } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { initialOf, type SettingsSpec, type ValuesOf } from "../plugin/index.ts"
+import { Failure, initialOf, type SettingsSpec, type ValuesOf } from "../plugin/index.ts"
 import {
   Actions,
   Changes,
@@ -9,6 +9,7 @@ import {
   Documents,
   Events,
   PluginContext,
+  ProjectFiles,
   Settings,
   Waiting,
 } from "../server/index.ts"
@@ -23,6 +24,54 @@ const memory: Documents["Service"] = {
       update: (change) => SubscriptionRef.updateAndGet(value, change),
     }
   }),
+}
+
+/** Files of a project that is not on the disk. */
+export const memoryFiles = (given: Readonly<Record<string, string>> = {}) => {
+  const files = new Map(Object.entries(given))
+  const layer = Layer.succeed(
+    ProjectFiles,
+    ProjectFiles.of({
+      open: (folder, extension) =>
+        Effect.sync(() => {
+          const fileOf = (name: string) => `daive/${folder}/${name}${extension}`
+          const nothing = (name: string) => Failure.of(`There is no ${fileOf(name)}.`)
+          return {
+            all: Effect.sync(() =>
+              [...files]
+                .filter(([file]) => file.startsWith(fileOf("").slice(0, -extension.length)))
+                .filter(([file]) => file.endsWith(extension))
+                .map(([file, content]) => ({
+                  name: file.slice(fileOf("").length - extension.length, -extension.length),
+                  file,
+                  content,
+                }))
+                .toSorted((a, b) => a.name.localeCompare(b.name)),
+            ),
+            read: (name) =>
+              Effect.suspend(() => {
+                const content = files.get(fileOf(name))
+                return content === undefined
+                  ? Effect.fail(nothing(name))
+                  : Effect.succeed({ name, file: fileOf(name), content })
+              }),
+            write: (name, content, was) =>
+              Effect.suspend(() => {
+                if ((files.get(fileOf(name)) ?? null) !== was) {
+                  return Effect.fail(Failure.of(`${fileOf(name)} changed since it was read.`))
+                }
+                files.set(fileOf(name), content)
+                return Effect.void
+              }),
+            remove: (name) =>
+              Effect.suspend(() =>
+                files.delete(fileOf(name)) ? Effect.void : Effect.fail(nothing(name)),
+              ),
+          }
+        }),
+    }),
+  )
+  return { files, layer }
 }
 
 /** Settings nobody changes: each one is at `chosen`, or at its initial value. */
@@ -51,6 +100,7 @@ export const pluginServices = (id: string) =>
     Layer.succeed(Actions, Actions.of({ provide: () => Effect.void })),
     Layer.succeed(Events, Events.of({ of: () => ({ emit: () => Effect.void }) })),
     Layer.succeed(Documents, memory),
+    memoryFiles().layer,
     Layer.succeed(Credentials, memory),
     fixedSettings(),
     Contracts.layer,

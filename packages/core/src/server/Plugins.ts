@@ -8,6 +8,7 @@ import {
   Documents,
   type PluginApp,
   PluginContext,
+  ProjectFiles,
   type ServerPlugin,
   Settings,
   Waiting,
@@ -16,6 +17,7 @@ import { Effect, Exit, Layer, Schema, Scope, Semaphore } from "effect"
 import { AutomationHub } from "./automations/AutomationHub.ts"
 import { ChangeHub } from "./ChangeHub.ts"
 import { makeFileDocuments, STATE_FOLDER } from "./FileDocuments.ts"
+import { ProjectFolder } from "./ProjectFolder.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
 import { makeVaultDocuments } from "./vault/VaultDocuments.ts"
 import { WaitingList } from "./WaitingList.ts"
@@ -60,6 +62,13 @@ const servicesOf = (plugin: AnyPlugin, { projectFolder, stateFolder, owner, fixe
           WaitingList.use((list) => list.of(plugin.id)),
         ),
         Layer.unwrap(Effect.map(AutomationHub, (hub) => hub.of(plugin))),
+        Layer.effect(
+          ProjectFiles,
+          Effect.gen(function* () {
+            const hub = yield* ChangeHub
+            return (yield* ProjectFolder).of(hub.publish(plugin.id))
+          }),
+        ),
         Layer.effect(Documents, makeFileDocuments(stateFolder, plugin.id)),
         Layer.effect(Credentials, makeVaultDocuments(`${owner}/${plugin.id}`)),
       ),

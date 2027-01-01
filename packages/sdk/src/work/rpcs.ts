@@ -97,5 +97,5 @@ export const workRpcs = RpcGroup.make(
   }).pipe(writes("Starts an agent, a script or a session. Gives the address of its page.")),
 )
 
-/** Who answers `workRpcs`. */
-export const CORE = "core"
+/** The part of the core that answers `workRpcs`. */
+export const WORK = "work"

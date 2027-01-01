@@ -19,6 +19,7 @@ import { corePlugin } from "./corePlugin.ts"
 import { isLocal } from "./LocalOnly.ts"
 import { CONFIG_FILE, loadConfig } from "./loadConfig.ts"
 import { type Folders, hostPlugins, ownerOf, ownFolderOf, startServerPlugin } from "./Plugins.ts"
+import { ProjectFolder } from "./ProjectFolder.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
 import { WaitingList } from "./WaitingList.ts"
 import { serveWeb } from "./web.ts"
@@ -141,6 +142,7 @@ export const startDaive = Effect.fn("startDaive")(function* (options: DaiveOptio
     Layer.mergeAll(
       Shared,
       options.vault,
+      ProjectFolder.layer(options.projectFolder),
       options.claude ?? AgentSdk,
       ClaudeSettings.layer(options.claudeFolder),
     ),
