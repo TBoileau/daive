@@ -1,3 +1,4 @@
+import { literal } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
 import { readValue, refsOf } from "@daive/sdk/schema"
 import {
@@ -5,9 +6,11 @@ import {
   Contracts,
   Documents,
   defineServerPlugin,
+  foundIn,
   openJsonFiles,
   Runner,
   runnableContract,
+  serveReferences,
 } from "@daive/sdk/server"
 import { Clock, Effect, Exit, Result, Schema } from "effect"
 import { unknownName } from "../shared/fill.ts"
@@ -15,7 +18,7 @@ import { TemplatesMessages } from "../shared/messages.ts"
 import { misfits } from "../shared/misfits.ts"
 import { NOTHING, Page, Shown, TAKEN as TAKEN_PAGES } from "../shared/page.ts"
 import { templates } from "../shared/plugin.ts"
-import type { Template } from "../shared/template.ts"
+import { type Template, templateHref } from "../shared/template.ts"
 import { makeCompile } from "./compile.ts"
 import { openTemplates } from "./files.ts"
 import { readReactTypes } from "./reactTypes.ts"
@@ -36,6 +39,23 @@ export const answers = () =>
       const shown = yield* documents.open("shown", Schema.Record(Schema.String, Shown), {})
       const files = yield* openTemplates()
       const pages = yield* openJsonFiles("pages", Page)
+      yield* serveReferences({
+        ...{ prefix: "template", name: words("template"), icon: "blocks" },
+        all: Effect.map(files.all, ({ templates }) =>
+          templates.map(({ id, name, description, icon }) => ({
+            ...{ id, title: name, href: templateHref(id), state: null, icon, tint: null },
+            detail: description === "" ? null : literal(description),
+          })),
+        ),
+        read: Effect.fnUntraced(function* (id) {
+          const { file, kind, name, description, fields, source } = yield* foundIn(
+            (yield* files.all).templates,
+            id,
+          )
+          const head = JSON.stringify({ id, file, kind, name, description, fields }, null, 2)
+          return `${head}\n\n${source}`
+        }),
+      })
       const compile = yield* makeCompile()
       const scope = yield* Effect.scope
       /** The run each page waits for; `null` while it starts. */
