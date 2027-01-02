@@ -1,16 +1,11 @@
 import { Effect, Semaphore } from "effect"
-import { type KeptQuotas, QUOTAS_KEPT } from "../claude/keptQuotas.ts"
+import { isSameWindow, type KeptQuotas, QUOTAS_KEPT } from "../claude/keptQuotas.ts"
 
 /** How much of the 5-hour limit a space used, and when that one ends. */
 export interface Spent {
   readonly used: number
   readonly resetsAt: number | null
 }
-
-/** Two reads of one window do not always say it ends at the same second. */
-const SAME = 60_000
-export const isSameWindow = (a: number | null, b: number | null) =>
-  Math.abs((a ?? 0) - (b ?? 0)) < SAME
 
 /**
  * Shares the 5-hour limit between what used it. Claude only says how much of it is used in all:
@@ -61,4 +56,3 @@ export const makeSpending = Effect.fn("makeSpending")(function* ({
       Effect.sync(() => void costs.set(space, (costs.get(space) ?? 0) + cost)),
   }
 })
-export type Spending = Effect.Success<ReturnType<typeof makeSpending>>

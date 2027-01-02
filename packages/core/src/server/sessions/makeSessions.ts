@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { isLiteral, literal, type Text } from "@daive/sdk/i18n"
+import { literal, type Text } from "@daive/sdk/i18n"
 import { Failure, type ValuesOf, type WaitingItem } from "@daive/sdk/plugin"
 import { Changes, Documents, Waiting, type WorkItem } from "@daive/sdk/server"
 import type { WorkState, Workspace } from "@daive/sdk/work"
@@ -7,6 +7,7 @@ import { Clock, Context, Deferred, Effect, Exit, Fiber, Schema, Scope, Stream } 
 import type { Permission } from "../../shared/permission.ts"
 import type { QuotaWindow } from "../../shared/quotas.ts"
 import {
+  followedBy,
   KeptSession,
   type Session,
   type SessionAnswer,
@@ -31,7 +32,7 @@ import {
 import { Caller, type CallerOf, type Station } from "../automations/Caller.ts"
 import type { Permissions } from "../automations/makePermissions.ts"
 import type { ClaudeCode, Heard, Talk, TalkRequest, Words } from "../claude/ClaudeCode.ts"
-import type { KeptQuotas } from "../claude/keptQuotas.ts"
+import { isSameWindow, type KeptQuotas } from "../claude/keptQuotas.ts"
 import { toldAs } from "../claude/tagged.ts"
 import { keyedLock } from "../keyedLock.ts"
 import { shortOf } from "../shortOf.ts"
@@ -63,10 +64,6 @@ interface Alone {
   since: QuotaWindow | null
 }
 
-/** Two reads of one window do not always say it ends at the same second. */
-const isSameWindow = (a: QuotaWindow, b: QuotaWindow) =>
-  Math.abs((a.resetsAt ?? 0) - (b.resetsAt ?? 0)) < 60_000
-
 /** What is done as soon as I am asked something: what asks may not wait for my answer. */
 const OnAsk = Context.Reference<Effect.Effect<void>>("@daive/core/OnAsk", {
   defaultValue: () => Effect.void,
@@ -78,8 +75,6 @@ const SHOWN_IN_ANSWERS: ReadonlySet<string> = new Set([
   "daive.draw",
   "daive.templates",
 ])
-
-const messageOf = (reason: Text) => (isLiteral(reason) ? reason.literal : reason.key)
 
 /** A session whose process runs. */
 interface Live {
@@ -241,10 +236,9 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
           if (withSpace) return []
           const found = all.find(({ id }) => id === session)
           const name = found?.title || "Claude"
+          const followed = found === undefined ? null : followedBy(found)
           const href =
-            found?.origin === "space" && found.space !== undefined
-              ? spaceHref(found.space, ORCHESTRATOR_PAGE)
-              : sessionHref(session)
+            followed === null ? sessionHref(session) : spaceHref(followed, ORCHESTRATOR_PAGE)
           return [
             {
               ...{ id: request.id, title: name, reason: aboutOf(request), href, at: request.at },
@@ -346,7 +340,11 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
           text: JSON.stringify(
             Exit.isSuccess(exit)
               ? { asked: tool, done: true, gave: exit.value ?? null }
-              : { asked: tool, done: false, why: messageOf(Failure.reasonOf(exit.cause)) },
+              : {
+                  asked: tool,
+                  done: false,
+                  why: new Failure({ reason: Failure.reasonOf(exit.cause) }).message,
+                },
           ),
         }),
       ),
@@ -363,8 +361,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
     Effect.fnUntraced(function* (id: string, given: unknown, judged: boolean) {
       const { mode, title } = yield* find(session.id)
       const side = yield* parts.spaces
-      /** The space it follows, when it is an orchestrator. */
-      const space = session.origin === "space" ? (session.space ?? null) : null
+      const space = followedBy(session)
       const use =
         (yield* parts.tools).find(id) ?? (space === null ? undefined : side.find(space, id))
       const own =
@@ -476,10 +473,10 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
 
   const act = (...[session, ...where]: Parameters<typeof actIn>): ReturnType<typeof actIn> => {
     const make = actIn(session, ...where)
-    const { origin, space } = session
-    return origin === "space" && space !== undefined
-      ? (id, given, judged) => meanwhile(space, id, make(id, given, judged))
-      : make
+    const space = followedBy(session)
+    return space === null
+      ? make
+      : (id, given, judged) => meanwhile(space, id, make(id, given, judged))
   }
 
   const askFor = (session: string) =>
@@ -651,20 +648,19 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       const begun =
         session.begun && (yield* claude.history(session.id, session.folder, [])).length > 0
       const scope = yield* Scope.fork(whole)
-      const { origin, space } = session
-      const isFollowing = origin === "space" && space !== undefined
+      const followed = followedBy(session)
       const talk = yield* claude
         .converse({
           ...{ id: session.id, begun, folder: session.folder },
           ...{ model: session.model, mode: session.mode },
           // What I set up for Claude Code could act without Daive: an orchestrator has none of it.
-          mine: mine && !isFollowing,
-          tools: isFollowing ? ORCHESTRATOR_TOOLS : undefined,
+          mine: mine && followed === null,
+          tools: followed === null ? undefined : ORCHESTRATOR_TOOLS,
           trusted: trustedIn(session, workspace),
           instructions: [
             SESSION,
-            origin === "dave" ? DAVE : null,
-            isFollowing ? yield* (yield* parts.spaces).instructions(space) : null,
+            session.origin === "dave" ? DAVE : null,
+            followed === null ? null : yield* (yield* parts.spaces).instructions(followed),
             session.item === null
               ? null
               : `This session is about an item of the store ${session.item.store}, whose id is ${session.item.id}. What others wrote in it comes with the first message, in <daive-item>.`,
@@ -792,7 +788,9 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
     // I said something meanwhile: all starts again from there.
     if (now === null || alone.get(id) !== known) return null
     known.since ??= now
-    const used = isSameWindow(known.since, now) ? now.used - known.since.used : now.used
+    const used = isSameWindow(known.since.resetsAt, now.resetsAt)
+      ? now.used - known.since.used
+      : now.used
     return used >= goesOnQuota ? words("usedQuota", { used: Math.round(used) }) : null
   })
   const tellIn = Effect.fnUntraced(function* (
@@ -816,8 +814,9 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
         const session = yield* find(id)
         const side = yield* parts.spaces
         // It reads all that came at once, when it has nothing else to do.
-        if (session.origin === "space" && session.space !== undefined) {
-          yield* side.tell(session.space, told)
+        const followed = followedBy(session)
+        if (followed !== null) {
+          yield* side.tell(followed, told)
           return yield* readOf(id, [run])
         }
         if (!session.open) return yield* new Failure({ reason: words("closedByMe") })
@@ -949,11 +948,10 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
         caller?.by.type === "session"
           ? yield* Effect.orElseSucceed(find(caller.by.id), () => null)
           : null
+      const space = starter === null ? null : followedBy(starter)
       const session = yield* create({
         origin: "me",
-        ...(starter?.origin === "space" && starter.space !== undefined
-          ? { space: starter.space }
-          : {}),
+        ...(space === null ? {} : { space }),
         title: item?.title ?? "",
         item:
           item === null
@@ -1005,9 +1003,9 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
     /** Keeps what a session was not told before Daive stopped. */
     missed: Effect.fnUntraced(function* (id: string, run: string, told: Told | null) {
       const session = (yield* kept.get).find((one) => one.id === id)
-      const { origin, space } = session ?? { origin: "me" }
+      const space = session === undefined ? null : followedBy(session)
       if (told === null) return yield* readOf(id, [run])
-      if (origin !== "space" || space === undefined) return yield* missIn(id, [{ told, run }])
+      if (space === null) return yield* missIn(id, [{ told, run }])
       yield* (yield* parts.spaces).tell(space, told)
       yield* readOf(id, [run])
     }),

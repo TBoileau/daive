@@ -1,6 +1,5 @@
-import { isLiteral } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
-import { type Cause, Clock, Effect, Exit, Fiber, Layer } from "effect"
+import { Clock, Effect, Exit, Fiber, Layer } from "effect"
 import { type AgentJob, ClaudeCode, type TalkJob } from "../server/claude/ClaudeCode.ts"
 import { toldIn } from "../server/claude/tagged.ts"
 import type { ThreadEntry, Told } from "../shared/sessions.ts"
@@ -28,12 +27,6 @@ const readAndComment = Effect.fnUntraced(function* ({ event, item, actions, act,
 
 /** What was said in each simulated session: nothing keeps a transcript of them. */
 type Transcripts = Map<string, Map<string, ThreadEntry>>
-
-/** As Claude is told of it. */
-const whyOf = (cause: Cause.Cause<unknown>) => {
-  const reason = Failure.reasonOf(cause)
-  return isLiteral(reason) ? reason.literal : reason.key
-}
 
 /** Answers each message by what it is: “run …” uses a tool, “ask …” asks, “plan …” plans. */
 const talk = (transcripts: Transcripts) =>
@@ -87,7 +80,9 @@ const talk = (transcripts: Transcripts) =>
       yield* put({
         ...entry,
         status: done ? "done" : "failed",
-        output: done ? (JSON.stringify(exit.value) ?? "") : whyOf(exit.cause),
+        output: done
+          ? (JSON.stringify(exit.value) ?? "")
+          : new Failure({ reason: Failure.reasonOf(exit.cause) }).message,
       })
       return exit
     })

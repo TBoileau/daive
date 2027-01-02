@@ -92,7 +92,6 @@ export const OwnQuestion = Schema.Struct({
   options: Schema.Array(Schema.String),
   many: Schema.Boolean,
 })
-export type OwnQuestion = typeof OwnQuestion.Type
 
 /** A template on the page of the orchestrator, which picked it and filled it. */
 export const DeskTemplate = Schema.Struct({
@@ -103,7 +102,6 @@ export const DeskTemplate = Schema.Struct({
   /** I keep it where it is: the orchestrator does not take it away. */
   pinned: Schema.Boolean,
 })
-export type DeskTemplate = typeof DeskTemplate.Type
 
 export const TRACKING_TONES = [
   "neutral",
@@ -285,6 +283,9 @@ const byId = { id: Schema.String }
 const onPage = { ...byId, page: Schema.String }
 
 const { home: _, pages: __, ...composed } = Space.fields
+/** What is said of a space without its pages. */
+export const ComposedSpace = Schema.Struct(composed)
+export type ComposedSpace = typeof ComposedSpace.Type
 
 /** What I work on, all in one place: part of the core, built as any plugin. */
 export const spaces = definePlugin(SPACES, {
@@ -324,7 +325,7 @@ export const spaces = definePlugin(SPACES, {
       payload: {
         id: Schema.NullOr(Schema.String),
         was: WasVersion,
-        space: Schema.Struct(composed),
+        space: ComposedSpace,
       },
       success: Schema.String,
       error: Failure,

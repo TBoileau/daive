@@ -20,6 +20,10 @@ export const openFiles = Effect.fn("openFiles")(function* <A>(
   const files = yield* (yield* ProjectFiles).open(folder, extension)
   const read = (file: string, content: string) =>
     decode(content).pipe(Effect.mapError((failure) => Failure.of(`${file}: ${failure.message}`)))
+  const readOne = Effect.fnUntraced(function* (id: string) {
+    const { file, content, version } = yield* files.read(id)
+    return { id, file, content, version, value: yield* read(file, content) }
+  })
   return {
     all: Effect.gen(function* () {
       const [found, problems] = yield* Effect.partition(
@@ -32,10 +36,9 @@ export const openFiles = Effect.fn("openFiles")(function* <A>(
       )
       return { found, problems }
     }),
-    find: Effect.fnUntraced(function* (id: string) {
-      const { file, content } = yield* files.read(id)
-      return yield* read(file, content)
-    }),
+    find: (id: string) => Effect.map(readOne(id), ({ value }) => value),
+    /** One as `all` gives it, with the version a change of it is made on. */
+    read: readOne,
     /** Under a name I gave it, over the version `was`; `null` for a new one. */
     put: Effect.fnUntraced(function* (id: string, value: A, was: string | null) {
       const before = was === null ? null : (yield* files.read(id)).content

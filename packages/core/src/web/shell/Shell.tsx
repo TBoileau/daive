@@ -120,13 +120,7 @@ const Navigation = ({
   const { space, leave } = useCurrentSpace(path)
   const footer = <FootMenu rail={rail} path={path} />
   if (space !== undefined) {
-    return (
-      <SpaceNavigation
-        {...{ space, path, view, rail, footer }}
-        ofDaive={groups.flatMap(({ entries }) => entries)}
-        onLeave={leave}
-      />
-    )
+    return <SpaceNavigation {...{ space, path, view, rail, footer }} onLeave={leave} />
   }
   return (
     <Sidebar

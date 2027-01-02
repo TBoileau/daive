@@ -19,3 +19,7 @@ export const keptQuotas = (claude: ClaudeCode["Service"]) =>
     ([quotas]) => quotas,
   )
 export type KeptQuotas = Effect.Success<ReturnType<typeof keptQuotas>>
+
+/** Whether both end at the same time: two reads of one window do not always agree to the second. */
+export const isSameWindow = (a: number | null, b: number | null) =>
+  Math.abs((a ?? 0) - (b ?? 0)) < 60_000

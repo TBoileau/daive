@@ -17,14 +17,17 @@ import {
 import { useT, useText } from "@daive/ui/i18n/react"
 import { Hash, ListFilter, Menu, Orbit, Palette, Settings, Tag } from "lucide-react"
 import { useMemo } from "react"
-import { SETTINGS_PAGE, type Space, type SpaceCount, spaceHref } from "../../shared/spaces.ts"
+import {
+  type ComposedSpace,
+  SETTINGS_PAGE,
+  type Space,
+  type SpaceCount,
+  spaceHref,
+} from "../../shared/spaces.ts"
 import { SpacesMessages } from "../../shared/spacesMessages.ts"
 import { useEntriesOfDaive } from "../shell/useEntries.ts"
 import { subjectsAtom } from "./client.ts"
 import { pagesOf } from "./menu.ts"
-
-/** All that is said of a space but its pages, which are changed on their own. */
-export type Composed = Omit<Space, "home" | "pages">
 
 const COUNTS = ["progress", "waiting", "view", "none"] as const
 const NO_PAGE: Space["pages"] = []
@@ -43,7 +46,7 @@ export const SpaceForm = ({
   onSave,
 }: {
   readonly draft: Pick<
-    ReturnType<typeof useDraft<Composed, unknown>>,
+    ReturnType<typeof useDraft<ComposedSpace, unknown>>,
     "value" | "dirty" | "change" | "discard"
   >
   readonly isNew?: boolean
@@ -59,7 +62,7 @@ export const SpaceForm = ({
   const { value: stores } = useLoadable(storesAtom)
   const ofDaive = useEntriesOfDaive()
   const space = draft.value
-  const change = (next: Partial<Composed>) => draft.change({ ...space, ...next })
+  const change = (next: Partial<ComposedSpace>) => draft.change({ ...space, ...next })
   // The same list until what it is made of changes: a picker starts afresh with another one.
   const subjectOptions = useMemo(
     () =>

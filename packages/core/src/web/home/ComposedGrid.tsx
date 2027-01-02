@@ -1,9 +1,9 @@
 import type { TemplateInfo, TemplateValues } from "@daive/sdk/plugin"
 import { TemplateForm, templatesAtom, useLoadable } from "@daive/sdk/web"
-import { IconButton, Menu, TemplateGrid, toast } from "@daive/ui"
+import { Button, IconButton, Menu, TemplateGrid, toast } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
 import type { GridPlace } from "@daive/ui/model"
-import { EllipsisVertical, SlidersHorizontal, X } from "lucide-react"
+import { Check, EllipsisVertical, Pencil, SlidersHorizontal, X } from "lucide-react"
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react"
 import type { HomeTemplate } from "../../shared/home.ts"
 import { TemplateMessages } from "../../shared/templateMessages.ts"
@@ -18,6 +18,26 @@ export interface GridActions {
   readonly putBack: (id: string) => Promise<boolean>
   readonly setInputs: (id: string, inputs: TemplateValues) => Promise<boolean>
   readonly saving: boolean
+}
+
+/** Takes what is placed into my hands, then out of them. */
+export const ArrangeButton = ({
+  editing,
+  onChange,
+}: {
+  readonly editing: boolean
+  readonly onChange: (editing: boolean) => void
+}) => {
+  const t = useT(TemplateMessages)
+  return (
+    <Button
+      icon={editing ? Check : Pencil}
+      variant={editing ? "primary" : "secondary"}
+      onClick={() => onChange(!editing)}
+    >
+      {t(editing ? "done" : "edit")}
+    </Button>
+  )
 }
 
 /** A page made of templates: each where I put it, with what I chose for it. */

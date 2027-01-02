@@ -107,8 +107,6 @@ export const SpacesMessages = defineMessages("spaces", {
     template: "Template",
     pickTemplate: "Pick a template",
     addTemplate: "Add a template",
-    edit: "Arrange",
-    done: "Done",
     pageEmpty: "Nothing on this page",
     pageEmptyHint:
       "Place what I want in sight: the space fills each template with what it is about.",

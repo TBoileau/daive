@@ -1,6 +1,11 @@
 import { Schema } from "effect"
 import { Text } from "../i18n/index.ts"
-import { inputKey, type TemplateInput } from "../plugin/template.ts"
+import {
+  inputKey,
+  type TemplateInfo,
+  type TemplateInput,
+  type TemplateValues,
+} from "../plugin/template.ts"
 import { type Condition, Conditions } from "./condition.ts"
 
 /** A kind of thing a space can be about, whoever brings it. */
@@ -48,22 +53,19 @@ export const conditionsOf = (id: string): ReadonlyArray<Condition> =>
     values: [value],
   }))
 
+/** What a place knows, and gives to all it shows. */
+interface Said {
+  /** What its subjects hold. */
+  readonly about: ReadonlyArray<StoreFilter>
+  /** What I answered once, by `inputKey`. */
+  readonly answers: Readonly<Record<string, Schema.Json>>
+}
+
 /**
  * What a place gives a template for `input`: what it is about when that says one thing, else what I
  * answered once. `null` when neither does.
  */
-export const fillOf = (
-  input: TemplateInput,
-  {
-    about,
-    answers,
-  }: {
-    /** What its subjects hold. */
-    readonly about: ReadonlyArray<StoreFilter>
-    /** By `inputKey`. */
-    readonly answers: Readonly<Record<string, Schema.Json>>
-  },
-): Schema.Json | null => {
+export const fillOf = (input: TemplateInput, { about, answers }: Said): Schema.Json | null => {
   if (input.kind === "value") {
     const said = new Set(
       about
@@ -77,4 +79,25 @@ export const fillOf = (
   }
   const key = inputKey(input)
   return key === null ? null : (answers[key] ?? null)
+}
+
+/**
+ * All a template is given in such a place: what was chosen for it, then what the place says. What
+ * neither says, and the template needs, is `missing`.
+ */
+export const filledBy = (
+  said: Said,
+  { inputs }: Pick<TemplateInfo, "inputs">,
+  values: TemplateValues,
+) => {
+  const given: Record<string, TemplateValues[string]> = {}
+  const missing: Array<string> = []
+  for (const [name, input] of Object.entries(inputs)) {
+    const value = values[name] ?? fillOf(input, said)
+    if (value !== null) given[name] = value
+    else if (inputKey(input) !== null && !("optional" in input && input.optional === true)) {
+      missing.push(name)
+    }
+  }
+  return { given, missing }
 }

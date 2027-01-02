@@ -1,7 +1,7 @@
 import type { TemplateInfo } from "@daive/sdk/plugin"
+import { filledBy } from "@daive/sdk/work"
 import { assert, describe, it } from "vitest"
 import { HOME_PAGE, ORCHESTRATOR_PAGE } from "../../shared/spaces.ts"
-import { filledIn } from "./client.ts"
 import { entriesOf } from "./menu.ts"
 
 const label = { literal: "" }
@@ -21,19 +21,19 @@ const about = [
 
 describe("what a space gives a template", () => {
   it("is what it is about, then what I answered, and the rest is asked", () => {
-    assert.deepStrictEqual(filledIn({ about, answers: {} }, info, {}), {
+    assert.deepStrictEqual(filledBy({ about, answers: {} }, info, {}), {
       given: { milestone: "Beta" },
       missing: ["note"],
     })
     const answers = { "reference note": "7" }
-    assert.deepStrictEqual(filledIn({ about, answers }, info, {}), {
+    assert.deepStrictEqual(filledBy({ about, answers }, info, {}), {
       given: { milestone: "Beta", note: "7" },
       missing: [],
     })
   })
 
   it("leaves what I chose for this place alone", () => {
-    const { given } = filledIn({ about, answers: {} }, info, { milestone: "Later", note: "1" })
+    const { given } = filledBy({ about, answers: {} }, info, { milestone: "Later", note: "1" })
     assert.deepStrictEqual(given, { milestone: "Later", note: "1" })
   })
 })

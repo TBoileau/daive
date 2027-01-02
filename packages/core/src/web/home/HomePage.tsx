@@ -9,12 +9,12 @@ import {
   PageHeader,
 } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
-import { Check, LayoutDashboard, Pencil, Plus, RotateCcw } from "lucide-react"
+import { LayoutDashboard, Plus, RotateCcw } from "lucide-react"
 import { type ComponentProps, type ReactNode, useState } from "react"
 import type { HomeTemplate } from "../../shared/home.ts"
 import { CoreMessages } from "../../shared/messages.ts"
 import { TemplateMessages } from "../../shared/templateMessages.ts"
-import { ComposedGrid, type GridActions } from "./ComposedGrid.tsx"
+import { ArrangeButton, ComposedGrid, type GridActions } from "./ComposedGrid.tsx"
 import { useHome } from "./client.ts"
 import { useAddToHome } from "./TemplateChoice.tsx"
 
@@ -53,13 +53,7 @@ export const HomePage = () => {
                 {t("add")}
               </Button>
               {isEmpty && !editing ? null : (
-                <Button
-                  icon={editing ? Check : Pencil}
-                  variant={editing ? "primary" : "secondary"}
-                  onClick={() => setEditing(!editing)}
-                >
-                  {t(editing ? "done" : "edit")}
-                </Button>
+                <ArrangeButton editing={editing} onChange={setEditing} />
               )}
             </>
           }

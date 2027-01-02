@@ -1,10 +1,4 @@
-import {
-  askedBy,
-  Failure,
-  inputKey,
-  type TemplateInfo,
-  type TemplateValues,
-} from "@daive/sdk/plugin"
+import { askedBy, Failure, type TemplateInfo, type TemplateValues } from "@daive/sdk/plugin"
 import {
   Changes,
   type Contracts,
@@ -12,9 +6,10 @@ import {
   openJsonFiles,
   subjectContract,
 } from "@daive/sdk/server"
-import { fillOf, type Subject } from "@daive/sdk/work"
+import { filledBy, type Subject } from "@daive/sdk/work"
 import { Effect, Schema } from "effect"
 import {
+  type ComposedSpace,
   HOME_PAGE,
   ORCHESTRATOR_PAGE,
   OWN_PAGES,
@@ -44,9 +39,6 @@ const UNKNOWN: SpaceState = {
   decisions: [],
 }
 
-/** What is said of a space without its pages. */
-export type Composed = Omit<Space, "home" | "pages">
-
 /** The spaces: what the project keeps of them, and what this computer knows of each. */
 export const makeSpaces = Effect.fn("makeSpaces")(function* ({
   contracts,
@@ -71,10 +63,8 @@ export const makeSpaces = Effect.fn("makeSpaces")(function* ({
     kept
       .update((all) => ({ ...all, [id]: change(all[id] ?? UNKNOWN) }))
       .pipe(Effect.andThen(changes.publish))
-  const find = Effect.fnUntraced(function* (id: string) {
-    const found = (yield* files.all).found.find((one) => one.id === id)
-    return found ?? (yield* Failure.of(`There is no space "${id}".`))
-  })
+  const find = (id: string) =>
+    Effect.mapError(files.read(id), () => Failure.of(`There is no space "${id}".`))
   const change = (id: string, next: (space: Space) => Effect.Effect<Space, Failure>) =>
     inTurn(id)(
       Effect.gen(function* () {
@@ -95,21 +85,12 @@ export const makeSpaces = Effect.fn("makeSpaces")(function* ({
   const filled = Effect.fnUntraced(function* (
     id: string,
     space: Pick<Space, "subjects">,
-    { inputs }: Pick<TemplateInfo, "inputs">,
+    template: Pick<TemplateInfo, "inputs">,
     values: TemplateValues,
   ) {
     const { answers } = yield* stateOf(id)
     const about = yield* members.heldBy(space.subjects)
-    const given: Record<string, TemplateValues[string]> = {}
-    const missing: Array<string> = []
-    for (const [name, input] of Object.entries(inputs)) {
-      const value = values[name] ?? fillOf(input, { about, answers })
-      if (value !== null) given[name] = value
-      else if (inputKey(input) !== null && !("optional" in input && input.optional === true)) {
-        missing.push(name)
-      }
-    }
-    return { given, missing }
+    return filledBy({ about, answers }, template, values)
   })
   /**
    * A template and what was chosen for it alone. What the space says is not kept with it: it
@@ -164,7 +145,7 @@ export const makeSpaces = Effect.fn("makeSpaces")(function* ({
   }
 
   /** Each view and each entry once, and only the pages there are. */
-  const settled = (given: Composed, pages: ReadonlyArray<SpacePage>): Composed => {
+  const settled = (given: ComposedSpace, pages: ReadonlyArray<SpacePage>): ComposedSpace => {
     const known = new Set([...OWN_PAGES, ...pages.map(({ id }) => id)])
     return {
       ...given,
@@ -198,7 +179,7 @@ export const makeSpaces = Effect.fn("makeSpaces")(function* ({
     save: Effect.fn("spaces.save")(function* (
       id: string | null,
       was: string | null,
-      given: Composed,
+      given: ComposedSpace,
     ) {
       yield* checkViews(given.views)
       if (given.count.type === "view") yield* stores.view(given.count.store, given.count.view)

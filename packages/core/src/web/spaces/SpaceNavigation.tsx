@@ -13,6 +13,7 @@ import {
 } from "../../shared/spaces.ts"
 import { SpacesMessages } from "../../shared/spacesMessages.ts"
 import { entryAt } from "../shell/routes.ts"
+import { useEntriesOfDaive } from "../shell/useEntries.ts"
 import { SpaceIcon } from "./look.tsx"
 import { entriesOf } from "./menu.ts"
 
@@ -29,7 +30,6 @@ export const SpaceNavigation = ({
   path,
   view,
   rail,
-  ofDaive,
   footer,
   onLeave,
 }: {
@@ -37,15 +37,13 @@ export const SpaceNavigation = ({
   readonly path: string
   readonly view: string | null
   readonly rail: boolean
-  /** All the navigation of Daive: the menu picks in it. */
-  readonly ofDaive: ReadonlyArray<Entry>
   readonly footer: ReactNode
   readonly onLeave: () => void
 }) => {
   const t = useT(SpacesMessages)
   const text = useText()
   const asked = spaceHref(space.id, ORCHESTRATOR_PAGE)
-  const entries: ReadonlyArray<Entry> = entriesOf<Entry>(space, ofDaive)
+  const entries: ReadonlyArray<Entry> = entriesOf<Entry>(space, useEntriesOfDaive())
   const settings = {
     ...{ href: spaceHref(space.id, SETTINGS_PAGE), label: SpacesMessages.text("settings") },
     icon: Settings,

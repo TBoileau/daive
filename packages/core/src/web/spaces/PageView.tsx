@@ -7,16 +7,17 @@ import {
   useLoadable,
   useRun,
 } from "@daive/sdk/web"
+import { filledBy } from "@daive/sdk/work"
 import { actionIconOf, Button, EmptyState, Loadable, Page, PageHeader } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
-import { Check, LayoutDashboard, Pencil, Plus, TextCursorInput } from "lucide-react"
+import { LayoutDashboard, Plus, TextCursorInput } from "lucide-react"
 import { type ComponentProps, createContext, type ReactNode, use, useState } from "react"
 import type { HomeTemplate } from "../../shared/home.ts"
 import { HOME_PAGE, type ListedSpace, type SpacePage } from "../../shared/spaces.ts"
 import { SpacesMessages } from "../../shared/spacesMessages.ts"
-import { ComposedGrid, type GridActions } from "../home/ComposedGrid.tsx"
+import { ArrangeButton, ComposedGrid, type GridActions } from "../home/ComposedGrid.tsx"
 import { asksContent, PickTemplate } from "../home/TemplateChoice.tsx"
-import { client, filledIn, useAnswerInputs } from "./client.ts"
+import { client, useAnswerInputs } from "./client.ts"
 import { SpaceIcon } from "./look.tsx"
 
 /** The space whose page is drawn: what fills its templates. */
@@ -50,7 +51,7 @@ export const Filled = ({
   const space = useSpace()
   const { answer, pending } = useAnswerInputs(space.id)
   const [asking, setAsking] = useState(false)
-  const filled = info === undefined ? null : filledIn(space, info, inputs)
+  const filled = info === undefined ? null : filledBy(space, info, inputs)
   if (info === undefined || filled === null || filled.missing.length === 0) {
     return (
       <TemplateSlot
@@ -127,7 +128,7 @@ const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringi
 
 /** What I chose for this place alone: what the space says anyway changes with it. */
 const chosenIn = (space: ListedSpace, info: TemplateInfo, values: TemplateValues) => {
-  const { given } = filledIn(space, info, {})
+  const { given } = filledBy(space, info, {})
   return Object.fromEntries(
     Object.entries(values).filter(([name, value]) => !sameValue(value, given[name])),
   )
@@ -197,13 +198,7 @@ export const PageView = ({
                   {t("addTemplate")}
                 </Button>
                 {templates.length === 0 && !editing ? null : (
-                  <Button
-                    icon={editing ? Check : Pencil}
-                    variant={editing ? "primary" : "secondary"}
-                    onClick={() => setEditing(!editing)}
-                  >
-                    {t(editing ? "done" : "edit")}
-                  </Button>
+                  <ArrangeButton editing={editing} onChange={setEditing} />
                 )}
               </>
             )
@@ -238,7 +233,7 @@ export const PageView = ({
             actions={grid}
             editing={editing}
             draw={draw}
-            valuesOf={({ inputs }, info) => filledIn(space, info, inputs).given}
+            valuesOf={({ inputs }, info) => filledBy(space, info, inputs).given}
           />
         )}
       </InSpace>

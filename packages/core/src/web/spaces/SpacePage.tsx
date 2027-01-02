@@ -4,6 +4,7 @@ import { AsyncContent, Banner, Button, EmptyState, ListSkeleton, Page, PageHeade
 import { useT } from "@daive/ui/i18n/react"
 import { Archive, Orbit } from "lucide-react"
 import {
+  type ComposedSpace,
   HOME_PAGE,
   type ListedSpace,
   ORCHESTRATOR_PAGE,
@@ -15,10 +16,10 @@ import { client, spacesAtom } from "./client.ts"
 import { SpaceIcon } from "./look.tsx"
 import { OrchestratorPage } from "./OrchestratorPage.tsx"
 import { PageView } from "./PageView.tsx"
-import { type Composed, SpaceForm } from "./SpaceForm.tsx"
+import { SpaceForm } from "./SpaceForm.tsx"
 import { SpaceSettings } from "./SpaceSettings.tsx"
 
-const EMPTY: Composed = {
+const EMPTY: ComposedSpace = {
   ...{ name: "", icon: "orbit", color: null, count: { type: "progress" } },
   ...{ subjects: [], views: [], menu: [HOME_PAGE, ORCHESTRATOR_PAGE] },
 }
@@ -26,7 +27,7 @@ const EMPTY: Composed = {
 /** A space made here. Its orchestrator starts with what I say to it. */
 export const NewSpacePage = () => {
   const t = useT(SpacesMessages)
-  const draft = useDraft<Composed, null>(EMPTY, null)
+  const draft = useDraft<ComposedSpace, null>(EMPTY, null)
   const save = useRun(client.mutation("SaveSpace"))
   return (
     <Page

@@ -1,7 +1,7 @@
 import type { TemplateInfo, TemplateValues } from "@daive/sdk/plugin"
 import { inputKey } from "@daive/sdk/plugin"
 import { navigate, pluginClient, useLoadable, useRun } from "@daive/sdk/web"
-import { fillOf, HOME_HREF, WORK } from "@daive/sdk/work"
+import { HOME_HREF, WORK } from "@daive/sdk/work"
 import { useAtom } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { useEffect } from "react"
@@ -55,24 +55,6 @@ export const useCurrentSpace = (path: string) => {
       navigate(HOME_HREF)
     },
   }
-}
-
-/** What a template shows in a space: what was chosen for it, then what the space says. */
-export const filledIn = (
-  { about, answers }: Pick<ListedSpace, "about" | "answers">,
-  { inputs }: Pick<TemplateInfo, "inputs">,
-  values: TemplateValues,
-) => {
-  const given: Record<string, TemplateValues[string]> = {}
-  const missing: Array<string> = []
-  for (const [name, input] of Object.entries(inputs)) {
-    const value = values[name] ?? fillOf(input, { about, answers })
-    if (value !== null) given[name] = value
-    else if (inputKey(input) !== null && !("optional" in input && input.optional === true)) {
-      missing.push(name)
-    }
-  }
-  return { given, missing }
 }
 
 /** Answers for the whole space what one of its templates asks. */

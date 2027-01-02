@@ -29,14 +29,15 @@ import type { AutomationHub, Said } from "../automations/AutomationHub.ts"
 import { Caller } from "../automations/Caller.ts"
 import type { Runs } from "../automations/makeRuns.ts"
 import { runnableAt } from "../automations/runnablesIn.ts"
-import type { KeptQuotas } from "../claude/keptQuotas.ts"
+import { isSameWindow, type KeptQuotas } from "../claude/keptQuotas.ts"
 import { keyedLock } from "../keyedLock.ts"
 import type { Sessions } from "../sessions/makeSessions.ts"
+import { shortOf } from "../shortOf.ts"
 import type { WaitingList } from "../WaitingList.ts"
 import type { Stores } from "../work/makeStores.ts"
 import { keyOf } from "./makeMembers.ts"
 import type { Spaces } from "./makeSpaces.ts"
-import { isSameWindow, makeSpending } from "./makeSpending.ts"
+import { makeSpending } from "./makeSpending.ts"
 import type { SpaceSide } from "./SpaceSide.ts"
 import { CRITICAL, ORCHESTRATOR } from "./spaceInstructions.ts"
 
@@ -106,16 +107,19 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
   })
 
   /** The space whose orchestrator started a run, itself or through what it started. */
-  const spaceOfRun = Effect.fnUntraced(function* (run: Pick<RunSummary, "by">) {
-    const [all, talks] = [yield* runs.all, yield* sessions.all]
-    let by = run.by
-    for (let depth = 0; depth < 20 && by.type === "run"; depth += 1) {
-      const above = all.find(({ id }) => by.type === "run" && id === by.id)
-      if (above === undefined) return null
-      by = above.by
+  const starters = Effect.gen(function* () {
+    const byId = <A extends { readonly id: string }>(all: ReadonlyArray<A>) =>
+      new Map(all.map((one) => [one.id, one]))
+    const [ran, talks] = [byId(yield* runs.all), byId(yield* sessions.all)]
+    return ({ by }: Pick<RunSummary, "by">): string | null => {
+      let starter = by
+      for (let depth = 0; depth < 20 && starter.type === "run"; depth += 1) {
+        const above = ran.get(starter.id)
+        if (above === undefined) return null
+        starter = above.by
+      }
+      return starter.type === "session" ? (talks.get(starter.id)?.space ?? null) : null
     }
-    const starter = by.type === "session" ? talks.find(({ id }) => id === by.id) : undefined
-    return starter?.space ?? null
   })
 
   /** What is of a space: what its orchestrator started, and what works on its items. */
@@ -125,9 +129,8 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
       (one) =>
         one.origin !== "dave" && (one.space === id || (one.origin === "me" && isOn(one.item))),
     )
-    const ran = yield* Effect.filter(yield* runs.all, (run) =>
-      isOn(run.item) ? Effect.succeed(true) : Effect.map(spaceOfRun(run), (space) => space === id),
-    )
+    const spaceOf = yield* starters
+    const ran = (yield* runs.all).filter((run) => isOn(run.item) || spaceOf(run) === id)
     return { talks, ran }
   })
 
@@ -427,7 +430,7 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
       }))
     })
 
-  const side: SpaceSide = {
+  const side: Omit<SpaceSide, "offers" | "find"> = {
     instructions: Effect.fnUntraced(
       function* (id: string) {
         const { value: space } = yield* find(id)
@@ -440,8 +443,6 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
       },
       Effect.orElseSucceed(() => ORCHESTRATOR),
     ),
-    // Filled below by what makes its tools.
-    ...{ offers: [], find: () => undefined },
     lets: Effect.fnUntraced(function* (id, { id: permission, starts }, cited) {
       const orders = yield* ordersOf(id)
       if (permission === START_PERMISSION) return orders.starts.includes(START_SESSION)
@@ -574,8 +575,8 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
           : ("quiet" as const)
 
   /** All there is to say of a space at this moment. */
-  const lookAt = Effect.fnUntraced(function* (id: string, space: Space) {
-    const items = yield* members.of(space)
+  const lookAt = Effect.fnUntraced(function* (id: string, space: Space, read = members.reader()) {
+    const items = yield* members.of(space, read)
     const state = yield* stateOf(id)
     const ours = yield* oursIn(id, items)
     const asked = state.archived ? [] : yield* waitingIn(id, items, ours)
@@ -601,6 +602,7 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
     { count }: Space,
     items: ReadonlyMap<string, SpaceItem>,
     asked: number,
+    read: ReturnType<typeof members.reader>,
   ) {
     switch (count.type) {
       case "none":
@@ -613,16 +615,11 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
       }
       case "view": {
         const { store, view } = count
-        const found = yield* Effect.orElseSucceed(
-          stores.items(store, [], Number.POSITIVE_INFINITY, view),
-          () => null,
-        )
-        return found === null
-          ? null
-          : {
-              value: found.items.filter(({ id }) => items.has(keyOf({ store, id }))).length,
-              of: null,
-            }
+        // Its view may be gone: that is no number, not none of them.
+        const isThere = yield* Effect.isSuccess(stores.view(store, view))
+        if (!isThere) return null
+        const found = yield* read(store, { view })
+        return { value: found.filter(({ id }) => items.has(keyOf({ store, id }))).length, of: null }
       }
     }
   })
@@ -632,13 +629,14 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
     const { subjects } = yield* spaces.subjects
     const isOver = ({ kind, id }: Space["subjects"][number]) =>
       subjects.some((one) => one.kind === kind && one.id === id && one.over)
+    const read = members.reader()
     const all = yield* Effect.forEach(found, ({ id, version, value: space }) =>
       Effect.gen(function* () {
-        const { items, state, waiting: asked, running } = yield* lookAt(id, space)
+        const { items, state, waiting: asked, running } = yield* lookAt(id, space, read)
         return {
           ...{ ...space, id, version, archived: state.archived },
           activity: activityOf({ state, waiting: asked, running }),
-          counted: yield* countIn(space, items, asked.length),
+          counted: yield* countIn(space, items, asked.length, read),
           ...{ waiting: asked, answers: state.answers },
           over: space.subjects.length > 0 && space.subjects.every(isOver),
           about: yield* members.heldBy(space.subjects),
@@ -675,7 +673,7 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
     decide,
     pause,
     resume,
-    spaceOfRun,
+    spaceOfRun: (run: Pick<RunSummary, "by">) => Effect.map(starters, (spaceOf) => spaceOf(run)),
     /** Tells again what was not told when Daive stopped. */
     catchUp: Effect.gen(function* () {
       yield* showQuestions
@@ -806,7 +804,7 @@ const RUNNING = 30
 /** What its tool that starts a session asks me for. */
 export const START_PERMISSION = "spaces.start"
 
-export const referenceOf = ({ id }: Pick<KeptSession, "id">) => `@session/${id.slice(0, 8)}`
+export const referenceOf = ({ id }: Pick<KeptSession, "id">) => `@session/${shortOf(id)}`
 
 const requestIn = (data: Schema.Json): string | null => {
   const { yours, request } = data as {

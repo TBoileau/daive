@@ -53,6 +53,7 @@ export {
 export { storeFieldsOf, storeValueOf } from "./storeFields.ts"
 export {
   conditionsOf,
+  filledBy,
   fillOf,
   StoreFilter,
   Subject,

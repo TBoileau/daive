@@ -3,15 +3,15 @@ import { Button, ConfirmDialog, Page, PageHeader, Tabs } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
 import { Archive, ArchiveRestore, LayoutDashboard, Pencil, ShieldCheck } from "lucide-react"
 import { type ReactNode, useState } from "react"
-import type { ListedSpace } from "../../shared/spaces.ts"
+import type { ComposedSpace, ListedSpace } from "../../shared/spaces.ts"
 import { SpacesMessages } from "../../shared/spacesMessages.ts"
 import { client, deskAtom } from "./client.ts"
 import { SpaceIcon } from "./look.tsx"
 import { OrdersForm } from "./OrdersForm.tsx"
 import { PagesEditor } from "./PagesEditor.tsx"
-import { type Composed, SpaceForm } from "./SpaceForm.tsx"
+import { SpaceForm } from "./SpaceForm.tsx"
 
-const composedOf = (space: ListedSpace): Composed => {
+const composedOf = (space: ListedSpace): ComposedSpace => {
   const { name, icon, color, count, subjects, views, menu } = space
   return { name, icon, color, count, subjects, views, menu }
 }
@@ -30,7 +30,7 @@ export const SpaceSettings = ({
   const { id, version, archived } = space
   const [address, change] = useFilters(tabIn)
   const tab = address.tab === "pages" || address.tab === "orders" ? address.tab : "space"
-  const draft = useDraft<Composed, string>(composedOf(space), version)
+  const draft = useDraft<ComposedSpace, string>(composedOf(space), version)
   const save = useRun(client.mutation("SaveSpace"))
   const archive = useRun(client.mutation("ArchiveSpace"))
   const reopen = useRun(client.mutation("ReopenSpace"))

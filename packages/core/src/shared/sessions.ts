@@ -161,6 +161,10 @@ export const KeptSession = Schema.Struct({
 })
 export type KeptSession = typeof KeptSession.Type
 
+/** The space it is the orchestrator of. */
+export const followedBy = ({ origin, space }: Pick<KeptSession, "origin" | "space">) =>
+  origin === "space" ? (space ?? null) : null
+
 const { awaits: _, unheard: __, held: ___, ...shownFields } = KeptSession.fields
 export const Session = Schema.Struct({
   ...shownFields,

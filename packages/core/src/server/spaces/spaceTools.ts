@@ -11,6 +11,7 @@ import { describe, type Offered, readInput } from "../automations/AutomationHub.
 import type { ToolOffer } from "../claude/actionServer.ts"
 import type { Sessions } from "../sessions/makeSessions.ts"
 import type { Use } from "../sessions/sessionTools.ts"
+import { shortOf } from "../shortOf.ts"
 import type { Launcher } from "../work/makeLauncher.ts"
 import type { References } from "../work/makeReferences.ts"
 import type { Templates } from "../work/makeTemplates.ts"
@@ -244,7 +245,7 @@ export const spaceTools = ({
                   ),
               ),
               runs: ours.ran.slice(0, 20).map(({ id, name, status, item }) => ({
-                ...{ run: `@run/${id.slice(0, 8)}`, name, status, on: item },
+                ...{ run: `@run/${shortOf(id)}`, name, status, on: item },
               })),
               waitsForThePerson: waiting.map(({ title, why, at }) => ({ title, why, at })),
               yourQuestions: state.questions.map(({ title, options }) => ({ title, options })),

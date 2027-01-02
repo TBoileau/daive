@@ -1,5 +1,5 @@
 import type { Failure } from "@daive/sdk/plugin"
-import { Effect } from "effect"
+import type { Effect } from "effect"
 import type { KeptSession, SessionRequest, Told } from "../../shared/sessions.ts"
 import type { Offered } from "../automations/AutomationHub.ts"
 import type { ToolOffer } from "../claude/actionServer.ts"
@@ -39,17 +39,3 @@ export interface SpaceSide {
 }
 
 export const SPACE_TOOLS = "daive.space."
-
-/** Without spaces: what sessions are tested with. */
-export const NO_SPACE: SpaceSide = {
-  instructions: () => Effect.succeed(""),
-  offers: [],
-  find: () => undefined,
-  lets: () => Effect.succeed(false),
-  letAlways: () => Effect.void,
-  takes: () => Effect.succeed(false),
-  isPaused: () => Effect.succeed(false),
-  hear: () => Effect.void,
-  tell: () => Effect.void,
-  spent: () => Effect.void,
-}
