@@ -35,6 +35,10 @@ const talk = (transcripts: Transcripts) =>
     const said = transcripts.get(job.id) ?? new Map<string, ThreadEntry>()
     transcripts.set(job.id, said)
     let turn: Fiber.Fiber<void> | null = null
+    /** The one that is answered now, and those taken back before they were. */
+    let current: string | null = null
+    const turns = new Map<string, Fiber.Fiber<void>>()
+    const cancelled = new Set<string>()
     let count = said.size
     const put = (entry: ThreadEntry) => {
       said.set(entry.id, entry)
@@ -164,19 +168,26 @@ const talk = (transcripts: Transcripts) =>
           const before = turn
           turn = yield* Effect.gen(function* () {
             if (before !== null) yield* Fiber.await(before)
-            yield* told === null ? answer(text) : hearTold(told)
-          }).pipe(
-            Effect.ensuring(
-              Effect.suspend(() => job.heard({ type: "ended", problem: null, cost: 1 })),
-            ),
-            Effect.forkIn(scope),
-          )
+            if (cancelled.has(id)) return
+            current = id
+            yield* (told === null ? answer(text) : hearTold(told)).pipe(
+              Effect.ensuring(
+                Effect.suspend(() => {
+                  current = null
+                  return job.heard({ type: "ended", problem: null, cost: 1 })
+                }),
+              ),
+            )
+          }).pipe(Effect.forkIn(scope))
+          turns.set(id, turn)
         }),
-      interrupt: () =>
-        Effect.as(
-          Effect.suspend(() => (turn === null ? Effect.void : Fiber.interrupt(turn))),
-          [],
-        ),
+      interrupt: (queued) =>
+        Effect.suspend(() => {
+          const back = queued.filter((id) => id !== current && turns.has(id))
+          for (const id of back) cancelled.add(id)
+          const now = current === null ? undefined : turns.get(current)
+          return Effect.as(now === undefined ? Effect.void : Fiber.interrupt(now), back)
+        }),
       setModel: () => Effect.void,
       setMode: () => Effect.void,
       commands: Effect.succeed([

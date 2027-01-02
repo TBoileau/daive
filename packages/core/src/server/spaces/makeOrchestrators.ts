@@ -87,16 +87,28 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
 
   /** What an orchestrator said of a request it hands over, by the request. */
   const handed = new Map<string, { readonly why: string; readonly context: string }>()
-  /** The requests each was told of in the turn it is in: those it leaves are mine at its end. */
-  const toAnswer = new Map<string, ReadonlyArray<string>>()
-  /** What was in each space the last time: what leaves it is still heard of once. */
+  /**
+   * The requests each was told of, by what told it: those it leaves are mine once it read them.
+   * `entry` is `null` while it is being said.
+   */
+  const toAnswer = new Map<string, ReadonlyArray<Batch>>()
+  /** What was in each space the last time. */
   const known = new Map<string, ReadonlyMap<string, SpaceItem>>()
+  /** What left each space, and when: what made it leave is heard of after. */
+  const gone = new Map<string, Map<string, number>>()
+  /** A space stops and goes on one at a time. */
+  const moving = keyedLock()
+  const making = keyedLock()
 
   const isIn = Effect.fnUntraced(function* (id: string, space: Space, item: ItemRef) {
-    const before = known.get(id)
     const now = yield* members.of(space)
+    const at = yield* Clock.currentTimeMillis
+    const left = gone.get(id) ?? new Map<string, number>()
+    gone.set(id, left)
+    for (const key of known.get(id)?.keys() ?? []) if (!now.has(key)) left.set(key, at)
+    for (const [key, since] of left) if (at - since > LEFT || now.has(key)) left.delete(key)
     known.set(id, now)
-    return now.has(keyOf(item)) || before?.has(keyOf(item)) === true
+    return now.has(keyOf(item)) || left.has(keyOf(item))
   })
   const active = Effect.gen(function* () {
     const { found } = yield* spaces.files
@@ -192,6 +204,8 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
 
   const say = (space: string, news: Omit<News, "id" | "at">) =>
     Effect.gen(function* () {
+      // It may be gone by the time something ends.
+      if (yield* Effect.isFailure(find(space))) return
       const at = yield* Clock.currentTimeMillis
       yield* edit(space, (state) => ({
         ...state,
@@ -230,13 +244,37 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
     })
 
   /** Its conversation: made once, and made again when it was removed. */
-  const sessionOf = Effect.fnUntraced(function* (id: string) {
-    const { value: space } = yield* find(id)
-    const { session } = yield* stateOf(id)
-    if (session !== null && (yield* sessions.all).some((one) => one.id === session)) return session
-    const made = yield* sessions.orchestrate(id, space.name)
-    yield* edit(id, (state) => ({ ...state, session: made }))
-    return made
+  const sessionOf = (id: string) =>
+    making(id)(
+      Effect.gen(function* () {
+        const { value: space } = yield* find(id)
+        const { session } = yield* stateOf(id)
+        if (session !== null && (yield* sessions.all).some((one) => one.id === session)) {
+          return session
+        }
+        const made = yield* sessions.orchestrate(id, space.name)
+        yield* edit(id, (state) => ({ ...state, session: made }))
+        return made
+      }),
+    )
+
+  /** What it read and left without an answer is mine; all of it once it does not work any more. */
+  const handBack = Effect.fnUntraced(function* (id: string, session: string, all: boolean) {
+    const batches = toAnswer.get(id) ?? []
+    const isOver = ({ entry }: Batch) =>
+      all
+        ? Effect.succeed(true)
+        : entry === null
+          ? Effect.succeed(false)
+          : Effect.map(sessions.isUnread(session, entry), (unread) => !unread)
+    const over = yield* Effect.filter(batches, isOver)
+    toAnswer.set(
+      id,
+      (toAnswer.get(id) ?? []).filter((one) => !over.includes(one)),
+    )
+    yield* sessions.handOver(over.flatMap(({ requests }) => requests))
+    if ((toAnswer.get(id) ?? []).length > 0) return
+    yield* edit(id, (state) => ({ ...state, told: [] }))
   })
 
   const isSpent = ({ orders: { limit }, spent }: SpaceState, now: number) =>
@@ -256,22 +294,47 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
         const told = state.news.slice(0, AT_ONCE)
         // Read before it works: what was used until now is not of what it does next.
         yield* Effect.forkIn(spending.settle, whole)
-        toAnswer.set(
-          id,
-          told.flatMap(({ kind, data }) => {
+        const batch: Batch = {
+          entry: null,
+          requests: told.flatMap(({ kind, data }) => {
             const request = kind === "asks" ? requestIn(data) : null
             return request === null ? [] : [request]
           }),
-        )
-        yield* sessions.tellAll(session, {
-          from: { type: "daive", id: "", name: "Daive" },
-          ended: null,
-          text: JSON.stringify(
-            told.map(({ id: _, at, ...news }) => ({ at: new Date(at).toISOString(), ...news })),
-          ),
-        })
+        }
+        toAnswer.set(id, [...(toAnswer.get(id) ?? []), batch])
         const ids = new Set(told.map((one) => one.id))
-        yield* edit(id, (now) => ({ ...now, news: now.news.filter((one) => !ids.has(one.id)) }))
+        // Before it is said: it may have read it all by the time this goes on.
+        yield* edit(id, (now) => ({
+          ...now,
+          news: now.news.filter((one) => !ids.has(one.id)),
+          told: [...(now.told ?? []), ...told],
+        }))
+        const putBack = edit(id, (now) => ({
+          ...now,
+          news: [...told, ...now.news],
+          told: (now.told ?? []).filter((one) => !ids.has(one.id)),
+        }))
+        const entry = yield* sessions
+          .tellAll(session, {
+            from: { type: "daive", id: "", name: "Daive" },
+            ended: null,
+            text: JSON.stringify(
+              told.map(({ id: _, at, ...news }) => ({ at: new Date(at).toISOString(), ...news })),
+            ),
+          })
+          .pipe(
+            Effect.onError(() =>
+              Effect.ignore(Effect.andThen(putBack, handBack(id, session, true))),
+            ),
+          )
+        toAnswer.set(
+          id,
+          (toAnswer.get(id) ?? []).map((one) => (one === batch ? { ...one, entry } : one)),
+        )
+        // It was quick, or it stopped.
+        if (!(yield* sessions.isWorking(session))) yield* handBack(id, session, true)
+        // I stopped the space while it was told.
+        if ((yield* stateOf(id)).standby !== null) yield* pause(id, null)
       }).pipe(
         Effect.catch(({ reason }) => Effect.ignore(pause(id, reason))),
         Effect.catchCause((cause) => Effect.logWarning("An orchestrator could not be told", cause)),
@@ -300,7 +363,7 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
   })
 
   /** Stops all that works in a space: mine, its orchestrator's and the orchestrator itself. */
-  const pause = Effect.fnUntraced(function* (id: string, reason: Text | null) {
+  const pauseNow = Effect.fnUntraced(function* (id: string, reason: Text | null) {
     const { value: space } = yield* find(id)
     const since = yield* Clock.currentTimeMillis
     // First: nothing starts again between the two.
@@ -321,7 +384,8 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
           },
     )
   })
-  const resume = Effect.fnUntraced(function* (id: string) {
+  const pause = (id: string, reason: Text | null) => moving(id)(pauseNow(id, reason))
+  const resumeNow = Effect.fnUntraced(function* (id: string) {
     yield* find(id)
     const { standby, session } = yield* stateOf(id)
     if (standby === null) return
@@ -354,8 +418,14 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
         data: null,
       })
     }
+    for (const one of standby.sessions) {
+      for (const said of yield* sessions.takeUnsaid(one)) {
+        yield* Effect.ignore(Effect.provideService(sessions.send(one, said), Caller, null))
+      }
+    }
     yield* wakeUp(id)
   })
+  const resume = (id: string) => moving(id)(resumeNow(id))
 
   const digestOf = Effect.fnUntraced(function* (starts: string) {
     const [kind = "", ...rest] = starts.split("/")
@@ -403,7 +473,7 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
     }
     return (
       accepts.includes(tool) ||
-      (scope === "rules" && always.length > 0 && always.every((rule) => accepts.includes(rule)))
+      (scope !== "here" && always.length > 0 && always.every((one) => accepts.includes(one)))
     )
   })
 
@@ -446,9 +516,8 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
     lets: Effect.fnUntraced(function* (id, { id: permission, starts }, cited) {
       const orders = yield* ordersOf(id)
       if (permission === START_PERMISSION) return orders.starts.includes(START_SESSION)
-      if (permission.startsWith("launch.")) {
-        return starts !== undefined && orders.starts.includes(starts)
-      }
+      // What it starts is what I ticked, under whatever name it is asked for.
+      if (starts !== undefined) return orders.starts.includes(starts)
       if (permission.startsWith("sessions.")) {
         const short = cited?.replace(/^@session\//, "") ?? ""
         const session = (yield* sessions.all).find((one) => one.id.startsWith(short))
@@ -465,7 +534,7 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
     }),
     letAlways: Effect.fnUntraced(function* (id, { id: permission, starts }) {
       const ticked = permission === START_PERMISSION ? START_SESSION : (starts ?? permission)
-      const isStart = permission === START_PERMISSION || permission.startsWith("launch.")
+      const isStart = permission === START_PERMISSION || starts !== undefined
       const orders = yield* ordersOf(id)
       const list = isStart ? "starts" : "accepts"
       yield* setOrders(id, { ...orders, [list]: [...new Set([...orders[list], ticked])] })
@@ -474,9 +543,40 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
       if (origin !== "me" || space === undefined) return false
       const state = yield* stateOf(space)
       if (state.archived || state.standby !== null) return false
+      // Its file may be gone with a pull: nobody would be told that it asks.
+      if (yield* Effect.isFailure(find(space))) return false
       return yield* mayAccept(space, request)
     }),
+    goesOn: Effect.fnUntraced(function* (id) {
+      const { archived, standby } = yield* stateOf(id)
+      yield* find(id)
+      if (archived) return yield* Failure.of("The space is archived: nothing starts in it.")
+      if (standby !== null) {
+        return yield* Failure.of("The space was on standby when the person allowed it: ask again.")
+      }
+    }),
+    waits: (id, key, tool) =>
+      Effect.orDie(edit(id, (state) => ({ ...state, waits: { ...state.waits, [key]: tool } }))),
+    came: Effect.fnUntraced(function* (id, key, { asked, refused, data }) {
+      if (yield* Effect.isFailure(find(id))) return
+      yield* edit(id, ({ waits = {}, ...state }) => {
+        const { [key]: _, ...others } = waits
+        return { ...state, waits: others }
+      })
+      yield* say(id, {
+        // What an action gave was written by who knows whom: only my refusal is my word.
+        ...(refused
+          ? { kind: "person", title: `The person refused ${asked}.` }
+          : { kind: "ended", title: `${asked} is over: this is what came of it.` }),
+        data,
+      })
+    }, Effect.orDie),
     isPaused: Effect.fnUntraced(function* (session) {
+      // What it started goes no further once it is archived or removed.
+      if (session.space !== undefined) {
+        const isThere = yield* Effect.isSuccess(find(session.space))
+        if (!isThere || (yield* stateOf(session.space)).archived) return true
+      }
       for (const { id, space, state } of yield* active) {
         if (state.standby === null) continue
         if (session.space === id) return true
@@ -500,10 +600,8 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
     if (session.origin === "dave") return
     if (session.origin === "space") {
       if (said.type !== "ended" || session.space === undefined) return
-      // What it was told of and left without an answer is mine.
-      const left = toAnswer.get(session.space) ?? []
-      toAnswer.delete(session.space)
-      yield* sessions.handOver(left)
+      const isWorking = yield* sessions.isWorking(session.id)
+      yield* handBack(session.space, session.id, said.problem !== null && !isWorking)
       return yield* wakeUp(session.space)
     }
     for (const { id, space, state } of yield* active) {
@@ -655,16 +753,37 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
       Effect.forkScoped,
     )
 
+  /** What a session asks when the file of its space goes is mine to answer. */
+  const freeOrphans = Effect.gen(function* () {
+    const { found } = yield* spaces.files
+    const ids = new Set(found.map(({ id }) => id))
+    yield* sessions.handOver(
+      (yield* sessions.all)
+        .filter(({ space }) => space !== undefined && !ids.has(space))
+        .flatMap(({ requests }) => requests.map(({ id }) => id)),
+    )
+  })
+
   const stop = Effect.fnUntraced(function* (id: string) {
     const { session } = yield* stateOf(id)
     if (session === null) return
+    yield* sessions.dismiss(session, "The space is archived.")
     yield* sessions.pause([session])
     yield* Effect.ignore(sessions.close(session))
   })
 
   return {
     side,
-    follow,
+    follow: (moved: Stream.Stream<string>) =>
+      Effect.andThen(
+        follow(moved),
+        moved.pipe(
+          Stream.filter((one) => one === SPACES),
+          Stream.debounce("150 millis"),
+          Stream.runForEach(() => freeOrphans),
+          Effect.forkScoped,
+        ),
+      ),
     list,
     lookAt,
     ordersOf,
@@ -677,8 +796,23 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
     /** Tells again what was not told when Daive stopped. */
     catchUp: Effect.gen(function* () {
       yield* showQuestions
-      for (const { id, state } of yield* active) {
-        if (state.news.length > 0) yield* wakeUp(id)
+      for (const { id, space, state } of yield* active) {
+        known.set(id, yield* members.of(space))
+        const lost = Object.values(state.waits ?? {})
+        if (state.told !== undefined || lost.length > 0) {
+          yield* edit(id, ({ told = [], waits: _, ...now }) => ({
+            ...now,
+            news: [...told, ...now.news],
+          }))
+        }
+        if (lost.length > 0) {
+          yield* say(id, {
+            kind: "ended",
+            title:
+              "Daive stopped before the person answered what you asked to do: ask again if it is still needed.",
+            data: { asked: lost },
+          })
+        } else if (state.news.length + (state.told?.length ?? 0) > 0) yield* wakeUp(id)
       }
     }),
     desk: Effect.fnUntraced(function* (id: string): Effect.fn.Return<Desk, Failure> {
@@ -695,7 +829,8 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
             : { since: state.standby.since, reason: state.standby.reason },
         running: running
           .filter((one) => one.id !== state.session)
-          .toSorted((a, b) => b.at - a.at)
+          // What I can stop or answer is never cut.
+          .toSorted((a, b) => Number(isAtWork(b)) - Number(isAtWork(a)) || b.at - a.at)
           .slice(0, RUNNING),
         ...{ templates: state.templates, tracking: state.tracking, decisions: state.decisions },
         orders: yield* ordersOf(id),
@@ -734,8 +869,8 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
     archive: Effect.fnUntraced(function* (id: string) {
       yield* find(id)
       yield* pause(id, null)
-      yield* stop(id)
       yield* edit(id, (state) => ({ ...state, archived: true }))
+      yield* stop(id)
       yield* showQuestions
     }),
     reopen: Effect.fnUntraced(function* (id: string) {
@@ -796,8 +931,19 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
 })
 export type Orchestrators = Effect.Success<ReturnType<typeof makeOrchestrators>>
 
+interface Batch {
+  readonly entry: string | null
+  readonly requests: ReadonlyArray<string>
+}
+
+/** How long what left a space is still heard of: what made it leave comes a little after. */
+const LEFT = 10 * 60_000
+
 /** Someone else made it: nothing of it goes on here until I start it. */
 const isStarted = ({ standby }: SpaceState) => standby?.since !== 0
+
+/** It works, or it asks me. */
+const isAtWork = ({ state }: SpaceRunning) => state === "working" || state.startsWith("asks")
 
 /** How many of those that ran are shown. */
 const RUNNING = 30
@@ -826,8 +972,4 @@ const newsOf = ({ from, ended, text }: Told): Omit<News, "id" | "at"> =>
           ...{ kind: "event", title: `${from.name} writes to you.` },
           data: { session: `@session/${from.id}`, text },
         }
-      : {
-          kind: "person",
-          title: "The person answered what you asked to do.",
-          data: JSON.parse(text),
-        }
+      : { kind: "event", title: "Daive writes to you.", data: { text } }

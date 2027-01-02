@@ -3,7 +3,7 @@ import { literal, type Text } from "@daive/sdk/i18n"
 import { Failure, type ValuesOf, type WaitingItem } from "@daive/sdk/plugin"
 import { Changes, Documents, Waiting, type WorkItem } from "@daive/sdk/server"
 import type { WorkState, Workspace } from "@daive/sdk/work"
-import { Clock, Context, Deferred, Effect, Exit, Fiber, Schema, Scope, Stream } from "effect"
+import { Cause, Clock, Context, Deferred, Effect, Exit, Fiber, Schema, Scope, Stream } from "effect"
 import type { Permission } from "../../shared/permission.ts"
 import type { QuotaWindow } from "../../shared/quotas.ts"
 import {
@@ -88,6 +88,22 @@ interface Live {
   isNew: boolean
   /** What others than me said, until it is read. */
   unread: ReadonlyArray<Unread>
+  /** What I said while it worked, until it is read. */
+  mine: ReadonlyArray<Mine>
+}
+
+interface Mine {
+  readonly id: string
+  readonly said: Said
+  readonly turns: number
+}
+
+/** What I say in a session. */
+interface Said {
+  readonly text: string
+  readonly images: ReadonlyArray<SessionImage>
+  readonly page: { readonly href: string; readonly title: string } | null
+  readonly drawn?: boolean
 }
 
 interface Unread {
@@ -121,6 +137,9 @@ const aboutOf = (request: SessionRequest): Text =>
     : request.kind === "question"
       ? literal(request.questions[0]?.text ?? "")
       : words("planReady")
+
+/** Why a turn that nothing ended is over. */
+const CUT = literal("It stopped before the end of its turn.")
 
 const ASKS = {
   permission: "asksPermission",
@@ -181,6 +200,10 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
    */
   const cited = new Map<string, Map<string, string | undefined>>()
   const alone = new Map<string, Alone>()
+  /** What I said and was not read before a pause: it is said again after. */
+  const unsaid = new Map<string, ReadonlyArray<Said>>()
+  /** What I refused, apart from what failed by itself. */
+  const refused = new WeakSet<object>()
   /** Those I stopped: they go on once I say something. */
   const held = new Set<string>()
   const live = new Map<string, Live>()
@@ -305,12 +328,15 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       ...{ tool, about, input: JSON.stringify(input ?? {}, null, 2), scope, always },
     } satisfies SessionRequest
   })
-  const refusal = (answer: SessionAnswer) =>
-    Failure.of(
+  const refusal = (answer: SessionAnswer) => {
+    const failure = Failure.of(
       answer.type === "no" && answer.words !== ""
         ? `The person refused: ${answer.words}`
         : "The person refused. Stop, and wait for what they say.",
     )
+    refused.add(failure)
+    return failure
+  }
 
   /**
    * What an orchestrator does, without waiting for me: once I am asked, it goes on, and what comes
@@ -331,24 +357,24 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       Effect.as(Deferred.await(asked), null),
     ).pipe(Effect.onInterrupt(() => Fiber.interrupt(making)))
     if (first !== null) return yield* first
-    const { tell: tellSpace } = yield* parts.spaces
+    const side = yield* parts.spaces
+    const key = randomUUID()
+    yield* side.waits(space, key, tool)
     yield* Fiber.await(making).pipe(
-      Effect.flatMap((exit) =>
-        tellSpace(space, {
-          from: { type: "daive", id: "", name: "Daive" },
-          ended: null,
-          text: JSON.stringify(
-            Exit.isSuccess(exit)
-              ? { asked: tool, done: true, gave: exit.value ?? null }
-              : {
-                  asked: tool,
-                  done: false,
-                  why: new Failure({ reason: Failure.reasonOf(exit.cause) }).message,
-                },
-          ),
-        }),
-      ),
-      Effect.ignore,
+      Effect.flatMap((exit) => {
+        const error = Exit.isFailure(exit) ? Cause.squash(exit.cause) : null
+        return side.came(space, key, {
+          asked: tool,
+          refused: typeof error === "object" && error !== null && refused.has(error),
+          data: (Exit.isSuccess(exit)
+            ? { asked: tool, done: true, gave: exit.value ?? null }
+            : {
+                asked: tool,
+                done: false,
+                why: new Failure({ reason: Failure.reasonOf(exit.cause) }).message,
+              }) as Schema.Json,
+        })
+      }),
       Effect.forkIn(whole),
     )
     return {
@@ -397,11 +423,20 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
         const permission = yield* permissions.of(offered)
         if (permission === "deny") return yield* never
         if (space !== null) {
-          // What I always allow is for what I follow. Here, it is what I ticked for this space.
-          const isRead = offered.action.effect === "read" && permission === "allow"
+          // What I always allow is for what I follow. Here, it is what I ticked for this space. A
+          // file of the project says itself that it only reads: that is not for it to say.
+          const isRead =
+            offered.digest === undefined &&
+            offered.action.effect === "read" &&
+            permission === "allow"
           if (isRead || isFree || (yield* side.lets(space, offered, to))) return
-          const always = Effect.orDie(side.letAlways(space, offered))
-          return yield* asking(about, "space", offered.id, always)
+          // Each session of others is asked for alone.
+          const always = offered.id.startsWith("sessions.")
+            ? null
+            : Effect.orDie(side.letAlways(space, offered))
+          yield* asking(about, "space", offered.id, always)
+          // I may answer long after.
+          return yield* side.goesOn(space)
         }
         if (!plans && (permission === "allow" || isFree)) return
         // What I allow is not for when I asked for a plan first.
@@ -543,6 +578,9 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
         })
   /** A turn is over: what was said before it is read. */
   const read = Effect.fnUntraced(function* (id: string, running: Live) {
+    running.mine = running.mine
+      .map((one) => ({ ...one, turns: one.turns - 1 }))
+      .filter(({ turns }) => turns > 0)
     const left = running.unread.map((one) => ({ ...one, turns: one.turns - 1 }))
     running.unread = left.filter(({ turns }) => turns > 0)
     yield* Effect.orDie(
@@ -569,7 +607,8 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
   })
 
   /** Tells the spaces a session is in that its turn is over. */
-  const endedIn = Effect.fnUntraced(function* (id: string, problem: string | null, cost: number) {
+  const endedIn = Effect.fnUntraced(function* (id: string, why: Text | null, cost: number) {
+    const problem = why === null ? null : new Failure({ reason: why }).message
     const session = (yield* kept.get).find((one) => one.id === id)
     const side = yield* parts.spaces
     yield* side.spent(session?.space ?? null, cost)
@@ -606,7 +645,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
           }
           if (news.problem !== null) yield* note(id, literal(news.problem))
           yield* Effect.orDie(edit(id, (one) => ({ ...one, lastAt: at })))
-          return yield* endedIn(id, news.problem, news.cost)
+          return yield* endedIn(id, news.problem === null ? null : literal(news.problem), news.cost)
         case "background":
           if (running !== undefined) running.background = news.count
           return
@@ -618,6 +657,8 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
           }
           if (news.problem !== null) yield* note(id, news.problem)
           yield* publish(id)
+          // It died at work: nothing else says that its turn is over.
+          if (running?.working === true) yield* endedIn(id, news.problem ?? CUT, 0)
           forgetThread(id)
       }
     })
@@ -681,7 +722,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       const started: Live = {
         ...{ talk, scope, working: false, background: 0, isNew: !begun },
         idleSince: yield* Clock.currentTimeMillis,
-        unread: [],
+        ...{ unread: [], mine: [] },
       }
       if (gone.has(scope)) return yield* Failure.of("Claude Code stopped as soon as it started.")
       live.set(session.id, started)
@@ -705,6 +746,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
               running.unread.map(({ run }) => run),
             )
         yield* publish(id)
+        if (running.working) yield* endedIn(id, CUT, 0)
         forgetThread(id)
       }),
     )
@@ -804,6 +846,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       (said) => ({ kind: "told", ...said, ...told }),
     )
     running.unread = [...running.unread, { id, told, run, turns }]
+    return id
   })
   /** What is said in a session by another than me, unless it waits for me. */
   const goOn = (id: string, told: Told, run: string | null = null) =>
@@ -829,12 +872,6 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
         yield* tellIn(session, told, run)
       }),
     )
-  interface Said {
-    readonly text: string
-    readonly images: ReadonlyArray<SessionImage>
-    readonly page: { readonly href: string; readonly title: string } | null
-    readonly drawn?: boolean
-  }
   type Other = CallerOf & { readonly by: Exclude<CallerOf["by"], { readonly type: "me" }> }
   const isOther = (caller: CallerOf | null): caller is Other =>
     caller !== null && caller.by.type !== "me"
@@ -882,6 +919,12 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
     yield* deliver(session, { ...said, told }, (entry) => ({
       ...{ kind: "me", ...entry, text: said.text, images: said.images.length },
     })).pipe(
+      Effect.tap(({ id: entry, running, turns }) =>
+        Effect.sync(() => {
+          // One that waited for nothing is read at once.
+          if (turns > 1) running.mine = [...running.mine, { id: entry, said, turns }]
+        }),
+      ),
       // It is said again with the next one.
       Effect.onError(() =>
         Effect.ignore(
@@ -919,9 +962,16 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
     return session
   })
 
-  const stopTurn = Effect.fnUntraced(function* (id: string, running: Live) {
+  /** `all`: what I said meanwhile waits too. Otherwise it is read next. */
+  const stopTurn = Effect.fnUntraced(function* (id: string, running: Live, all = false) {
     const before = running.unread
-    const cancelled = yield* running.talk.interrupt(before.map((one) => one.id))
+    const mine = all ? running.mine : []
+    const cancelled = yield* running.talk.interrupt([...mine, ...before].map((one) => one.id))
+    const kept = mine.filter((one) => cancelled.includes(one.id))
+    running.mine = running.mine.filter((one) => !kept.includes(one))
+    if (kept.length > 0) {
+      unsaid.set(id, [...(unsaid.get(id) ?? []), ...kept.map(({ said }) => said)])
+    }
     const isMissed = (one: Unread) => cancelled.includes(one.id)
     running.unread = running.unread.filter((one) => !isMissed(one))
     yield* missIn(id, before.filter(isMissed))
@@ -966,7 +1016,13 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
           ? tellIn(session, wordsOf(caller, prompt))
           : send(session.id, { text: prompt, images: [], page: null })
         yield* opening.pipe(
-          Effect.catch(({ reason }) => Effect.andThen(threadOf(session), note(session.id, reason))),
+          Effect.catch(
+            Effect.fnUntraced(function* ({ reason }) {
+              yield* threadOf(session)
+              yield* note(session.id, reason)
+              yield* endedIn(session.id, reason, 0)
+            }),
+          ),
         )
       }
       return session.id
@@ -1071,7 +1127,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       const { folder, workspace, branch } = yield* find(id)
       yield* sleep(id)
       yield* kept.update((all) => all.filter((one) => one.id !== id))
-      for (const known of [allowed, cited, alone, held]) known.delete(id)
+      for (const known of [allowed, cited, alone, held, unsaid]) known.delete(id)
       // A run it started may still work there.
       if (workspace === null && !(yield* parts.worksIn(folder)))
         yield* workspaces.leave({ workspace: null, folder, branch })
@@ -1108,7 +1164,26 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
       const at = { workspace: null, folder: parts.projectFolder, branch: null }
       return (yield* create({ ...{ origin: "space", space, title, item: null }, at })).id
     }),
-    /** Says something in a session as Daive, with all it was not told. */
+    /** Whether what was said under `entry` is still to be read. */
+    isUnread: (id: string, entry: string) =>
+      Effect.sync(() => live.get(id)?.unread.some((one) => one.id === entry) === true),
+    /** Says no for me to all a session asks: it is over. */
+    dismiss: Effect.fnUntraced(function* (id: string, words: string) {
+      for (const [request, question] of [...questions]) {
+        if (question.session !== id) continue
+        questions.delete(request)
+        yield* Deferred.succeed(question.answer, { type: "no", words })
+      }
+      yield* showWaiting
+    }),
+    /** What I said before a pause and was not read. */
+    takeUnsaid: (id: string) =>
+      Effect.sync(() => {
+        const said = unsaid.get(id) ?? []
+        unsaid.delete(id)
+        return said
+      }),
+    /** Says something in a session as Daive, with all it was not told. Gives what it is known by. */
     tellAll: Effect.fnUntraced(function* (id: string, told: Told) {
       const session = yield* find(id)
       let missed: ReadonlyArray<Told> = []
@@ -1116,7 +1191,22 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
         missed = unheard
         return one
       })
-      yield* Effect.forEach([...missed, told], (one) => tellIn(session, one), { discard: true })
+      let left = missed
+      const keep = Effect.suspend(() =>
+        Effect.ignore(
+          missIn(
+            id,
+            left.map((one) => ({ told: one, run: null })),
+          ),
+        ),
+      )
+      return yield* Effect.gen(function* () {
+        for (const one of missed) {
+          yield* tellIn(session, one)
+          left = left.slice(1)
+        }
+        return yield* tellIn(session, told)
+      }).pipe(Effect.onError(() => keep))
     }),
     /** Stops those that work, and says which did. They go on with `tellAll`. */
     pause: (ids: ReadonlyArray<string>) =>
@@ -1124,7 +1214,7 @@ export const makeSessions = Effect.fn("makeSessions")(function* (parts: {
         Effect.gen(function* () {
           const running = live.get(id)
           if (running?.working !== true) return false
-          yield* Effect.ignore(stopTurn(id, running))
+          yield* Effect.ignore(stopTurn(id, running, true))
           return true
         }),
       ),
