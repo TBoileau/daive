@@ -1,7 +1,7 @@
 import type { TemplateInfo, TemplateValues } from "@daive/sdk/plugin"
-import { inputKey } from "@daive/sdk/plugin"
+import { askedBy, onceKey } from "@daive/sdk/plugin"
 import { navigate, pluginClient, useLoadable, useRun } from "@daive/sdk/web"
-import { HOME_HREF, WORK } from "@daive/sdk/work"
+import { chosenIn, HOME_HREF, WORK } from "@daive/sdk/work"
 import { useAtom } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { useEffect } from "react"
@@ -65,11 +65,34 @@ export const useAnswerInputs = (id: string) => {
     answer: async ({ inputs }: Pick<TemplateInfo, "inputs">, values: TemplateValues) => {
       for (const [name, value] of Object.entries(values)) {
         const input = inputs[name]
-        const key = input === undefined ? null : inputKey(input)
+        const key = input === undefined ? null : onceKey(input)
         if (key === null || value === null) continue
         if ((await run({ payload: { id, key, value } })) === null) return false
       }
       return true
     },
+  }
+}
+
+/**
+ * Keeps what was said of a template: what is the same for the whole space with the space, unless it
+ * has another answer already, and the rest with `keep`.
+ */
+export const useKeepInputs = (space: ListedSpace) => {
+  const { answer } = useAnswerInputs(space.id)
+  return async (
+    info: TemplateInfo,
+    values: TemplateValues,
+    keep: (own: TemplateValues) => Promise<boolean>,
+  ) => {
+    const isShared = (name: string) => {
+      const input = info.inputs[name]
+      const key = input === undefined ? null : onceKey(input)
+      return key !== null && space.answers[key] === undefined
+    }
+    const said = Object.entries(chosenIn(space, info, askedBy(info, values)))
+    const part = (shared: boolean) =>
+      Object.fromEntries(said.filter(([name]) => isShared(name) === shared))
+    return (await answer(info, part(true))) && (await keep(part(false)))
   }
 }

@@ -401,7 +401,7 @@ export const spaces = definePlugin(SPACES, {
       error: Failure,
     }).pipe(
       writes(
-        "Answers for the whole space what its templates ask: `reference person`, `view issues.issues`, `value issues.issues milestone`.",
+        "Answers for the whole space what its templates ask `once`: `reference person`, `view issues.issues`, `value issues.issues milestone`.",
       ),
     ),
     Rpc.make("ReadDesk", { payload: byId, success: Desk, error: Failure }).pipe(

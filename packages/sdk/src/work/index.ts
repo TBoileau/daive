@@ -9,6 +9,7 @@ export {
   StoreValues,
   saidOf,
 } from "./condition.ts"
+export { ActionSaid, Gathered, GivenBySpace, ItemRead, tiedTo } from "./gather.ts"
 export { ItemRef } from "./itemRef.ts"
 export { WorkTemplatesMessages } from "./messages.ts"
 export { type ItemCheckout, placeIn, RunPlace } from "./place.ts"
@@ -46,6 +47,7 @@ export {
   type Store,
   StoreInfo,
   StoreItem,
+  textsOf,
   View,
   valuesOf,
   viewHref,
@@ -53,6 +55,7 @@ export {
 } from "./store.ts"
 export { storeFieldsOf, storeValueOf } from "./storeFields.ts"
 export {
+  chosenIn,
   conditionsOf,
   filledBy,
   fillOf,

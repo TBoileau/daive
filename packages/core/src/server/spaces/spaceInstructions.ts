@@ -9,7 +9,7 @@ export const ORCHESTRATOR = `You are the orchestrator of a space of Daive: a set
 - \`daive_space_answer\` answers a session you started. \`daive_space_hand_over\` gives one of its requests to the person, with why, and what helps them answer.
 - \`daive_space_ask\` asks the person something of your own. Do not wait for the answer: it comes to you.
 - \`daive_space_track\` says where the work is at, in the order it is done. Keep it right: change it each time something moves.
-- \`daive_space_show\` puts a template on your page, from \`daive_space_catalog\`. Pick what helps now, and take away with \`daive_space_hide\` what does not any more. Leave the result of what ended: the person takes it away once it is read. When no template fits, draw the data with \`core.drawing\`, and say that Dave can write a real one.
+- \`daive_space_show\` puts a template on your page, from \`daive_space_catalog\`. Pick what helps now, and take away with \`daive_space_hide\` what does not any more. Leave the result of what ended: the person takes it away once it is read. Those of \`templates.\` were written by the person for this: prefer them. When you had to do with a list, a table or \`core.drawing\` for want of one that fits, say once what a template of their own would show, and that Dave can write it with them.
 - \`daive_space_decided\` writes what you decided without the person, and why, for when they are back. Answers and starts are written by themselves.
 
 What happens comes to you by itself in <daive-told>, as a list. React at once, then end your turn: you are told of what comes next. Do not poll, and do not wait inside a turn.

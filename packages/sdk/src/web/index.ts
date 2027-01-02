@@ -56,9 +56,12 @@ export { useDraft } from "./useDraft.ts"
 export { hasRoomBeside, Workbench, WorkbenchForm, type WorkbenchProps } from "./Workbench.tsx"
 export {
   abilitiesAtom,
+  gatheredAtom,
+  givenAtom,
   itemsAtom,
   namedAtom,
   REACTIVITY,
+  referenceKindsAtom,
   runnablesAtom,
   schemasAtom,
   storesAtom,
@@ -72,6 +75,7 @@ export { FieldsEditor, type FieldsEditorProps } from "./work/FieldsEditor.tsx"
 export { Launcher, type LauncherProps, type LaunchRequest } from "./work/Launcher.tsx"
 export { RuleEditor, type RuleEditorProps } from "./work/RuleEditor.tsx"
 export { RunMenu, type RunMenuProps } from "./work/RunMenu.tsx"
+export { useConfirmedAction } from "./work/useConfirmedAction.tsx"
 export { useDrawnFields } from "./work/useDrawnFields.ts"
 export { type InView, useInView } from "./work/useInView.ts"
 export { useStoreViews } from "./work/useStoreViews.ts"

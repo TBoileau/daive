@@ -2,10 +2,14 @@ import { Failure } from "@daive/sdk/plugin"
 import { type Contracts, openJsonFiles, storeContract } from "@daive/sdk/server"
 import {
   type Condition,
+  type Gathered,
   ITEM_ID,
+  type ItemRead,
   type ItemRef,
   matches,
   readSpaceView,
+  type StoreItem,
+  tiedTo,
   View,
 } from "@daive/sdk/work"
 import { Clock, Effect, Schema } from "effect"
@@ -55,6 +59,26 @@ export const makeStores = Effect.fn("makeStores")(function* (
     return found ?? (yield* Failure.of(`"${id}" is no view of ${of}.`))
   })
 
+  /** What a store holds and how it is read, once for all that is asked of it at once. */
+  const load = Effect.fnUntraced(function* (id: string) {
+    const { info, items } = yield* store(id)
+    return { fields: [...(yield* info).fields, ITEM_ID], all: yield* items }
+  })
+  const select = (
+    { fields, all }: Effect.Success<ReturnType<typeof load>>,
+    conditions: ReadonlyArray<Condition>,
+    now: number,
+  ) =>
+    all.filter(({ id, values }) =>
+      matches(fields, conditions, { ...values, [ITEM_ID.name]: id }, now),
+    )
+  const conditionsOf = (id: string, of: string | undefined) =>
+    of === undefined ? Effect.succeed([]) : Effect.map(view(id, of), ({ conditions }) => conditions)
+  const upTo = (found: ReadonlyArray<StoreItem>, most: number) => ({
+    items: found.slice(0, Math.max(0, most)),
+    total: found.length,
+  })
+
   return {
     all: Effect.flatMap(served, (all) => Effect.forEach(all, ({ info }) => info)),
     info: (id: string) => Effect.flatMap(store(id), ({ info }) => info),
@@ -66,19 +90,35 @@ export const makeStores = Effect.fn("makeStores")(function* (
       most: number,
       of?: string,
     ) {
-      const viewed = of === undefined ? [] : (yield* view(id, of)).conditions
-      const { info, items } = yield* store(id)
-      const { fields } = yield* info
+      const viewed = yield* conditionsOf(id, of)
       const now = yield* Clock.currentTimeMillis
-      const found = (yield* items).filter(({ id, values }) =>
-        matches(
-          [...fields, ITEM_ID],
-          [...viewed, ...conditions],
-          { ...values, [ITEM_ID.name]: id },
-          now,
-        ),
-      )
-      return { items: found.slice(0, Math.max(0, most)), total: found.length }
+      return upTo(select(yield* load(id), [...viewed, ...conditions], now), most)
+    }),
+    /** Several reads, where one may look at what those before it found. */
+    gather: Effect.fn("stores.gather")(function* (reads: ReadonlyArray<ItemRead>) {
+      const now = yield* Clock.currentTimeMillis
+      const whole = new Map<string, ReadonlyArray<StoreItem>>()
+      const loaded = new Map<string, Effect.Success<ReturnType<typeof load>>>()
+      const viewed = new Map<string, ReadonlyArray<Condition>>()
+      const given: Record<string, Gathered[string]> = {}
+      for (const { name, store, view, conditions = [], id, tiedTo: to, most } of reads) {
+        const others = to === undefined ? undefined : whole.get(to)
+        if (to !== undefined && others === undefined) {
+          return yield* Failure.of(`"${name}" is tied to "${to}", which is not read before it.`)
+        }
+        const isTied = others === undefined ? () => true : tiedTo(others)
+        const held = loaded.get(store) ?? (yield* load(store))
+        loaded.set(store, held)
+        const key = `${store} ${view ?? ""}`
+        const ofView = viewed.get(key) ?? (yield* conditionsOf(store, view))
+        viewed.set(key, ofView)
+        const found = select(held, [...ofView, ...conditions], now).filter(
+          (one) => (id === undefined || one.id === id) && isTied(one),
+        )
+        whole.set(name, found)
+        given[name] = upTo(found, most)
+      }
+      return given
     }),
     views: Effect.gen(function* () {
       return [...(yield* kept), ...(yield* ofSpaces.all)]

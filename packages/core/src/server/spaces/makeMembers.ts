@@ -6,6 +6,7 @@ import {
   type StoreFilter,
   type StoreItem,
   type SubjectRef,
+  tiedTo,
 } from "@daive/sdk/work"
 import { Effect } from "effect"
 import type { Space, SpaceItem } from "../../shared/spaces.ts"
@@ -87,20 +88,10 @@ export const makeMembers = ({
         add((yield* read(store, { view })).map(found(store, "view")))
       }
       const held = [...members.values()]
-      const urls = new Set(held.flatMap(({ url }) => url ?? []))
-      const links = new Set(held.flatMap(({ links }) => links ?? []))
-      if (urls.size > 0 || links.size > 0) {
+      if (held.some(({ url, links = [] }) => url !== undefined || links.length > 0)) {
+        const isTied = tiedTo(held)
         for (const { id: store } of yield* stores.all) {
-          const all = yield* read(store)
-          add(
-            all
-              .filter(
-                (item) =>
-                  (item.url !== undefined && links.has(item.url)) ||
-                  item.links?.some((link) => urls.has(link)) === true,
-              )
-              .map(found(store, "linked")),
-          )
+          add((yield* read(store)).filter(isTied).map(found(store, "linked")))
         }
       }
       return new Map(

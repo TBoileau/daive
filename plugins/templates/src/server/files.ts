@@ -2,10 +2,11 @@ import { Failure } from "@daive/sdk/plugin"
 import { WrittenFields } from "@daive/sdk/schema"
 import { type Headed, headedFormat, openFiles } from "@daive/sdk/server"
 import { Effect, Schema } from "effect"
+import { Catalog } from "../shared/catalog.ts"
 import { TemplatesMessages } from "../shared/messages.ts"
 import { type ListedTemplate, TAKEN, type Template, type TemplateKind } from "../shared/template.ts"
 
-type Head = Pick<Template, "name" | "description" | "icon" | "fields" | "example">
+type Head = Pick<Template, "name" | "description" | "icon" | "fields" | "example" | "catalog">
 
 const WrittenHead = Schema.Struct({
   name: Schema.NonEmptyString,
@@ -13,8 +14,12 @@ const WrittenHead = Schema.Struct({
   icon: Schema.optionalKey(Schema.NullOr(Schema.String)),
   fields: Schema.optionalKey(WrittenFields),
   example: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
+  catalog: Schema.optionalKey(Schema.NullOr(Catalog)),
 })
-const initial: Head = { name: "", description: "", icon: null, fields: [], example: {} }
+const initial: Head = {
+  ...{ name: "", description: "", icon: null, fields: [], example: {} },
+  catalog: null,
+}
 const head = WrittenHead as unknown as Schema.Codec<Partial<Head>, unknown>
 
 /** The templates of the project: each says what its data are at the top of its own file. */

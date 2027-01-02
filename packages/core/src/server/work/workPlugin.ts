@@ -1,5 +1,6 @@
+import { Failure } from "@daive/sdk/plugin"
 import { type Contracts, defineServerPlugin, ruleKindContract } from "@daive/sdk/server"
-import type { ItemRef, WorkEntry } from "@daive/sdk/work"
+import type { GivenBySpace, ItemRef, WorkEntry } from "@daive/sdk/work"
 import { Effect, type Schema } from "effect"
 import { runHref, stateOf } from "../../shared/automations.ts"
 import { MODELS } from "../../shared/models.ts"
@@ -7,7 +8,7 @@ import { sessionHref } from "../../shared/sessions.ts"
 import { READING } from "../../shared/toolRules.ts"
 import { TOOL_GROUPS, TOOLS, ToolMessages } from "../../shared/tools.ts"
 import { work } from "../../shared/work.ts"
-import { type AutomationHub, offerOf } from "../automations/AutomationHub.ts"
+import { type AutomationHub, offerOf, readInput } from "../automations/AutomationHub.ts"
 import type { Runs } from "../automations/makeRuns.ts"
 import { runnablesIn } from "../automations/runnablesIn.ts"
 import type { Data } from "../data/makeData.ts"
@@ -30,6 +31,17 @@ const GIVEN_TOOLS = TOOL_GROUPS.flatMap((group) =>
 /** How much of what ran a page shows. */
 const WORK_SHOWN = 50
 
+/** An action a page has a button for, and what it is asked, once both are right. */
+const changing = Effect.fnUntraced(function* (
+  hub: AutomationHub["Service"],
+  id: string,
+  input: Schema.Json,
+) {
+  const { action, launch } = yield* hub.action(id)
+  if (action.effect === "read") return yield* Failure.of(`"${id}" changes nothing.`)
+  return { action, launch, input: yield* readInput(id, action.input)(input) }
+})
+
 /** What answers every page that shows a store, a workspace, or starts something. */
 export const workPlugin = (parts: {
   readonly contracts: Contracts["Service"]
@@ -44,6 +56,8 @@ export const workPlugin = (parts: {
   readonly launcher: Launcher
   readonly runs: Runs
   readonly sessions: Sessions
+  /** What each space gives to what it shows. */
+  readonly given: Effect.Effect<ReadonlyArray<GivenBySpace>>
 }) => {
   const {
     contracts,
@@ -58,6 +72,7 @@ export const workPlugin = (parts: {
     launcher,
     runs,
     sessions,
+    given,
   } = parts
   return defineServerPlugin(work, () =>
     work.rpcs.toLayer({
@@ -156,6 +171,21 @@ export const workPlugin = (parts: {
       ListFolders: ({ path }) => workspaces.folders(path),
       ListItems: ({ store, view, conditions, most }) =>
         Effect.andThen(mayRead(store, "list"), stores.items(store, conditions, most, view)),
+      GatherItems: ({ reads }) =>
+        Effect.andThen(
+          Effect.forEach(reads, ({ store }) => mayRead(store, "list"), { discard: true }),
+          stores.gather(reads),
+        ),
+      ListGiven: () => given,
+      SayAction: Effect.fnUntraced(function* ({ id, input: asked }) {
+        const { action, input } = yield* changing(hub, id, asked)
+        return { title: action.title, about: yield* action.about(input) }
+      }),
+      DoAction: Effect.fnUntraced(function* ({ id, input: asked }) {
+        const { action, launch, input } = yield* changing(hub, id, asked)
+        yield* (launch ?? action.run)(input)
+        return { started: launch !== undefined }
+      }),
       ReadItem: ({ store, id }) =>
         Effect.gen(function* () {
           yield* mayRead(store, "read")

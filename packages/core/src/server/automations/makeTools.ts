@@ -38,15 +38,15 @@ export const makeTools = ({
         if (tool === null || neverAlone !== null) return []
         // Two files of one name, from a pull: nobody could say which one is called.
         if (names.indexOf(tool.name) !== names.lastIndexOf(tool.name)) return []
-        const run = (given: unknown) =>
+        const launch = (given: unknown) =>
           // Its schema read it.
-          runner
-            .start(kind, runnable, given as Readonly<Record<string, Schema.Json>>)
-            .pipe(
-              Effect.flatMap(({ id, outputs }) =>
-                outputs.pipe(Effect.onInterrupt(() => runs.stop(id))),
-              ),
-            )
+          runner.start(kind, runnable, given as Readonly<Record<string, Schema.Json>>)
+        const run = (given: unknown) =>
+          launch(given).pipe(
+            Effect.flatMap(({ id, outputs }) =>
+              outputs.pipe(Effect.onInterrupt(() => runs.stop(id))),
+            ),
+          )
         const shared = {
           name: tool.name,
           title: { literal: name },
@@ -64,7 +64,7 @@ export const makeTools = ({
               }
         return [
           {
-            ...{ id: toolId(tool.name), action, digest: runnable.digest },
+            ...{ id: toolId(tool.name), action, launch, digest: runnable.digest },
             starts: startsOf(kind.id, runnable.id),
             from: AutomationsMessages.text("tools"),
             input: jsonSchemaOf(inputs, named),

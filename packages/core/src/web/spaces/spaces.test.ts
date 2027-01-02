@@ -1,5 +1,5 @@
 import type { TemplateInfo } from "@daive/sdk/plugin"
-import { filledBy } from "@daive/sdk/work"
+import { chosenIn, filledBy } from "@daive/sdk/work"
 import { assert, describe, it } from "vitest"
 import { HOME_PAGE, ORCHESTRATOR_PAGE } from "../../shared/spaces.ts"
 import { entriesOf } from "./menu.ts"
@@ -8,7 +8,8 @@ const label = { literal: "" }
 const info: Pick<TemplateInfo, "inputs"> = {
   inputs: {
     milestone: { kind: "value", store: "issues", field: "milestone", label },
-    note: { kind: "reference", of: "note", label },
+    note: { kind: "reference", of: "note", label, once: true },
+    mine: { kind: "reference", of: "run", label, optional: true },
     other: { kind: "reference", of: "issue", label, optional: true },
   },
 }
@@ -25,7 +26,8 @@ describe("what a space gives a template", () => {
       given: { milestone: "Beta" },
       missing: ["note"],
     })
-    const answers = { "reference note": "7" }
+    // The answer to what is asked for one template alone is not that of another.
+    const answers = { "reference note": "7", "reference run": "3" }
     assert.deepStrictEqual(filledBy({ id: "beta", about, answers }, info, {}), {
       given: { milestone: "Beta", note: "7" },
       missing: [],
@@ -38,6 +40,9 @@ describe("what a space gives a template", () => {
       note: "1",
     })
     assert.deepStrictEqual(given, { milestone: "Later", note: "1" })
+    const said = { id: "beta", about, answers: {} }
+    const values = { milestone: "Beta", note: "1" }
+    assert.deepStrictEqual(chosenIn(said, info, values), { note: "1" })
   })
 })
 

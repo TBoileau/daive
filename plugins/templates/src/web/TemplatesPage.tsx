@@ -67,16 +67,21 @@ export const TemplatesPage = () => {
               aria-label={t("templates")}
               items={templates}
               getKey={({ id }) => id}
-              renderRow={({ id, name, description, icon, kind, fields, file }) => {
+              renderRow={({ id, name, description, icon, kind, fields, catalog, file }) => {
                 const Icon = templateIcon({ icon, kind })
                 return (
                   <Row
                     href={templateHref(id)}
                     leading={<KindIcon icon={Icon} tint="violet" size={28} label={t(kind)} />}
                     title={name}
-                    badges={<Badge>{t(kind)}</Badge>}
+                    badges={
+                      <>
+                        <Badge>{t(kind)}</Badge>
+                        {catalog === null ? null : <Badge tone="info">{t("inSpaces")}</Badge>}
+                      </>
+                    }
                     meta={description || file}
-                    details={<FieldChips fields={typesOf(fields)} />}
+                    details={catalog === null ? <FieldChips fields={typesOf(fields)} /> : undefined}
                   />
                 )
               }}
@@ -92,7 +97,7 @@ export const TemplatesPage = () => {
 const NewTemplateDialog = ({ onClose }: { readonly onClose: () => void }) => {
   const t = useT(TemplatesMessages)
   const [name, setName] = useState("")
-  const [start, setStart] = useState<StartId>("view")
+  const [start, setStart] = useState<StartId>("milestone")
   const { run, pending } = useRun(client.mutation("SaveTemplate"))
   const submit = async () => {
     if (name.trim() === "" || pending) return

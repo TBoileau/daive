@@ -48,7 +48,8 @@ describe("the templates of a plugin", () => {
     assert.strictEqual(shown(named("a", null)), "a")
     assert.strictEqual(shown(named("a", null), named("b", "a"), named("c", "b")), "c")
     assert.strictEqual(shown(named("a", null), named("b", "a"), named("c", "a")), "c")
-    assert.strictEqual(shown(named("a", "b"), named("b", "a")), "b")
+    // Each in the place of the other: none is, and what I placed stays what it was.
+    assert.strictEqual(shown(named("a", "b"), named("b", "a")), "a")
     const all = [named("a", null), named("b", "a"), named("c", null)]
     assert.strictEqual(shownIn(withReplaced(all, { a: "c" })), "c")
     assert.strictEqual(shownIn(withReplaced(all, { a: "gone" })), "b")

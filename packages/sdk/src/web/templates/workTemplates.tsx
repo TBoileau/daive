@@ -3,10 +3,10 @@ import { useFormatters, useT, useText } from "@daive/ui/i18n/react"
 import type { TemplateComponent, TemplateGiven } from "../../contracts/ui/index.ts"
 import {
   goesOn,
-  ME,
   type StoreField,
   type StoreItem,
   type StoreValue,
+  textsOf,
   viewHref,
 } from "../../work/index.ts"
 import { SdkMessages } from "../messages.ts"
@@ -101,16 +101,7 @@ const Held = ({
   if (typeof value === "number") {
     return field.type === "date" ? <RelativeTime at={value} /> : f.number(value)
   }
-  const said = (one: string) => {
-    const option = field.options?.find((option) => option.value === one)
-    return option === undefined ? one : text(option.label)
-  }
-  const all = typeof value === "string" ? [value] : value
-  // One that is me is there by their name already.
-  return all
-    .filter((one) => one !== ME)
-    .map(said)
-    .join(", ")
+  return textsOf(field, value).map(text).join(", ")
 }
 
 const ItemNumber = (props: StoreTemplate) => {

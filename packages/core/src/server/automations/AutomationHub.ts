@@ -18,6 +18,8 @@ export interface Offered {
   readonly digest?: string
   /** What it starts, which is the same under another name or under none: `script/tidy`. */
   readonly starts?: string
+  /** Starts it and comes back at once, when its run is long: nobody waits for what it gives. */
+  readonly launch?: (input: unknown) => Effect.Effect<unknown, Failure>
 }
 
 export const offeredIn = (all: ReadonlyArray<Offered>, id: string) => {

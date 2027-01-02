@@ -1,4 +1,10 @@
-import { canReplace, type TemplateInfo } from "@daive/sdk/plugin"
+import {
+  canTakePlace,
+  isOfDaive,
+  type TemplateInfo,
+  type TemplatePlace,
+  type TemplateValues,
+} from "@daive/sdk/plugin"
 import {
   TemplateBox,
   TemplateForm,
@@ -13,6 +19,7 @@ import { useState } from "react"
 import { TemplateMessages } from "../../shared/templateMessages.ts"
 
 const NONE: ReadonlyArray<TemplateInfo> = []
+const NOTHING: TemplateValues = {}
 
 /** What nobody but Claude can give it: I cannot place one myself. */
 export const asksContent = ({ inputs }: TemplateInfo) =>
@@ -20,13 +27,11 @@ export const asksContent = ({ inputs }: TemplateInfo) =>
 
 const canAdd = (one: TemplateInfo) => one.places.includes("home") && !asksContent(one)
 
-/** The first thing of Daive it needs to show anything. */
-const needOf = ({ inputs }: TemplateInfo) =>
-  Object.values(inputs).find(
-    (input) =>
-      (input.kind === "reference" || input.kind === "view" || input.kind === "value") &&
-      input.optional !== true,
-  )
+/** The first thing of Daive it still needs to show anything. */
+const needOf = ({ inputs }: TemplateInfo, given: TemplateValues) =>
+  Object.entries(inputs).find(
+    ([name, input]) => given[name] === undefined && isOfDaive(input) && input.optional !== true,
+  )?.[1]
 
 /** Those that show the same thing as `one`, wherever it was put, in another way. */
 export const othersFor = (one: TemplateInfo, all: ReadonlyArray<TemplateInfo>) =>
@@ -34,12 +39,11 @@ export const othersFor = (one: TemplateInfo, all: ReadonlyArray<TemplateInfo>) =
     (other) =>
       other.id !== one.id &&
       other.id !== one.replacedBy &&
-      canReplace(other, one) &&
+      canTakePlace(other, one) &&
       // One that leaves out what the first is about would show something else.
       Object.entries(one.inputs).every(
         ([name, { kind }]) => !ABOUT.has(kind) || Object.hasOwn(other.inputs, name),
-      ) &&
-      one.places.every((place) => other.places.includes(place)),
+      ),
   )
 const ABOUT: ReadonlySet<string> = new Set(["reference", "view", "value", "content"])
 
@@ -47,12 +51,17 @@ const ABOUT: ReadonlySet<string> = new Set(["reference", "view", "value", "conte
 export const PickTemplate = ({
   title,
   templates,
+  place = "home",
+  valuesOf = () => NOTHING,
   onPick,
   onClose,
 }: {
   readonly title: string
   /** The dialog is closed without them. */
   readonly templates: ReadonlyArray<TemplateInfo> | null
+  readonly place?: TemplatePlace
+  /** What the place they go to gives by itself. */
+  readonly valuesOf?: (template: TemplateInfo) => TemplateValues
   readonly onPick: (template: TemplateInfo) => void
   readonly onClose: () => void
 }) => {
@@ -66,7 +75,8 @@ export const PickTemplate = ({
       onOpenChange={onClose}
       title={title}
       templates={offered.map((one) => {
-        const need = needOf(one)
+        // Said even when the place gives it: it is what this one is about.
+        const need = needOf(one, NOTHING)
         return {
           ...{ id: one.id, name: text(one.name), description: text(one.description) },
           ...{ icon: actionIconOf(one.icon), from: text(one.from) },
@@ -76,8 +86,9 @@ export const PickTemplate = ({
       renderPreview={(id) => {
         const one = byId(id)
         if (one === undefined) return null
-        const need = needOf(one)
-        if (need === undefined) return <TemplateSlot template={id} place="home" />
+        const given = valuesOf(one)
+        const need = needOf(one, given)
+        if (need === undefined) return <TemplateSlot template={id} inputs={given} place={place} />
         return (
           <TemplateBox
             title={text(one.name)}

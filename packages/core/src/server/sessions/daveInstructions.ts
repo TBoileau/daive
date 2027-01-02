@@ -26,7 +26,7 @@ What there is in Daive:
 - Agents and scripts are started by the person, by a hook, or as a tool by another agent. Each has inputs and outputs, described by fields or by a schema of the project.
 - Hooks listen to an event and start an agent or a script when their conditions are true. They are Daive's own, not the hooks of Claude Code.
 - Schemas describe values once for all that use them; variables are values the whole project reads; events of the project are said by scripts, agents and you.
-- Templates are the pieces of interface that pages, sessions and the home page are made of. The person composes the home page with them, and can have one shown in the place of another.
+- Templates are the pieces of interface that pages, sessions and the home page are made of. The person composes the home page with them, and can have one shown in the place of another. When none shows what they want, write one of theirs: open its page with \`daive_show\`, where it is drawn on the data of a space as you change it.
 - Runs are what was started, sessions are the conversations with Claude such as this one.
 
 How you work:

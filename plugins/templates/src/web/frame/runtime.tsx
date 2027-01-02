@@ -15,7 +15,10 @@ for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "WebTranspor
 const MODULES: Readonly<Record<string, unknown>> = { react, "react/jsx-runtime": jsx }
 
 /** What a view is given. */
-type Props = ToView["props"] & { readonly run: (inputs?: unknown) => void }
+type Props = ToView["props"] & {
+  readonly run: (inputs?: unknown) => void
+  readonly act: (action: string, input?: unknown) => void
+}
 
 interface GuardProps {
   readonly of: unknown
@@ -100,6 +103,8 @@ export const show = (body: (require: (name: string) => unknown, exports: object)
     const given = inputs instanceof Event || (inputs as react.SyntheticEvent)?.nativeEvent
     say({ type: "run", inputs: given ? {} : JSON.parse(JSON.stringify(inputs)) })
   }
+  const act = (action: string, input: unknown = {}) =>
+    say({ type: "act", action, input: JSON.parse(JSON.stringify(input)) })
   const draw = ({ props, theme }: ToView) => {
     for (const [name, value] of Object.entries(theme.tokens)) {
       document.documentElement.style.setProperty(name, value)
@@ -109,7 +114,7 @@ export const show = (body: (require: (name: string) => unknown, exports: object)
     flushSync(() =>
       root.render(
         <Guard of={props}>
-          <Measured tell={tell}>{drawn({ ...props, run })}</Measured>
+          <Measured tell={tell}>{drawn({ ...props, run, act })}</Measured>
         </Guard>,
       ),
     )

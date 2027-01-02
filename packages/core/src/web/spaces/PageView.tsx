@@ -1,4 +1,4 @@
-import type { TemplateInfo, TemplateValues } from "@daive/sdk/plugin"
+import { onceKey, shownAs, type TemplateInfo, type TemplateValues } from "@daive/sdk/plugin"
 import {
   TemplateBox,
   TemplateForm,
@@ -17,7 +17,7 @@ import { HOME_PAGE, type ListedSpace, type SpacePage } from "../../shared/spaces
 import { SpacesMessages } from "../../shared/spacesMessages.ts"
 import { ArrangeButton, ComposedGrid, type GridActions } from "../home/ComposedGrid.tsx"
 import { asksContent, PickTemplate } from "../home/TemplateChoice.tsx"
-import { client, useAnswerInputs } from "./client.ts"
+import { client, useKeepInputs } from "./client.ts"
 import { SpaceIcon } from "./look.tsx"
 
 /** The space whose page is drawn: what fills its templates. */
@@ -30,7 +30,7 @@ const useSpace = () => {
   return space
 }
 
-/** A template filled by its space, which asks once for what it does not say. */
+/** A template filled by its space, which asks for what it does not say. */
 export const Filled = ({
   template,
   name,
@@ -38,6 +38,7 @@ export const Filled = ({
   info,
   bare = false,
   actions,
+  onAnswer,
 }: {
   readonly template: string
   readonly name?: string | undefined
@@ -45,13 +46,17 @@ export const Filled = ({
   readonly info: TemplateInfo | undefined
   readonly bare?: boolean
   readonly actions?: ReactNode
+  /** Keeps all it is given. Nothing is asked without it. */
+  readonly onAnswer?: ((values: TemplateValues) => Promise<boolean>) | undefined
 }) => {
   const t = useT(SpacesMessages)
   const text = useText()
   const space = useSpace()
-  const { answer, pending } = useAnswerInputs(space.id)
+  const { value: all = [] } = useLoadable(templatesAtom)
   const [asking, setAsking] = useState(false)
-  const filled = info === undefined ? null : filledBy(space, info, inputs)
+  const [keeping, setKeeping] = useState(false)
+  // The one in its place may take more of what the space says.
+  const filled = info === undefined ? null : filledBy(space, shownAs(all, info), inputs)
   if (info === undefined || filled === null || filled.missing.length === 0) {
     return (
       <TemplateSlot
@@ -71,6 +76,12 @@ export const Filled = ({
     ),
   }
   const labels = Object.values(asked.inputs).map(({ label }) => text(label))
+  const save = async (values: TemplateValues) => {
+    setKeeping(true)
+    const kept = await onAnswer?.({ ...inputs, ...values })
+    setKeeping(false)
+    if (kept === true) setAsking(false)
+  }
   return (
     <>
       <TemplateBox
@@ -83,54 +94,27 @@ export const Filled = ({
         {(labels) => (
           <div className="flex flex-col items-start gap-3">
             <p className="text-body text-secondary">{t("misses", { what: labels.join(", ") })}</p>
-            <Button size="sm" icon={TextCursorInput} onClick={() => setAsking(true)}>
-              {t("sayWhich")}
-            </Button>
+            {onAnswer === undefined ? null : (
+              <Button size="sm" icon={TextCursorInput} onClick={() => setAsking(true)}>
+                {t("sayWhich")}
+              </Button>
+            )}
           </div>
         )}
       </TemplateBox>
       <TemplateForm
         template={asking ? asked : null}
-        description={t("saidOnce", { space: space.name })}
+        description={
+          Object.values(asked.inputs).every((input) => onceKey(input) !== null)
+            ? t("saidOnce", { space: space.name })
+            : undefined
+        }
         submitLabel={t("save")}
-        busy={pending}
-        onSubmit={async (values) => {
-          if (await answer(asked, values)) setAsking(false)
-        }}
+        busy={keeping}
+        onSubmit={save}
         onClose={() => setAsking(false)}
       />
     </>
-  )
-}
-
-const Placed = ({
-  one,
-  info,
-  menu,
-}: {
-  readonly one: HomeTemplate
-  readonly info: TemplateInfo | undefined
-  readonly menu: ReactNode
-}) => (
-  <Filled
-    template={one.template}
-    name={useText()(one.name)}
-    inputs={one.inputs}
-    info={info}
-    actions={menu}
-  />
-)
-const draw: ComponentProps<typeof ComposedGrid>["draw"] = (one, info, menu) => (
-  <Placed one={one} info={info} menu={menu} />
-)
-
-const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
-/** What I chose for this place alone: what the space says anyway changes with it. */
-const chosenIn = (space: ListedSpace, info: TemplateInfo, values: TemplateValues) => {
-  const { given } = filledBy(space, info, {})
-  return Object.fromEntries(
-    Object.entries(values).filter(([name, value]) => !sameValue(value, given[name])),
   )
 }
 
@@ -145,6 +129,7 @@ const useGrid = (
   const putBack = useRun(client.mutation("PutBackOnPage"))
   const change = useRun(client.mutation("ChangeOnPage"))
   const place = useRun(client.mutation("PlaceOnPage"))
+  const keep = useKeepInputs(space)
   const on = { id: space.id, page }
   return {
     saving: change.pending,
@@ -155,8 +140,9 @@ const useGrid = (
       const info = all?.find(
         ({ id }) => id === templates.find((one) => one.id === placed)?.template,
       )
-      const inputs = info === undefined ? values : chosenIn(space, info, values)
-      return (await change.run({ payload: { ...on, placed, inputs } })) !== null
+      const save = async (inputs: TemplateValues) =>
+        (await change.run({ payload: { ...on, placed, inputs } })) !== null
+      return info === undefined ? save(values) : keep(info, values, save)
     },
     place: async (template) =>
       (await place.run({ payload: { ...on, template, inputs: {} } })) !== null,
@@ -175,6 +161,7 @@ export const PageView = ({
   readonly banner: ReactNode
 }) => {
   const t = useT(SpacesMessages)
+  const text = useText()
   const { value: all } = useLoadable(templatesAtom)
   const [editing, setEditing] = useState(false)
   const [picking, setPicking] = useState(false)
@@ -182,6 +169,19 @@ export const PageView = ({
   const grid = useGrid(space, page?.id ?? HOME_PAGE, templates)
   const title = page?.name ?? space.name
   const whole = page?.whole ?? null
+  const wholeInfo = all?.find(({ id }) => id === whole?.template)
+  const keep = useKeepInputs(space)
+  const savePage = useRun(client.mutation("SavePage"))
+  const draw: ComponentProps<typeof ComposedGrid>["draw"] = (one, info, menu) => (
+    <Filled
+      template={one.template}
+      name={text(one.name)}
+      inputs={one.inputs}
+      info={info}
+      actions={menu}
+      onAnswer={(values) => grid.setInputs(one.id, values)}
+    />
+  )
   const add = () => setPicking(true)
   return (
     <Page
@@ -213,7 +213,15 @@ export const PageView = ({
             bare
             template={whole.template}
             inputs={whole.inputs}
-            info={all?.find(({ id }) => id === whole.template)}
+            info={wholeInfo}
+            onAnswer={async (values) => {
+              if (page === null || wholeInfo === undefined) return false
+              const { id, name, icon } = page
+              return keep(wholeInfo, values, async (inputs) => {
+                const next = { id: space.id, page: id, name, icon, whole: { ...whole, inputs } }
+                return (await savePage.run({ payload: next })) !== null
+              })
+            }}
           />
         ) : templates.length === 0 ? (
           <EmptyState
@@ -239,6 +247,8 @@ export const PageView = ({
       </InSpace>
       <PickTemplate
         title={t("addTemplate")}
+        place="space"
+        valuesOf={(info) => filledBy(space, info, {}).given}
         templates={picking ? forSpace(all ?? []) : null}
         onPick={(template) => {
           setPicking(false)

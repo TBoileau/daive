@@ -1,4 +1,4 @@
-import { inputKey, type TemplateInfo, type TemplateInput } from "@daive/sdk/plugin"
+import { onceKey, type TemplateInfo, type TemplateInput } from "@daive/sdk/plugin"
 import { namedAtom, TemplateForm, templatesAtom, useLoadable, viewsAtom } from "@daive/sdk/web"
 import { IconButton, List, Row, Section } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
@@ -27,7 +27,7 @@ export const Answers = ({ space }: { readonly space: ListedSpace }) => {
     // A template whose plugin is gone asks nothing any more.
     for (const template of all) {
       for (const [name, input] of Object.entries(template.inputs)) {
-        if (inputKey(input) === key) return [{ key, name, input, value: String(value), template }]
+        if (onceKey(input) === key) return [{ key, name, input, value: String(value), template }]
       }
     }
     return []
