@@ -11,6 +11,7 @@ import {
 } from "@daive/ui"
 import { Markdown } from "@daive/ui/content"
 import { useT, useText } from "@daive/ui/i18n/react"
+import { Option, Schema } from "effect"
 import { memo, useMemo, useState } from "react"
 import { DRAWING } from "../../shared/core.ts"
 import type { Shown, ThreadEntry } from "../../shared/sessions.ts"
@@ -18,6 +19,7 @@ import { SessionsMessages } from "../../shared/sessionsMessages.ts"
 import { shownBy } from "../../shared/shownBy.ts"
 import { useToolLook } from "../automations/toolLook.ts"
 import { CitedText, useChip, useCited, WithNames } from "./Cited.tsx"
+import { citedIn } from "./references.ts"
 import { ToolDetail } from "./ToolDetail.tsx"
 import { goesOn, type Turn, turnsOf } from "./thread.ts"
 
@@ -42,7 +44,7 @@ export const ThreadView = ({
   const drawn = useMemo(() => entries.slice(first), [entries, first])
   const turns = useMemo(() => turnsOf(drawn), [drawn])
   return (
-    <WithNames entries={drawn}>
+    <WithNames cited={citedIn(drawn)}>
       {first === 0 ? null : (
         <Button
           size="sm"
@@ -142,6 +144,19 @@ const Words = ({ text, writing }: { readonly text: string; readonly writing: boo
 
 const ENDED = { done: "runEnded", failed: "runFailed", stopped: "runStopped" } as const
 
+const News = Schema.fromJsonString(
+  Schema.Array(Schema.Struct({ title: Schema.String, data: Schema.optional(Schema.Unknown) })),
+)
+const readNews = Schema.decodeUnknownOption(News)
+
+/** What Daive tells an orchestrator is written for it: only what happened is for me. */
+const newsIn = (text: string): ReadonlyArray<string> =>
+  Option.match(readNews(text), {
+    onNone: () => [text],
+    onSome: (all) =>
+      all.map(({ title, data }) => (typeof data === "string" ? `${title} ${data}` : title)),
+  })
+
 /** What another session says, or that a run this one started is over. */
 const ToldView = ({
   entry: { from, ended, text },
@@ -150,6 +165,13 @@ const ToldView = ({
 }) => {
   const t = useT(SessionsMessages)
   const chip = useChip(writtenAs({ prefix: from.type, id: from.id }))
+  if (from.type === "daive") {
+    return newsIn(text).map((line, at) => (
+      <Message key={at} from="system" author="">
+        {line}
+      </Message>
+    ))
+  }
   if (ended === null) return <Words text={text} writing={false} />
   return (
     <Message from="system" author="">

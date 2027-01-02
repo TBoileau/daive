@@ -105,6 +105,16 @@ export const makeLauncher = (parts: {
     }
   })
 
+  /** Where a session on it works, when something says it. */
+  const placed = Effect.fnUntraced(function* (item: ItemRef | null, picked: string | null) {
+    const { workspace, place } = yield* plan(item, picked)
+    return workspace === null
+      ? yield* Failure.of(
+          "No rule says in which workspace it is worked on: give one as `workspace`, or ask the person.",
+        )
+      : { workspace, place }
+  })
+
   const checkRule = Effect.fnUntraced(function* (rule: WorkspaceRule) {
     const kind =
       rule.type === "kind"
@@ -207,6 +217,9 @@ export const makeLauncher = (parts: {
         yield* begin({ ...ready, item, at: yield* enter(ready.runnable.name), depth: 0 }),
       )
     }),
+    /** Fails when nothing says where a session on `item` would work: before I am asked for it. */
+    placeFor: (item: ItemRef | null, workspace: string | null) =>
+      Effect.asVoid(placed(item, workspace)),
     /** Starts a session for the orchestrator of a space: each where the rules say of its item. */
     startFor: Effect.fn("launcher.startFor")(function* (asked: {
       readonly item: ItemRef | null
@@ -214,12 +227,7 @@ export const makeLauncher = (parts: {
       readonly prompt: string
     }) {
       const item = asked.item === null ? null : yield* stores.find(asked.item)
-      const { workspace, place } = yield* plan(asked.item, asked.workspace)
-      if (workspace === null) {
-        return yield* Failure.of(
-          "No rule says in which workspace it is worked on: give one as `workspace`, or ask the person.",
-        )
-      }
+      const { workspace, place } = yield* placed(asked.item, asked.workspace)
       const at = yield* workspaces.enter(yield* workspaces.find(workspace), place, {
         ...{ name: asked.prompt, item },
       })

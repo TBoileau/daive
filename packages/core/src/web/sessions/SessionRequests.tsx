@@ -26,7 +26,8 @@ const ALWAYS = {
   space: "alwaysSpace",
 } as const
 
-const Request = ({
+/** One thing it waits for, with its buttons. */
+export const Request = ({
   session,
   request,
 }: {

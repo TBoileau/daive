@@ -144,7 +144,7 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
     ])
     const requests = new Set(talks.flatMap((one) => one.requests.map((request) => request.id)))
     const all = (yield* waitingList.all).flatMap(({ plugin, items: shown }) =>
-      shown.flatMap((one): ReadonlyArray<SpaceWaiting & { readonly blocks: boolean }> => {
+      shown.flatMap((one): ReadonlyArray<SpaceWaiting> => {
         const blocks =
           (plugin === SPACES && own.has(one.id)) || requests.has(one.id) || ours.has(one.href)
         // A question of another space is of that one, whatever it is on.
@@ -162,9 +162,7 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
       }),
     )
     // What stops something that works comes first, then what has waited the longest.
-    return all
-      .toSorted((a, b) => Number(b.blocks) - Number(a.blocks) || a.at - b.at)
-      .map(({ blocks: _, ...one }): SpaceWaiting => one)
+    return all.toSorted((a, b) => Number(b.blocks) - Number(a.blocks) || a.at - b.at)
   })
 
   const showQuestions = Effect.gen(function* () {
@@ -569,7 +567,7 @@ export const makeOrchestrators = Effect.fn("makeOrchestrators")(function* (parts
   }) =>
     state.standby !== null
       ? ("standby" as const)
-      : asked.length > 0
+      : asked.some(({ blocks }) => blocks)
         ? ("waiting" as const)
         : running.some((one) => one.state === "working")
           ? ("working" as const)

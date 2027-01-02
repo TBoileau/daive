@@ -19,6 +19,9 @@ import { DavePanel } from "../sessions/DavePanel.tsx"
 import { DaveButton, SessionsButton } from "../sessions/RailButtons.tsx"
 import { coreValuesAtom } from "../settings/settings.ts"
 import { applyTheme } from "../settings/theme.ts"
+import { useCurrentSpace } from "../spaces/client.ts"
+import { SpaceButtons } from "../spaces/SpaceButtons.tsx"
+import { SpaceNavigation } from "../spaces/SpaceNavigation.tsx"
 import { type AssembledApp, useApp } from "./app.ts"
 import { FootMenu } from "./FootMenu.tsx"
 import { entryAt, type Route, routeAt } from "./routes.ts"
@@ -61,7 +64,12 @@ export const Shell = () => {
         sidebar={({ rail }) => <Navigation app={app} path={path} rail={rail} />}
         aside={{
           label: t("aside"),
-          top: <DaveButton open={withDave} onToggle={() => setWithDave((open) => !open)} />,
+          top: (
+            <>
+              <DaveButton open={withDave} onToggle={() => setWithDave((open) => !open)} />
+              <SpaceButtons />
+            </>
+          ),
           foot: (
             <>
               <SessionsButton />
@@ -109,6 +117,17 @@ const Navigation = ({
   const text = useText()
   const view = useSearch().get("view")
   const groups = useAtomValue(app.navigation)
+  const { space, leave } = useCurrentSpace(path)
+  const footer = <FootMenu rail={rail} path={path} />
+  if (space !== undefined) {
+    return (
+      <SpaceNavigation
+        {...{ space, path, view, rail, footer }}
+        ofDaive={groups.flatMap(({ entries }) => entries)}
+        onLeave={leave}
+      />
+    )
+  }
   return (
     <Sidebar
       current={
@@ -125,7 +144,7 @@ const Navigation = ({
           {rail ? null : "Daive"}
         </span>
       }
-      footer={<FootMenu rail={rail} path={path} />}
+      footer={footer}
       groups={groups.map(({ key, title, entries }) => ({
         key,
         title:

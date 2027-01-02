@@ -265,18 +265,22 @@ export const spaceTools = ({
         on === null
           ? words("startsSession")
           : words("startsSessionOn", { item: (yield* cited(asked.on ?? "")).title })
+      const item = on === null ? null : yield* references.item(on.prefix, on.id)
+      const workspace = asked.workspace ?? null
+      yield* launcher.placeFor(item, workspace)
+      const { orders } = yield* spaces.stateOf(space)
+      const isAlone = orders.starts.includes(START_SESSION)
       return {
         needs: { permission: starting(about), about, cited: "", once: false },
         run: Effect.gen(function* () {
-          const id = yield* launcher.startFor({
-            item: on === null ? null : yield* references.item(on.prefix, on.id),
-            ...{ workspace: asked.workspace ?? null, prompt: asked.prompt },
-          })
+          const id = yield* launcher.startFor({ item, workspace, prompt: asked.prompt })
           const title = (yield* sessions.all).find((one) => one.id === id)?.title || "Claude"
-          yield* orchestrators.decide(space, {
-            ...{ title: `Started a session: ${title}`, reason: asked.why },
-            about: { label: title, href: sessionHref(id) },
-          })
+          // What I allowed myself was not decided without me.
+          if (isAlone)
+            yield* orchestrators.decide(space, {
+              ...{ title: `Started a session: ${title}`, reason: asked.why },
+              about: { label: title, href: sessionHref(id) },
+            })
           return {
             started: referenceOf({ id }),
             next: "You are told when it asks something, and when it stops.",

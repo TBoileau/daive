@@ -6,6 +6,7 @@ import { AutomationsMessages } from "../shared/automationsMessages.ts"
 import { DataMessages } from "../shared/dataMessages.ts"
 import { CoreMessages } from "../shared/messages.ts"
 import { SessionsMessages } from "../shared/sessionsMessages.ts"
+import { SpacesMessages } from "../shared/spacesMessages.ts"
 import { ToolMessages } from "../shared/tools.ts"
 import { WorkMessages } from "../shared/workMessages.ts"
 import notes from "../testing/notes/web.tsx"
@@ -59,6 +60,8 @@ describe("the app", () => {
       ["/schemas", "Schemas"],
       ["/variables", "Variables"],
       ["/sessions", "Sessions"],
+      ["/spaces", "Spaces"],
+      ["/spaces/+new", "New space"],
       ["/sessions/multiplex", "Multiplex"],
       ["/automations/hooks", "Hooks"],
       ["/automations/hooks/+new", "New hook"],
@@ -85,7 +88,7 @@ describe("the app", () => {
 
   it("keeps to the writing rules", () => {
     for (const words of [
-      ...[CoreMessages, AutomationsMessages, ClaudeMessages, ToolMessages],
+      ...[CoreMessages, AutomationsMessages, ClaudeMessages, ToolMessages, SpacesMessages],
       ...[WorkMessages, DataMessages, SessionsMessages],
     ]) {
       assert.deepStrictEqual(copyIssues(words), [])

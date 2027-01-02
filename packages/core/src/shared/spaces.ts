@@ -209,6 +209,8 @@ export const SpaceWaiting = Schema.Struct({
   ...WaitingItem.fields,
   /** What the orchestrator says of why it is mine to answer; empty when it came to me by itself. */
   why: Schema.String,
+  /** Something stands still until I answer. The rest is only mine to do. */
+  blocks: Schema.Boolean,
 })
 export type SpaceWaiting = typeof SpaceWaiting.Type
 

@@ -10,6 +10,7 @@ import type { FailedPlugin } from "./plugins/loadPlugins.ts"
 import { sessionsWeb } from "./sessions/index.tsx"
 import { AppContext, assemble } from "./shell/app.ts"
 import { Shell } from "./shell/Shell.tsx"
+import { spacesWeb } from "./spaces/index.tsx"
 import { coreWeb } from "./templates/coreTemplates.tsx"
 
 /** The app, with the plugins of the project. */
@@ -26,7 +27,7 @@ export const App = ({
   const [{ app, registry }] = useState(() => {
     const app = assemble(
       coreContribution,
-      [coreWeb, workWeb, sessionsWeb, automationsWeb, ...plugins],
+      [coreWeb, workWeb, sessionsWeb, spacesWeb, automationsWeb, ...plugins],
       idle,
     )
     const registry = new CatalogRegistry()
