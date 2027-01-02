@@ -22,6 +22,7 @@ import { core } from "../shared/core.ts"
 import { data } from "../shared/data.ts"
 import { HOME } from "../shared/home.ts"
 import { sessions } from "../shared/sessions.ts"
+import { spaces } from "../shared/spaces.ts"
 import { work } from "../shared/work.ts"
 import { AutomationHub } from "./automations/AutomationHub.ts"
 import { automationsPlugin } from "./automations/automationsPlugin.ts"
@@ -55,6 +56,11 @@ import { makeSessions } from "./sessions/makeSessions.ts"
 import { sessionsPlugin } from "./sessions/sessionsPlugin.ts"
 import { sessionTools } from "./sessions/sessionTools.ts"
 import { SettingsStore } from "./settings/SettingsStore.ts"
+import { makeOrchestrators } from "./spaces/makeOrchestrators.ts"
+import { makeSpaces } from "./spaces/makeSpaces.ts"
+import type { SpaceSide } from "./spaces/SpaceSide.ts"
+import { spacesPlugin } from "./spaces/spacesPlugin.ts"
+import { spaceTools } from "./spaces/spaceTools.ts"
 import { type NodeUpgrade, upgradeHandler } from "./upgradeHandler.ts"
 import { WaitingList } from "./WaitingList.ts"
 import { serveWeb } from "./web.ts"
@@ -142,6 +148,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
   const workPart = yield* openPlugin(work, mine)
   const automationsPart = yield* openPlugin(automations, mine)
   const sessionsPart = yield* openPlugin(sessions, mine)
+  const spacesPart = yield* openPlugin(spaces, mine)
   const settingsOf = <S extends SettingsSpec>(plugin: { readonly settings: S }) =>
     Settings.use((settings) => Effect.succeed(settings.of(plugin).get))
 
@@ -161,6 +168,9 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
       ...{ hub: automationHub, claude, permissions, data: keptData, stores },
       settings: automationsSettings,
       publish: hub.publish(RUNS),
+      // Made below, by what follows the spaces.
+      spent: (by, cost): Effect.Effect<void> =>
+        Effect.flatMap(orchestrators.spaceOfRun({ by }), (space) => spaceSide.spent(space, cost)),
       leave: workspaces.leave,
     }),
   )
@@ -177,6 +187,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
       readOutside: Effect.map(automationsSettings, ({ readOutside }) => readOutside),
       ...{ quotas, remember: references.remember },
       tools: Effect.sync(() => tools),
+      spaces: Effect.sync(() => spaceSide),
       worksIn: runs.worksIn,
       daveTools: Effect.sync(() => daveTools(running())),
     }),
@@ -208,12 +219,11 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
   yield* served(contracts.changes(runnableContract))
   yield* served(contracts.changes(templateContract))
 
-  yield* launcher.catchUp
   const templates = yield* workPart.with(
     makeTemplates({
       ...{ contracts, stores, references },
       plugins: () => [
-        ...[core, work, automations, data, sessions],
+        ...[core, work, automations, data, sessions, spaces],
         ...plugins
           .all()
           .flatMap(({ entry, on, problem }) => (on && problem === null ? [entry.plugin] : [])),
@@ -227,9 +237,29 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     sessions: allSessions,
   })
 
+  const allSpaces = yield* spacesPart.with(makeSpaces({ contracts, stores, templates }))
+  const waitingList = yield* WaitingList
+  // Before the plugins: it hears all they say.
+  const orchestrators = yield* spacesPart.with(
+    makeOrchestrators({
+      ...{ spaces: allSpaces, sessions: allSessions, runs, stores, contracts },
+      ...{ hub: automationHub, waitingList, quotas },
+    }),
+  )
+  const spaceSide: SpaceSide = {
+    ...orchestrators.side,
+    ...spaceTools({
+      ...{ spaces: allSpaces, orchestrators, launcher, references, templates },
+      sessions: allSessions,
+    }),
+  }
+  yield* spacesPart.with(orchestrators.follow(hub.changes))
+  yield* launcher.catchUp
+
   // Before the plugins: a prefix is of the first that takes it, and these are of Daive.
   yield* coreReferences({
     ...{ sessions: allSessions, runs, workspaces, hooks, events, data: keptData, stores, mayRead },
+    spaces: allSpaces,
   })
 
   const plugins = yield* hostPlugins(
@@ -249,7 +279,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
         corePlugin({
           ...{ hub, quotas, plugins },
           settings: yield* SettingsStore,
-          waiting: yield* WaitingList,
+          waiting: waitingList,
           claudeSettings: yield* ClaudeSettings,
           project: basename(projectFolder),
           configProblem: problem,
@@ -277,6 +307,10 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     },
     { plugin: data, started: yield* dataPart.start(dataPlugin(keptData)) },
     { plugin: sessions, started: yield* sessionsPart.start(sessionsPlugin(allSessions)) },
+    {
+      plugin: spaces,
+      started: yield* spacesPart.start(spacesPlugin(allSpaces, orchestrators)),
+    },
   ]
   const running = (): ReadonlyArray<{ readonly id: string; readonly started: StartedPlugin }> => [
     ...ownPlugins.map(({ plugin: { id }, started }) => ({ id, started })),
@@ -286,6 +320,8 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
         started === null ? [] : [{ id: entry.plugin.id, started }],
       ),
   ]
+  // All that answers is there: what was not told when Daive stopped is told now.
+  yield* orchestrators.catchUp
   const startedOf = (id: string) => running().find((one) => one.id === id)?.started
   return yield* serveWeb({
     port: options.port ?? 8100,

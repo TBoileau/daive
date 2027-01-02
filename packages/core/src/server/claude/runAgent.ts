@@ -181,6 +181,7 @@ export const runAgent = Effect.fn("runAgent")(function* (job: AgentJob) {
           yield* job.noted(...call, { outcome: "refused", why })
         }
         if (message.type !== "result") return
+        yield* job.spent(message.total_cost_usd)
         if (message.subtype !== "success") {
           return yield* Failure.of(message.errors[0] ?? `Claude Code ended: ${message.subtype}.`)
         }

@@ -66,6 +66,8 @@ export interface AgentJob {
   /** Gives, once it runs, how its auto mode is turned on. */
   readonly started: (auto: Effect.Effect<void, Failure>) => Effect.Effect<void>
   readonly say: (text: string) => Effect.Effect<void>
+  /** What it cost, in dollars. */
+  readonly spent: (cost: number) => Effect.Effect<void>
 }
 
 /** What a session asks the person. */
@@ -88,7 +90,12 @@ export type Heard =
   | { readonly type: "entry"; readonly entry: ThreadEntry }
   | { readonly type: "mode"; readonly mode: SessionMode }
   /** It did what it was asked, or could not: it waits for what comes next. */
-  | { readonly type: "ended"; readonly problem: string | null }
+  | {
+      readonly type: "ended"
+      readonly problem: string | null
+      /** In dollars, as its account would be billed by use. */
+      readonly cost: number
+    }
   /** How many things it left in the background. */
   | { readonly type: "background"; readonly count: number }
   /** Its process is over. */
@@ -105,6 +112,8 @@ export interface TalkJob {
   readonly instructions: string
   readonly model: string | null
   readonly mode: SessionMode
+  /** The only tools of Claude Code it has; all of them without it. */
+  readonly tools?: ReadonlyArray<string> | undefined
   /** With what the person set up for Claude Code. */
   readonly mine: boolean
   /** The folder whose own set up is followed too, hooks included; `null` when it is not trusted. */

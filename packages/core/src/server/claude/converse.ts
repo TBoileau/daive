@@ -157,6 +157,7 @@ export const converse = Effect.fn("converse")(function* (job: TalkJob) {
     ),
     hooks: { PreToolUse: [{ hooks: [beforeRead] }] },
     includePartialMessages: true,
+    ...(job.tools === undefined ? {} : { tools: [...job.tools] }),
     permissionMode: mode,
     askWhenAutoModeCannotCheck: true,
     canUseTool,
@@ -176,6 +177,8 @@ export const converse = Effect.fn("converse")(function* (job: TalkJob) {
   )
 
   const shown = new Map<string, number>()
+  /** What Claude Code says is for all it did since it started. */
+  let paid = 0
   yield* Stream.fromAsyncIterable(claude, Failure.from).pipe(
     Stream.runForEach(
       Effect.fnUntraced(function* (message) {
@@ -211,7 +214,9 @@ export const converse = Effect.fn("converse")(function* (job: TalkJob) {
               ? message.result
               : null
             : (message.errors[0] ?? message.subtype)
-        yield* job.heard({ type: "ended", problem })
+        const cost = Math.max(0, message.total_cost_usd - paid)
+        paid = Math.max(paid, message.total_cost_usd)
+        yield* job.heard({ type: "ended", problem, cost })
       }),
     ),
     Effect.onExit((exit) =>

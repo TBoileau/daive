@@ -8,6 +8,7 @@ import {
   serveRuleKind,
   serveRunnables,
   serveStore,
+  serveSubjects,
 } from "@daive/sdk/server"
 import type { Runnable } from "@daive/sdk/work"
 import { Effect, Schema } from "effect"
@@ -57,6 +58,11 @@ export default defineServerPlugin(notes, ({ greeting }) =>
       yield* serveStore(notesStore, {
         items: Effect.map(kept.get, (all) => all.map((note, at) => ({ at, note }))),
         tell: ({ note }) => Effect.succeed(`The note says: ${note}`),
+      })
+      yield* serveSubjects(notesStore, {
+        ...{ id: "notes.about", name: literal("About"), icon: "tag", by: [["about"]] },
+        items: Effect.map(kept.get, (all) => all.map((note, at) => ({ at, note }))),
+        isOver: ({ note }) => note.endsWith("(done)"),
       })
       yield* serveRuleKind({
         ...{ id: "notes.named", store: notesStore.id, name: literal("Names the workspace") },

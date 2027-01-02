@@ -17,7 +17,10 @@ export const notesStore = defineStore<{ readonly at: number; readonly note: stri
     },
   ],
   belongs: ["about"],
-  item: ({ at, note }) => ({ id: String(at), title: note, href: `/notes/${at}` }),
+  item: ({ at, note }) => ({
+    ...{ id: String(at), title: note, href: `/notes/${at}`, over: note.endsWith("(done)") },
+    ...{ url: `https://notes.test/${at}`, links: note.match(/https:\S+/g) ?? [] },
+  }),
   views: [{ id: "notes.all", name: literal("All notes"), conditions: [] }],
 })
 

@@ -16,7 +16,8 @@ const said = { id: Schema.String, at: Schema.NullOr(Schema.Number) }
 /** What is said in a session without me: by another one, or by a run it started that is over. */
 export const Told = Schema.Struct({
   from: Schema.Struct({
-    type: Schema.Literals(["session", "run"]),
+    /** `daive`: what happened, for an orchestrator. */
+    type: Schema.Literals(["session", "run", "daive"]),
     /** As it is cited: `@run/1f2e3d4c`. */
     id: Schema.String,
     name: Schema.String,
@@ -91,8 +92,8 @@ export const SessionRequest = Schema.Union([
     tool: Schema.String,
     about: Text,
     input: Schema.String,
-    /** How far “always” goes: this one from any session, it in this conversation, or a rule. */
-    scope: Schema.Literals(["start", "this", "here", "rules"]),
+    /** How far “always” goes: this one from any session, in this conversation or space, or a rule. */
+    scope: Schema.Literals(["start", "this", "here", "space", "rules"]),
     /** What “always” would allow from then on. */
     always: Schema.Array(Schema.String),
   }),
@@ -132,8 +133,10 @@ export const KeptSession = Schema.Struct({
   id: Schema.String,
   /** Empty until something is said in it. */
   title: Schema.String,
-  /** `dave`: the one that helps me with Daive itself. */
-  origin: Schema.Literals(["me", "dave"]),
+  /** `dave`: the one that helps me with Daive itself. `space`: the orchestrator of a space. */
+  origin: Schema.Literals(["me", "dave", "space"]),
+  /** The space it is the orchestrator of, or whose orchestrator started it. */
+  space: Schema.optionalKey(Schema.String),
   item: Schema.NullOr(
     Schema.Struct({ ...ItemRef.fields, title: Schema.String, href: Schema.String }),
   ),

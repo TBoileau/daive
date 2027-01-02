@@ -24,7 +24,7 @@ describe("what can be cited", () => {
   it("is what the core has, then the stores and what runs of each plugin", () =>
     withDaive(project.projectFolder, CONFIG, async (url) => {
       assert.deepEqual(await kinds(url), [
-        ...["session", "run", "workspace", "hook", "event", "variable", "schema", "view"],
+        ...["session", "run", "workspace", "space", "hook", "event", "variable", "schema", "view"],
         ...["note", "task"],
       ])
       await addNote(url, "The cart is slow")

@@ -2,6 +2,7 @@ import { Clock, Effect, Exit, Fiber, Layer } from "effect"
 import { type AgentJob, ClaudeCode, type TalkJob } from "../server/claude/ClaudeCode.ts"
 import { toldIn } from "../server/claude/tagged.ts"
 import type { ThreadEntry, Told } from "../shared/sessions.ts"
+import { followWith } from "./followWith.ts"
 
 const HOUR = 60 * 60 * 1000
 
@@ -67,6 +68,22 @@ const talk = (transcripts: Transcripts) =>
       })
       return allowed
     })
+    const act = Effect.fnUntraced(function* (tool: string, input: unknown) {
+      const entry = {
+        ...({ kind: "tool", id: nextId(), at: yield* Clock.currentTimeMillis } as const),
+        ...{ tool, input: JSON.stringify(input, null, 2), target: "" },
+      }
+      yield* put({ ...entry, status: "running", output: "" })
+      const exit = yield* Effect.exit(job.act(tool, input, false))
+      const done = Exit.isSuccess(exit)
+      yield* put({
+        ...entry,
+        status: done ? "done" : "failed",
+        output: done ? (JSON.stringify(exit.value) ?? "") : "It could not be done.",
+      })
+      return exit
+    })
+    const { followed, happened } = followWith(act, write)
     const answer = Effect.fnUntraced(function* (text: string) {
       const [verb = "", ...rest] = text.trim().split(/\s+/)
       // “Use …” in a sentence names no tool.
@@ -107,33 +124,29 @@ const talk = (transcripts: Transcripts) =>
         }
         case "use": {
           const [tool = "", ...json] = rest
-          const input = json.length === 0 ? {} : JSON.parse(json.join(" "))
-          const entry = {
-            ...({ kind: "tool", id: nextId(), at: yield* Clock.currentTimeMillis } as const),
-            ...{ tool, input: JSON.stringify(input, null, 2), target: "" },
-          }
-          yield* put({ ...entry, status: "running", output: "" })
-          const exit = yield* Effect.exit(job.act(tool, input, false))
-          const done = Exit.isSuccess(exit)
-          yield* put({
-            ...entry,
-            status: done ? "done" : "failed",
-            output: done ? (JSON.stringify(exit.value) ?? "") : "It could not be done.",
-          })
-          return yield* write(done ? "It is done." : "It could not be done.")
+          const exit = yield* act(tool, json.length === 0 ? {} : JSON.parse(json.join(" ")))
+          return yield* write(Exit.isSuccess(exit) ? "It is done." : "It could not be done.")
         }
+        case "follow":
+          return yield* followed(rest)
         default:
           return yield* write(
             `I am a simulated Claude: I heard “${text.trim()}”. Say **run**, **ask** or **plan** to see what I ask you.`,
           )
       }
     })
-    const hearTold = ({ from, ended }: Told) =>
-      write(
-        ended === null
-          ? `I heard @session/${from.id}.`
-          : `@run/${from.id} ended: I read its result, and go on.`,
-      )
+    const hearTold = ({ from, ended, text }: Told) =>
+      from.type === "daive"
+        ? text.startsWith("[")
+          ? happened(JSON.parse(text))
+          : write("I go on.")
+        : ended === null && /^(run|ask|plan) /.test(text)
+          ? answer(text)
+          : write(
+              ended === null
+                ? `I heard @session/${from.id}.`
+                : `@run/${from.id} ended: I read its result, and go on.`,
+            )
     return {
       say: ({ id, text, images }) =>
         Effect.gen(function* () {
@@ -150,7 +163,9 @@ const talk = (transcripts: Transcripts) =>
             if (before !== null) yield* Fiber.await(before)
             yield* told === null ? answer(text) : hearTold(told)
           }).pipe(
-            Effect.ensuring(Effect.suspend(() => job.heard({ type: "ended", problem: null }))),
+            Effect.ensuring(
+              Effect.suspend(() => job.heard({ type: "ended", problem: null, cost: 1 })),
+            ),
             Effect.forkIn(scope),
           )
         }),
@@ -173,7 +188,8 @@ export const makeFakeClaude = (run: ClaudeCode["Service"]["run"] = readAndCommen
   Layer.sync(ClaudeCode, () => {
     const transcripts: Transcripts = new Map()
     return ClaudeCode.of({
-      run: (job) => Effect.andThen(job.started(Effect.void), run(job)),
+      run: (job) =>
+        job.started(Effect.void).pipe(Effect.andThen(run(job)), Effect.tap(job.spent(1))),
       converse: talk(transcripts),
       history: (id) => Effect.sync(() => [...(transcripts.get(id)?.values() ?? [])]),
       quotas: Effect.map(Clock.currentTimeMillis, (now) => [

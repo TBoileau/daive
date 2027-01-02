@@ -207,6 +207,24 @@ export const makeLauncher = (parts: {
         yield* begin({ ...ready, item, at: yield* enter(ready.runnable.name), depth: 0 }),
       )
     }),
+    /** Starts a session for the orchestrator of a space: each where the rules say of its item. */
+    startFor: Effect.fn("launcher.startFor")(function* (asked: {
+      readonly item: ItemRef | null
+      readonly workspace: string | null
+      readonly prompt: string
+    }) {
+      const item = asked.item === null ? null : yield* stores.find(asked.item)
+      const { workspace, place } = yield* plan(asked.item, asked.workspace)
+      if (workspace === null) {
+        return yield* Failure.of(
+          "No rule says in which workspace it is worked on: give one as `workspace`, or ask the person.",
+        )
+      }
+      const at = yield* workspaces.enter(yield* workspaces.find(workspace), place, {
+        ...{ name: asked.prompt, item },
+      })
+      return yield* sessions.start({ item, prompt: asked.prompt, at })
+    }),
     /**
      * Starts what a session asks for, where that session works: on an item, a session in no
      * workspace has it where the rules say. Gives the id of the run.
