@@ -3,6 +3,7 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import { Text } from "../i18n/index.ts"
 import {
   Failure,
+  personal,
   reads,
   TemplateInfo,
   TemplateValues,
@@ -10,6 +11,7 @@ import {
   writes,
 } from "../plugin/index.ts"
 import { SchemaFields } from "../schema/index.ts"
+import { ActionSaid, Gathered, GivenBySpace, ItemRead } from "./gather.ts"
 import { ItemRef } from "./itemRef.ts"
 import { RunPlace } from "./place.ts"
 import { Reference, ReferenceKindInfo } from "./reference.ts"
@@ -111,6 +113,30 @@ export const workRpcs = RpcGroup.make(
     success: Schema.Struct({ items: Schema.Array(StoreItem), total: Schema.Number }),
     error: Failure,
   }).pipe(reads("The items of a store, or of one of its views, of which every condition is true.")),
+  Rpc.make("GatherItems", {
+    payload: { reads: Schema.Array(ItemRead) },
+    success: Gathered,
+    error: Failure,
+  }).pipe(
+    reads(
+      "Items of several stores at once, and those tied to others: the pull requests of the issues of a milestone.",
+    ),
+  ),
+  Rpc.make("ListGiven", { success: Schema.Array(GivenBySpace) }).pipe(
+    reads("What each space gives by itself to the templates it shows."),
+  ),
+  /** What a button of a page is about to do, for the person who clicked it. */
+  Rpc.make("SayAction", {
+    payload: { id: Schema.String, input: Schema.Json },
+    success: ActionSaid,
+    error: Failure,
+  }).pipe(personal()),
+  Rpc.make("DoAction", {
+    payload: { id: Schema.String, input: Schema.Json },
+    /** `started`: it is a run, which goes on by itself. */
+    success: Schema.Struct({ started: Schema.Boolean }),
+    error: Failure,
+  }).pipe(personal()),
   Rpc.make("ListTemplates", { success: Schema.Array(TemplateInfo) }).pipe(
     reads(
       "The templates: the pieces of interface that can be shown in a page, a session or the home page, when each is the one to show, and the inputs it takes. An input of the kind `reference` is given the id of what is cited by its `of`, one of the kind `view` the id of a view.",

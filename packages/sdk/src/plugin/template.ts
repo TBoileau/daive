@@ -193,18 +193,33 @@ export const withReplaced = (
   all: ReadonlyArray<TemplateInfo>,
   chosen: Readonly<Record<string, string>> = {},
 ): ReadonlyArray<TemplateInfo> => {
-  const ids = new Set(all.map(({ id }) => id))
+  const ids = new Map(all.map((one) => [one.id, one]))
   const better = new Map([
-    ...all.flatMap(({ id, insteadOf }) => (insteadOf === null ? [] : [[insteadOf, id] as const])),
-    // The one I chose may be gone: the first is shown again.
-    ...Object.entries(chosen).filter(([, by]) => ids.has(by)),
+    ...all.flatMap((one) => {
+      const other = one.insteadOf === null ? undefined : ids.get(one.insteadOf)
+      // One that asks for more would show nothing there, and the other would be gone.
+      return other !== undefined && canTakePlace(one, other) ? [[other.id, one.id] as const] : []
+    }),
+    // The one I chose may be gone, or ask for more since: the first is shown again.
+    ...Object.entries(chosen).filter(([id, by]) => {
+      const one = ids.get(by)
+      const other = ids.get(id)
+      return one !== undefined && (other === undefined || canTakePlace(one, other))
+    }),
   ])
-  const last = (id: string, seen: ReadonlySet<string>): string => {
-    const next = better.get(id)
-    return next === undefined || seen.has(next) ? id : last(next, new Set([...seen, next]))
+  const last = (first: string): string => {
+    const seen = new Set([first])
+    for (let id = first; ; ) {
+      const next = better.get(id)
+      if (next === undefined || next === id) return id
+      // Each in the place of the other: then none is.
+      if (seen.has(next)) return first
+      seen.add(next)
+      id = next
+    }
   }
   return all.map((one) => {
-    const shown = last(one.id, new Set([one.id]))
+    const shown = last(one.id)
     return { ...one, replacedBy: shown === one.id ? null : shown }
   })
 }
@@ -231,6 +246,18 @@ export const canReplace = (
     return given === undefined ? input.kind !== "content" : given.kind === input.kind
   })
 
+/** Whether `one` goes to every place of `other`. */
+export const goesWherever = (
+  one: Pick<TemplateInfo, "places">,
+  other: Pick<TemplateInfo, "places">,
+): boolean => other.places.every((place) => one.places.includes(place))
+
+/** Whether `one` may be shown wherever `other` was placed. */
+export const canTakePlace = (
+  one: Pick<TemplateInfo, "inputs" | "places">,
+  other: Pick<TemplateInfo, "inputs" | "places">,
+): boolean => canReplace(one, other) && goesWherever(one, other)
+
 /** What an input is of, the same for all that ask the same; `null` for a choice of its own. */
 export const inputKey = (input: TemplateInput): string | null =>
   !isOfDaive(input)
@@ -241,8 +268,14 @@ export const inputKey = (input: TemplateInput): string | null =>
         ? `view ${input.store}`
         : `value ${input.store} ${input.field}`
 
+/** The same, when one answer is that of all a place shows; `null` for what is of one template. */
+export const onceKey = (input: TemplateInput): string | null =>
+  isOfDaive(input) && input.once === true ? inputKey(input) : null
+
 /** It is something of Daive, given by its id, and not a choice like those of the settings. */
-const isOfDaive = (input: TemplateInput): input is OfDaive =>
+export const isOfDaive = <I extends { readonly kind: string }>(
+  input: I,
+): input is Extract<I, { readonly kind: OfDaive["kind"] }> =>
   input.kind === "reference" || input.kind === "view" || input.kind === "value"
 
 const isContent = Schema.is(DrawnContent)

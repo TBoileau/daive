@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { Text } from "../i18n/index.ts"
 import {
   inputKey,
+  onceKey,
   type TemplateInfo,
   type TemplateInput,
   type TemplateValues,
@@ -73,7 +74,7 @@ interface Said {
   readonly id: string
   /** What its subjects hold. */
   readonly about: ReadonlyArray<StoreFilter>
-  /** What I answered once, by `inputKey`. */
+  /** What I answered once for all it shows, by `inputKey`. */
   readonly answers: Readonly<Record<string, Schema.Json>>
 }
 
@@ -93,7 +94,7 @@ export const fillOf = (input: TemplateInput, { id, about, answers }: Said): Sche
     const [only] = said
     if (only !== undefined && said.size === 1) return only
   }
-  const key = inputKey(input)
+  const key = onceKey(input)
   const answer = key === null ? undefined : answers[key]
   return answer ?? (input.kind === "view" ? spaceView(id, input.store) : null)
 }
@@ -117,4 +118,18 @@ export const filledBy = (
     }
   }
   return { given, missing }
+}
+
+/** Of `values`, what was chosen for one template alone: what the place says anyway changes with it. */
+export const chosenIn = (
+  said: Said,
+  info: Pick<TemplateInfo, "inputs">,
+  values: TemplateValues,
+): TemplateValues => {
+  const { given } = filledBy(said, info, {})
+  return Object.fromEntries(
+    Object.entries(values).filter(
+      ([name, value]) => JSON.stringify(value) !== JSON.stringify(given[name]),
+    ),
+  )
 }

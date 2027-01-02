@@ -1,7 +1,9 @@
 import { Atom } from "effect/reactivity"
 import {
+  type ItemRead,
   type ItemRef,
   type RunnableRef,
+  readSpaceView,
   SPACES,
   WORK,
   WORKERS,
@@ -28,15 +30,35 @@ export interface ItemsAsked {
   readonly view: string | null
   readonly most: number
 }
+/** What says that items changed: the plugin that has them, or the space whose view they are of. */
+const changedBy = (
+  reads: ReadonlyArray<{ readonly store: string; readonly view?: string | null | undefined }>,
+) => [
+  ...new Set([
+    WORK,
+    ...reads.map(({ store }) => store.split(".")[0] ?? ""),
+    ...(reads.some(({ view }) => view != null && readSpaceView(view) !== null) ? [SPACES] : []),
+  ]),
+]
 const itemsOf = Atom.family((asked: string) => {
   const { store, view, most } = JSON.parse(asked) as ItemsAsked
-  const [plugin = ""] = store.split(".")
   const payload = { store, conditions: [], most, ...(view === null ? {} : { view }) }
-  // They change with the plugin that has them.
-  return work.query("ListItems", payload, { reactivityKeys: [WORK, plugin] })
+  return work.query("ListItems", payload, { reactivityKeys: changedBy([{ store, view }]) })
 })
 export const itemsAtom = ({ store, view, most }: ItemsAsked) =>
   itemsOf(JSON.stringify({ store, view, most }))
+
+const gathered = Atom.family((asked: string) => {
+  const reads = JSON.parse(asked) as ReadonlyArray<ItemRead>
+  return work.query("GatherItems", { reads }, { reactivityKeys: changedBy(reads) })
+})
+/** Items of several stores, asked again when one of their plugins says that it changed. */
+export const gatheredAtom = (reads: ReadonlyArray<ItemRead>) => gathered(JSON.stringify(reads))
+export const referenceKindsAtom = work.query("ListReferenceKinds", undefined)
+/** What the spaces give to what they show. */
+export const givenAtom = work.query("ListGiven", undefined, { reactivityKeys: [WORK, SPACES] })
+export const sayActionAtom = work.mutation("SayAction")
+export const doActionAtom = work.mutation("DoAction")
 
 /** What ran on an item, or of something that runs: atoms are told apart by a text. */
 export interface WorkOf {

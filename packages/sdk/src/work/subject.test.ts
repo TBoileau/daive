@@ -29,8 +29,9 @@ describe("what a space gives a template", () => {
     store: "issues.issues",
     field: "milestone",
     label: text("Milestone"),
+    once: true,
   } as const
-  const user = { kind: "reference", of: "github-user", label: text("Account") } as const
+  const user = { kind: "reference", of: "github-user", label: text("Account"), once: true } as const
 
   it("is what it is about, before what I answered", () => {
     const answers = { "value issues.issues milestone": "Launch", "reference github-user": "ada" }
@@ -45,7 +46,8 @@ describe("what a space gives a template", () => {
     assert.strictEqual(fillOf(view, { id: "a/b", about: [], answers: {} }), own)
     assert.deepStrictEqual(readSpaceView(own), { space: "a/b", store: "issues.issues" })
     const answers = { "view issues.issues": "urgent" }
-    assert.strictEqual(fillOf(view, { id: "a/b", about: [], answers }), "urgent")
+    assert.strictEqual(fillOf(view, { id: "a/b", about: [], answers }), own)
+    assert.strictEqual(fillOf({ ...view, once: true }, { id: "a/b", about: [], answers }), "urgent")
     assert.isNull(readSpaceView("urgent"))
   })
 

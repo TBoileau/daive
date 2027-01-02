@@ -120,6 +120,16 @@ export const fieldsOf = <Item>(
 /** The field of no store that every item has: what it is known by. What a space holds is told so. */
 export const ITEM_ID: StoreField = { name: "@id", label: { literal: "" }, type: "choice" }
 
+/** What an item holds in a choice, as people say it. One that is me is there by their name already. */
+export const textsOf = (
+  { options }: Pick<StoreField, "options">,
+  value: string | ReadonlyArray<string>,
+): ReadonlyArray<Text> =>
+  [value]
+    .flat()
+    .filter((one) => one !== "" && one !== ME)
+    .map((one) => options?.find((option) => option.value === one)?.label ?? { literal: one })
+
 /** The items of which every condition is true. */
 export const itemsIn = <Item>(
   store: Pick<Store<Item>, "fields"> & Partial<Pick<Store<Item>, "item">>,

@@ -9,6 +9,7 @@ export const NameField = ({
   wrong,
   value,
   onChange,
+  onBlur,
 }: {
   readonly label: ReactNode
   readonly help?: ReactNode
@@ -17,6 +18,7 @@ export const NameField = ({
   readonly wrong: ReactNode
   readonly value: string
   readonly onChange: (value: string) => void
+  readonly onBlur?: (() => void) | undefined
 }) => (
   <Field label={label} help={help} error={value === "" || pattern.test(value) ? undefined : wrong}>
     {({ id, describedBy, invalid }) => (
@@ -29,6 +31,7 @@ export const NameField = ({
         autoComplete="off"
         value={value}
         onChange={({ target }) => onChange(target.value)}
+        onBlur={onBlur}
       />
     )}
   </Field>
