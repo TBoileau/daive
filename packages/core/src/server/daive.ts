@@ -300,6 +300,7 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
           ...{ contracts, hub: automationHub, mayRead, workspaces },
           ...{ stores, references, launcher, runs },
           ...{ templates, home, data: keptData, sessions: allSessions },
+          given: allSpaces.given,
         }),
       ),
     },

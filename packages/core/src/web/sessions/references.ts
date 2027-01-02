@@ -1,4 +1,4 @@
-import { useLoadable } from "@daive/sdk/web"
+import { referenceKindsAtom, useLoadable } from "@daive/sdk/web"
 import { type Reference, RUNS, referencesIn, WORK, writtenAs } from "@daive/sdk/work"
 import { actionIconOf, type ComposerReference } from "@daive/ui"
 import { useText } from "@daive/ui/i18n/react"
@@ -52,7 +52,6 @@ export const citedInAll = (texts: ReadonlyArray<string>): string =>
 
 const asOne = (written: ReadonlyArray<string>) => [...new Set(written)].toSorted().join(" ")
 
-const kindsAtom = work.query("ListReferenceKinds", undefined)
 const searchAtom = Atom.family((asked: string) => {
   const cut = asked.indexOf("/")
   return work.query("SearchReferences", {
@@ -77,7 +76,7 @@ export const pathOffered = (path: string, prefixes: ReadonlyArray<string>) =>
 export const useComposerReferences = (id: string) => {
   const text = useText()
   const [typed, setTyped] = useState<string | null>(null)
-  const kinds = useLoadable(typed === null ? none : kindsAtom).value
+  const kinds = useLoadable(typed === null ? none : referenceKindsAtom).value
   const kind = kinds?.find(({ prefix }) => typed?.startsWith(`${prefix}/`))
   const found = useLoadable(typed === null || kind === undefined ? none : searchAtom(typed))
   const paths = useLoadable(

@@ -111,7 +111,7 @@ export const SpacesMessages = defineMessages("spaces", {
     pageEmpty: "Nothing on this page",
     pageEmptyHint:
       "Place what I want in sight: the space fills each template with what it is about.",
-    misses: (p: { what: string }) => `I have to say once: ${p.what}.`,
+    misses: (p: { what: string }) => `It waits for me to say: ${p.what}.`,
     sayWhich: "Say which",
     inSpace: (p: { name: string }) => `In ${p.name}`,
     saveFirst: "Save the space first, or discard what changed in it.",

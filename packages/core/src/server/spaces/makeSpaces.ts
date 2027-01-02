@@ -210,6 +210,19 @@ export const makeSpaces = Effect.fn("makeSpaces")(function* ({
   }
 
   return {
+    /** What each space gives to what it shows; those I am done with are left out. */
+    given: Effect.gen(function* () {
+      const all = yield* Effect.forEach(
+        (yield* files.all).found,
+        Effect.fnUntraced(function* ({ id, value: { name, icon, subjects } }) {
+          const { archived, answers } = yield* stateOf(id)
+          return archived
+            ? []
+            : [{ id, name, icon, about: yield* members.heldBy(subjects), answers }]
+        }),
+      )
+      return all.flat()
+    }),
     files: files.all,
     find,
     stateOf,

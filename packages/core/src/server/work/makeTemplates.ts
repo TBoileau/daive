@@ -1,6 +1,6 @@
 import {
   type AnyPlugin,
-  canReplace,
+  canTakePlace,
   Failure,
   inputsOrFailure,
   type TemplateInfo,
@@ -101,8 +101,10 @@ export const makeTemplates = Effect.fn("makeTemplates")(function* ({
     /** Shows `by` wherever `id` was placed, or `id` again when it is itself. */
     replace: Effect.fnUntraced(function* (id: string, by: string) {
       const other = yield* find(by)
-      if (!canReplace(other, yield* find(id))) {
-        return yield* Failure.of(`"${by}" asks for more than what "${id}" is given.`)
+      if (!canTakePlace(other, yield* find(id))) {
+        return yield* Failure.of(
+          `"${by}" asks for more than what "${id}" is given, or does not go everywhere it does.`,
+        )
       }
       const everyone = yield* all
       yield* chosen.update(({ [id]: _, ...others }) => {
