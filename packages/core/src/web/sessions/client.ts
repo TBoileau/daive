@@ -13,9 +13,9 @@ export const sessionsAtom = client.query("ListSessions", undefined)
 export const openOf = (all: ReadonlyArray<Session>) =>
   all.filter(({ open, origin }) => open && origin === "me")
 
-/** All but the conversation with Dave when nothing was said in it: opening it starts one. */
+/** All but the orchestrators, which have a page of their own, and Dave while nothing was said. */
 export const shownOf = (all: ReadonlyArray<Session>) =>
-  all.filter(({ origin, begun }) => origin === "me" || begun)
+  all.filter(({ origin, begun }) => origin === "me" || (origin === "dave" && begun))
 
 /** The conversations with Dave I talked in from this tab: he shows a page here, not in the others. */
 const mine = new Set<string>()

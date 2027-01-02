@@ -44,7 +44,13 @@ const pointedIn = (entry: ThreadEntry): ReadonlyArray<string> => {
 }
 /** All that a conversation points at, each once: they are asked for together. */
 export const citedIn = (entries: ReadonlyArray<ThreadEntry>): string =>
-  [...new Set(entries.flatMap(pointedIn))].toSorted().join(" ")
+  asOne(entries.flatMap(pointedIn))
+
+/** The same for words that are not of a conversation. */
+export const citedInAll = (texts: ReadonlyArray<string>): string =>
+  asOne(texts.flatMap((text) => referencesIn(text).map(writtenAs)))
+
+const asOne = (written: ReadonlyArray<string>) => [...new Set(written)].toSorted().join(" ")
 
 const kindsAtom = work.query("ListReferenceKinds", undefined)
 const searchAtom = Atom.family((asked: string) => {

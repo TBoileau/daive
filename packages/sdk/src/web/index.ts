@@ -57,6 +57,7 @@ export { hasRoomBeside, Workbench, WorkbenchForm, type WorkbenchProps } from "./
 export {
   abilitiesAtom,
   itemsAtom,
+  namedAtom,
   REACTIVITY,
   runnablesAtom,
   schemasAtom,

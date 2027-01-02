@@ -1,25 +1,16 @@
 import type { TemplateGiven } from "@daive/sdk/contracts/ui"
 import { defineWebPlugin, TemplateBox, useLoadable } from "@daive/sdk/web"
-import {
-  actionIconOf,
-  ComponentsMessages,
-  List,
-  Loadable,
-  Meter,
-  RelativeTime,
-  Row,
-} from "@daive/ui"
+import { actionIconOf, ComponentsMessages, Loadable, Meter } from "@daive/ui"
 import { Generic, Markdown } from "@daive/ui/content"
 import { useFormatters, useT, useText } from "@daive/ui/i18n/react"
-import { Inbox } from "lucide-react"
 import { core } from "../../shared/core.ts"
 import { CoreMessages } from "../../shared/messages.ts"
 import type { Quotas } from "../../shared/quotas.ts"
 import { TemplateMessages } from "../../shared/templateMessages.ts"
 import { waitingAtom } from "../home/client.ts"
+import { WaitingList } from "../home/WaitingList.tsx"
 import { useDrawnLimits } from "../quotas/Limits.tsx"
 import { quotasAtom } from "../quotas/quotas.ts"
-import { useApp } from "../shell/app.ts"
 import { Drawing } from "./Drawing.tsx"
 import { linkIn, momentOf } from "./momentOf.ts"
 
@@ -31,8 +22,6 @@ const useHead = ({ template }: Pick<TemplateGiven<unknown>, "template">, title =
 const Waiting = (props: TemplateGiven<unknown>) => {
   const t = useT(TemplateMessages)
   const core = useT(CoreMessages)
-  const text = useText()
-  const { names, icons } = useApp()
   const { state, value, retry } = useLoadable(waitingAtom)
   const head = useHead(props)
   const allOf = (waiting: NonNullable<typeof value>) =>
@@ -51,24 +40,10 @@ const Waiting = (props: TemplateGiven<unknown>) => {
       onRetry={retry}
     >
       {(waiting) => (
-        <List
+        <WaitingList
           variant="plain"
           aria-label={head.title}
           items={allOf(waiting).toSorted((a, b) => b.at - a.at)}
-          getKey={({ plugin, id }) => `${plugin}/${id}`}
-          renderRow={({ plugin, title, reason, href, at }) => {
-            const Icon = icons.get(plugin) ?? Inbox
-            const from = names.get(plugin)
-            return (
-              <Row
-                href={href}
-                leading={<Icon aria-hidden className="size-4 text-tertiary" />}
-                title={title}
-                meta={[from === undefined ? plugin : text(from), text(reason)]}
-                trailing={<RelativeTime at={at} />}
-              />
-            )
-          }}
         />
       )}
     </TemplateBox>

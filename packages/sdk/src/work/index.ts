@@ -38,6 +38,7 @@ export { EMPTY_HEAD, RunnableFile, RunnableHead, TOOL_NAME } from "./runnableHea
 export {
   defineStore,
   fieldsOf,
+  ITEM_ID,
   infoOf,
   itemOf,
   itemsIn,
@@ -53,11 +54,15 @@ export {
 export { storeFieldsOf, storeValueOf } from "./storeFields.ts"
 export {
   conditionsOf,
+  filledBy,
   fillOf,
+  readSpaceView,
+  SPACES,
   StoreFilter,
   Subject,
   SubjectKindInfo,
   SubjectRef,
+  spaceView,
   subjectIdOf,
 } from "./subject.ts"
 export { templatesOfKind, templatesOfStore } from "./templates.ts"

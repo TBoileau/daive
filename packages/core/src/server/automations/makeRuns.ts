@@ -50,6 +50,8 @@ interface RunParts {
   readonly settings: Effect.Effect<ValuesOf<typeof automations.settings>>
   /** Says that they changed. They do so at each step, which is nothing to what only names one. */
   readonly publish: Effect.Effect<void>
+  /** What one cost, in dollars, and who started it. */
+  readonly spent: (by: Starter, cost: number) => Effect.Effect<void>
   /** Once it is over, whatever became of it. */
   readonly leave: (at: Station) => Effect.Effect<void>
 }
@@ -80,6 +82,8 @@ const asksOf = (runs: ReadonlyArray<Run>): ReadonlyArray<WaitingItem> =>
       reason: about,
       href: runHref(run.id),
       at,
+      from: { name: run.name, href: runHref(run.id) },
+      ...(run.item === null ? {} : { item: { store: run.item.store, id: run.item.id } }),
     })),
   )
 
@@ -110,6 +114,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
   stores,
   settings,
   publish,
+  spent,
   leave,
 }: RunParts) {
   const { rules } = permissions
@@ -361,6 +366,7 @@ export const makeRuns = Effect.fn("makeRuns")(function* ({
         ])
       }),
       say: say(run),
+      spent: (cost) => spent(asks.by, cost),
     })
   })
 

@@ -1,6 +1,11 @@
 import { Schema } from "effect"
 import { Text } from "../i18n/index.ts"
-import { inputKey, type TemplateInput } from "../plugin/template.ts"
+import {
+  inputKey,
+  type TemplateInfo,
+  type TemplateInput,
+  type TemplateValues,
+} from "../plugin/template.ts"
 import { type Condition, Conditions } from "./condition.ts"
 
 /** A kind of thing a space can be about, whoever brings it. */
@@ -48,22 +53,35 @@ export const conditionsOf = (id: string): ReadonlyArray<Condition> =>
     values: [value],
   }))
 
+/** The plugin of the spaces: what they hold is asked again when it says that it changed. */
+export const SPACES = "spaces"
+
+const OF_SPACE = "@space/"
+/** The view of what a space holds in a store. Nobody writes it: it changes with the space. */
+export const spaceView = (space: string, store: string) =>
+  `${OF_SPACE}${encodeURIComponent(space)}/${store}`
+/** The space and the store of such a view; `null` for any other. */
+export const readSpaceView = (view: string) => {
+  if (!view.startsWith(OF_SPACE)) return null
+  const [space = "", store = ""] = view.slice(OF_SPACE.length).split("/")
+  return { space: decodeURIComponent(space), store }
+}
+
+/** What a place knows, and gives to all it shows. */
+interface Said {
+  /** The space it is. */
+  readonly id: string
+  /** What its subjects hold. */
+  readonly about: ReadonlyArray<StoreFilter>
+  /** What I answered once, by `inputKey`. */
+  readonly answers: Readonly<Record<string, Schema.Json>>
+}
+
 /**
  * What a place gives a template for `input`: what it is about when that says one thing, else what I
- * answered once. `null` when neither does.
+ * answered once. A view that nobody said is that of what it holds. `null` when nothing says it.
  */
-export const fillOf = (
-  input: TemplateInput,
-  {
-    about,
-    answers,
-  }: {
-    /** What its subjects hold. */
-    readonly about: ReadonlyArray<StoreFilter>
-    /** By `inputKey`. */
-    readonly answers: Readonly<Record<string, Schema.Json>>
-  },
-): Schema.Json | null => {
+export const fillOf = (input: TemplateInput, { id, about, answers }: Said): Schema.Json | null => {
   if (input.kind === "value") {
     const said = new Set(
       about
@@ -76,5 +94,27 @@ export const fillOf = (
     if (only !== undefined && said.size === 1) return only
   }
   const key = inputKey(input)
-  return key === null ? null : (answers[key] ?? null)
+  const answer = key === null ? undefined : answers[key]
+  return answer ?? (input.kind === "view" ? spaceView(id, input.store) : null)
+}
+
+/**
+ * All a template is given in such a place: what was chosen for it, then what the place says. What
+ * neither says, and the template needs, is `missing`.
+ */
+export const filledBy = (
+  said: Said,
+  { inputs }: Pick<TemplateInfo, "inputs">,
+  values: TemplateValues,
+) => {
+  const given: Record<string, TemplateValues[string]> = {}
+  const missing: Array<string> = []
+  for (const [name, input] of Object.entries(inputs)) {
+    const value = values[name] ?? fillOf(input, said)
+    if (value !== null) given[name] = value
+    else if (inputKey(input) !== null && !("optional" in input && input.optional === true)) {
+      missing.push(name)
+    }
+  }
+  return { given, missing }
 }

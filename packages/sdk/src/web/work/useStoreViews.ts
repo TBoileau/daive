@@ -6,7 +6,9 @@ import {
   type Condition,
   Conditions,
   fieldsOf,
+  ITEM_ID,
   itemsIn,
+  readSpaceView,
   type Store,
   saidOf,
   type View,
@@ -22,6 +24,8 @@ const readKept = Schema.decodeUnknownOption(Kept)
 const writeKept = Schema.encodeSync(Kept)
 const NONE: ReadonlyArray<View> = []
 const UNFILTERED: ReadonlyArray<Condition> = []
+
+const isOfSpace = ({ field }: Condition) => field === ITEM_ID.name
 
 const inAddress = (query: URLSearchParams) => ({
   view: query.get("view") ?? "",
@@ -39,8 +43,16 @@ export const useStoreViews = <Item>(
   const save = useRun(saveViewAtom)
   const remove = useRun(removeViewAtom)
   const views = useMemo(
-    () => [...viewsOf(store), ...saved.filter((view) => view.store === store.id && !view.builtIn)],
-    [store, saved],
+    () => [
+      ...viewsOf(store),
+      ...saved.filter(
+        (view) =>
+          view.store === store.id &&
+          // That of a space shows once something in it leads here.
+          (!view.builtIn || (readSpaceView(view.id) !== null && view.id === address.view)),
+      ),
+    ],
+    [store, saved, address.view],
   )
   const current = views.find(({ id }) => id === address.view) ?? views[0]
   const changed = useMemo(() => Option.getOrNull(readKept(address.filters)), [address.filters])
@@ -83,8 +95,10 @@ export const useStoreViews = <Item>(
       view: current?.id ?? "",
       onView: (view) => change({ view, filters: "" }),
       fields,
-      conditions,
-      onConditions: (next) => change({ filters: writeKept(next) }),
+      // What is in a space is not for me to write here: it stays, whatever I ask besides.
+      conditions: conditions.filter((one) => !isOfSpace(one)),
+      onConditions: (next) =>
+        change({ filters: writeKept([...conditions.filter(isOfSpace), ...next]) }),
       changed: changed !== null && JSON.stringify(changed) !== JSON.stringify(current?.conditions),
       onReset: () => change({ filters: "" }),
       onSave: async (id) => {

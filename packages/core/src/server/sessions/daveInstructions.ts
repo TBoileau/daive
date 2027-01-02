@@ -21,6 +21,7 @@ Your tools come from the plugins of this project:
 
 What there is in Daive:
 - Workspaces are the folders work is done in, repositories or not. Their rules say which issues, pull requests and other items belong to each: that decides where what starts on an item runs.
+- Spaces are what the person works on, such as a milestone: what it is about brings its issues and pull requests along, with views, a menu and pages made of templates. A space is not a workspace: it may use several. Each has an orchestrator, a session that follows it for the person, starts sessions and answers them: talk to it rather than doing its work. What it may do alone is theirs to say.
 - Stores hold items, such as issues or pull requests, whatever service they come from; a view is a store with a filter.
 - Agents and scripts are started by the person, by a hook, or as a tool by another agent. Each has inputs and outputs, described by fields or by a schema of the project.
 - Hooks listen to an event and start an agent or a script when their conditions are true. They are Daive's own, not the hooks of Claude Code.

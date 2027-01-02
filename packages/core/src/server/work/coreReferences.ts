@@ -1,7 +1,7 @@
 import { literal } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
 import { foundIn, quoted, type ReferenceKind, serveReferences } from "@daive/sdk/server"
-import { viewHref } from "@daive/sdk/work"
+import { readSpaceView, viewHref } from "@daive/sdk/work"
 import { Effect } from "effect"
 import { hookHref, type Run, runHref, stateOf } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
@@ -9,6 +9,8 @@ import { schemaHref } from "../../shared/data.ts"
 import { DataMessages } from "../../shared/dataMessages.ts"
 import { sessionHref, type ThreadEntry } from "../../shared/sessions.ts"
 import { SessionsMessages } from "../../shared/sessionsMessages.ts"
+import { spaceHref } from "../../shared/spaces.ts"
+import { SpacesMessages } from "../../shared/spacesMessages.ts"
 import { workspaceHref } from "../../shared/work.ts"
 import { WorkMessages } from "../../shared/workMessages.ts"
 import type { EventsOf } from "../automations/makeEvents.ts"
@@ -17,6 +19,7 @@ import type { Runs } from "../automations/makeRuns.ts"
 import type { Data } from "../data/makeData.ts"
 import type { Sessions } from "../sessions/makeSessions.ts"
 import { byShort, shortOf } from "../shortOf.ts"
+import type { Spaces } from "../spaces/makeSpaces.ts"
 import type { Stores } from "../work/makeStores.ts"
 import type { Workspaces } from "../work/Workspaces.ts"
 import type { MayRead } from "./mayRead.ts"
@@ -44,6 +47,7 @@ interface Parts {
   readonly hooks: Hooks
   readonly events: EventsOf
   readonly data: Data
+  readonly spaces: Spaces
   readonly stores: Stores
   readonly mayRead: MayRead
 }
@@ -107,6 +111,27 @@ const kindsOf = (parts: Parts): ReadonlyArray<ReferenceKind> => {
         Effect.map(workspaces.find(id), ({ name, path, kind, remote, defaultBranch, rules }) =>
           json({ id, name, path, kind, remote, defaultBranch, rules }),
         ),
+    },
+    {
+      ...{ prefix: "space", name: SpacesMessages.text("space"), icon: "orbit" },
+      all: Effect.map(parts.spaces.files, ({ found }) =>
+        found.map(({ id, value }) => ({
+          ...{ ...PLAIN, id, title: value.name, href: spaceHref(id) },
+        })),
+      ),
+      read: Effect.fnUntraced(function* (id) {
+        const { value } = yield* parts.spaces.find(id)
+        const { name, subjects, views, pages } = value
+        const items = [...(yield* parts.spaces.members.of(value)).values()]
+        for (const store of new Set(items.map((one) => one.store))) {
+          yield* parts.mayRead(store, "list")
+        }
+        return [
+          json({ id, name, subjects, views, pages: pages.map(({ id, name }) => ({ id, name })) }),
+          `It holds ${items.length}:`,
+          quoted(items.map((one) => `${one.store} ${one.id}: ${one.title}`).join("\n")),
+        ].join("\n")
+      }),
     },
     {
       ...{ prefix: "hook", name: AutomationsMessages.text("oneHook"), icon: "webhook" },
@@ -184,7 +209,8 @@ const viewsIn = (stores: Stores): ReferenceKind["all"] =>
     const infos = new Map((yield* stores.all).map((info) => [info.id, info]))
     return (yield* stores.views).flatMap(({ id, store, name }) => {
       const info = infos.get(store)
-      return info === undefined
+      // That of a space is cited by its space.
+      return info === undefined || readSpaceView(id) !== null
         ? []
         : [
             {
@@ -201,7 +227,11 @@ const saidIn = (entry: ThreadEntry): ReadonlyArray<string> => {
     case "me":
       return [`## The person\n\n${quoted(entry.text)}`]
     case "told":
-      return [`## From @${entry.from.type}/${entry.from.id}\n\n${quoted(entry.text)}`]
+      return [
+        entry.from.type === "daive"
+          ? `## From Daive\n\n${quoted(entry.text)}`
+          : `## From @${entry.from.type}/${entry.from.id}\n\n${quoted(entry.text)}`,
+      ]
     case "claude":
       return [`## Claude\n\n${quoted(entry.text)}`]
     case "tool":

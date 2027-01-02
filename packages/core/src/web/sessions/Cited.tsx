@@ -10,11 +10,10 @@ import {
 } from "@daive/ui"
 import { useText } from "@daive/ui/i18n/react"
 import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react"
-import type { ThreadEntry } from "../../shared/sessions.ts"
 import type { Cited } from "../../shared/work.ts"
 import { useApp } from "../shell/app.ts"
 import { routeAt } from "../shell/routes.ts"
-import { citedAtom, citedIn } from "./references.ts"
+import { citedAtom } from "./references.ts"
 
 interface Opened {
   readonly written: string | null
@@ -41,15 +40,16 @@ const CitedChip = ({ cited }: { readonly cited: Cited }) => {
 
 const ChipsContext = createContext<ReadonlyMap<string, ReactNode>>(new Map())
 
-/** Gives a conversation the names of all it points at. */
+/** Gives what is under it the names of all it points at. */
 export const WithNames = ({
-  entries,
+  cited,
   children,
 }: {
-  readonly entries: ReadonlyArray<ThreadEntry>
+  /** As `citedIn` gives it. */
+  readonly cited: string
   readonly children: ReactNode
 }) => {
-  const { value } = useLoadable(citedAtom(citedIn(entries)))
+  const { value } = useLoadable(citedAtom(cited))
   const [known, setKnown] = useState(value)
   // Another is asked for with one more in it: the names there are stay meanwhile.
   if (value !== undefined && value !== known) setKnown(value)

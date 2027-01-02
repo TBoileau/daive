@@ -12,6 +12,7 @@ import {
   Globe,
   ListTodo,
   MessageCircle,
+  Orbit,
   Play,
   Plug,
   Search,
@@ -22,6 +23,7 @@ import {
   Zap,
 } from "lucide-react"
 import { SessionsMessages } from "../../shared/sessionsMessages.ts"
+import { SpacesMessages } from "../../shared/spacesMessages.ts"
 import {
   sentenceOf,
   TOOL_GROUPS,
@@ -66,6 +68,31 @@ type OwnWords =
   | "toolDraw"
   | "toolStop"
 
+/** What only the orchestrator of a space does: `daive.space.track`. */
+const OF_SPACE: Readonly<Record<string, OfSpaceWords>> = {
+  look: "toolLook",
+  start: "toolStart",
+  answer: "toolAnswer",
+  hand_over: "toolHandOver",
+  ask: "toolAsk",
+  catalog: "toolCatalog",
+  show: "toolShow",
+  hide: "toolHide",
+  track: "toolTrack",
+  decided: "toolDecided",
+}
+type OfSpaceWords =
+  | "toolLook"
+  | "toolStart"
+  | "toolAnswer"
+  | "toolHandOver"
+  | "toolAsk"
+  | "toolCatalog"
+  | "toolShow"
+  | "toolHide"
+  | "toolTrack"
+  | "toolDecided"
+
 const groupOf = (tool: string) =>
   TOOL_GROUPS.find((group) => (TOOLS[group] as ReadonlyArray<string>).includes(tool))
 
@@ -86,6 +113,8 @@ export const useToolLook = () => {
           ? named(SessionsMessages.text("showsPage"), Sparkles)
           : named(SessionsMessages.text(own.words), own.icon)
       }
+      const ofSpace = plugin === "space" ? OF_SPACE[request] : undefined
+      if (ofSpace !== undefined) return named(SpacesMessages.text(ofSpace), Orbit)
       return named({ literal: sentenceOf(request) }, icons.get(plugin) ?? Sparkles)
     }
     const action = actions?.find(({ id }) => id === tool)

@@ -19,9 +19,15 @@ export const SessionRequests = ({ session }: { readonly session: Session }) => {
 }
 
 /** How far “always” goes. What it is about is named by the server, but for what is done here. */
-const ALWAYS = { start: "alwaysStart", this: "alwaysThis", here: "alwaysHere" } as const
+const ALWAYS = {
+  start: "alwaysStart",
+  this: "alwaysThis",
+  here: "alwaysHere",
+  space: "alwaysSpace",
+} as const
 
-const Request = ({
+/** One thing it waits for, with its buttons. */
+export const Request = ({
   session,
   request,
 }: {
