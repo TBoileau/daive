@@ -40,12 +40,16 @@ describe("the catalog of templates", () => {
         ),
       )
       let on = true
+      let turned: Promise<unknown> = Promise.resolve()
       // Again until it listens.
       const turning = setInterval(() => {
         on = !on
-        void ask(url, core, (client) => client.TurnPlugin({ plugin: "notes", on }))
+        const next = { plugin: "notes", on }
+        turned = turned.then(() => ask(url, core, (client) => client.TurnPlugin(next)))
       }, 200)
       assert.include(await told.finally(() => clearInterval(turning)), "work")
+      // Nothing is asked any more when it stops.
+      await turned
     }))
 
   it("says what a template cannot be shown with, and gives the ids that do not change", () =>
