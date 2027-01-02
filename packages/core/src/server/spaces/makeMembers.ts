@@ -1,6 +1,12 @@
 import type { Contracts } from "@daive/sdk/server"
 import { subjectContract } from "@daive/sdk/server"
-import type { ItemRef, StoreFilter, StoreItem, SubjectRef } from "@daive/sdk/work"
+import {
+  type ItemRef,
+  readSpaceView,
+  type StoreFilter,
+  type StoreItem,
+  type SubjectRef,
+} from "@daive/sdk/work"
 import { Effect } from "effect"
 import type { Space, SpaceItem } from "../../shared/spaces.ts"
 import type { Stores } from "../work/makeStores.ts"
@@ -76,6 +82,8 @@ export const makeMembers = ({
         add((yield* read(store, { conditions })).map(found(store, "subject")))
       }
       for (const { store, view } of views) {
+        // What a space holds is never told by what a space holds: it would have no end.
+        if (readSpaceView(view) !== null) continue
         add((yield* read(store, { view })).map(found(store, "view")))
       }
       const held = [...members.values()]

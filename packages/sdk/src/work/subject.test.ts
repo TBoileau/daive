@@ -1,6 +1,13 @@
 import { assert, describe, it } from "vitest"
 import { missingIn, type WaitingAsk } from "../plugin/index.ts"
-import { conditionsOf, fillOf, type StoreFilter, subjectIdOf } from "./index.ts"
+import {
+  conditionsOf,
+  fillOf,
+  readSpaceView,
+  type StoreFilter,
+  spaceView,
+  subjectIdOf,
+} from "./index.ts"
 
 const text = (literal: string) => ({ literal })
 const beta: StoreFilter = {
@@ -27,9 +34,19 @@ describe("what a space gives a template", () => {
 
   it("is what it is about, before what I answered", () => {
     const answers = { "value issues.issues milestone": "Launch", "reference github-user": "ada" }
-    assert.strictEqual(fillOf(milestone, { about: [beta], answers }), "Beta=1")
-    assert.strictEqual(fillOf(milestone, { about: [], answers }), "Launch")
-    assert.strictEqual(fillOf(user, { about: [beta], answers }), "ada")
+    assert.strictEqual(fillOf(milestone, { id: "beta", about: [beta], answers }), "Beta=1")
+    assert.strictEqual(fillOf(milestone, { id: "beta", about: [], answers }), "Launch")
+    assert.strictEqual(fillOf(user, { id: "beta", about: [beta], answers }), "ada")
+  })
+
+  it("is the view of what it holds, until I say another", () => {
+    const view = { kind: "view", store: "issues.issues", label: text("View") } as const
+    const own = spaceView("a/b", "issues.issues")
+    assert.strictEqual(fillOf(view, { id: "a/b", about: [], answers: {} }), own)
+    assert.deepStrictEqual(readSpaceView(own), { space: "a/b", store: "issues.issues" })
+    const answers = { "view issues.issues": "urgent" }
+    assert.strictEqual(fillOf(view, { id: "a/b", about: [], answers }), "urgent")
+    assert.isNull(readSpaceView("urgent"))
   })
 
   it("is nothing when several would do, or when it is a choice of the template", () => {
@@ -37,11 +54,11 @@ describe("what a space gives a template", () => {
       { field: "milestone", operator: "is", values: ["Beta", "Launch"] },
     ]
     const launch = { ...beta, conditions: conditionsOf("milestone=Launch") }
-    assert.isNull(fillOf(milestone, { about: [beta, launch], answers: {} }))
+    assert.isNull(fillOf(milestone, { id: "beta", about: [beta, launch], answers: {} }))
     const about = [{ store: "issues.issues", conditions: either }]
-    assert.isNull(fillOf(milestone, { about, answers: {} }))
+    assert.isNull(fillOf(milestone, { id: "beta", about, answers: {} }))
     const choice = { kind: "toggle", label: text("Closed too"), initial: false } as const
-    assert.isNull(fillOf(choice, { about: [], answers: {} }))
+    assert.isNull(fillOf(choice, { id: "beta", about: [], answers: {} }))
   })
 })
 

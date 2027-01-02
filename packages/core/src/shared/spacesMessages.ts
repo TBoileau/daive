@@ -42,6 +42,7 @@ export const SpacesMessages = defineMessages("spaces", {
     homePage: "Home",
     orchestrator: "Orchestrator",
     settings: "Settings",
+    settingsOf: (p: { name: string }) => `Settings of ${p.name}`,
     leave: "Leave the space",
 
     stepAbout: "What it is about",
@@ -112,6 +113,11 @@ export const SpacesMessages = defineMessages("spaces", {
       "Place what I want in sight: the space fills each template with what it is about.",
     misses: (p: { what: string }) => `I have to say once: ${p.what}.`,
     sayWhich: "Say which",
+    inSpace: (p: { name: string }) => `In ${p.name}`,
+    saveFirst: "Save the space first, or discard what changed in it.",
+    saidTitle: "What I said once",
+    saidHint: "Its templates are filled with it, on all its pages.",
+    changeSaid: (p: { what: string }) => `Change ${p.what}`,
     saidOnce: (p: { space: string }) => `I say it once, for all the pages of ${p.space}.`,
 
     orders: "What it may do",

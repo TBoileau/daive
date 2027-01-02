@@ -15,7 +15,7 @@ import {
   type TemplateInput,
   type TemplateValues,
 } from "../../plugin/index.ts"
-import type { Reference, View } from "../../work/index.ts"
+import { type Reference, readSpaceView, type View } from "../../work/index.ts"
 import { SdkMessages } from "../messages.ts"
 import { useLoadable, useRun } from "../query.ts"
 import {
@@ -34,13 +34,14 @@ interface Known {
   readonly text: (words: Text) => string
   readonly everyItem: string
   readonly views: ReadonlyArray<View>
+  readonly given: TemplateValues
 }
 
 /** The field of each input; plain data has none, for nobody types it. */
 const fieldOf = (
   name: string,
   input: TemplateInput,
-  { text, everyItem, views }: Known,
+  { text, everyItem, views, given }: Known,
 ): ReadonlyArray<FieldDescriptor> => {
   if (input.kind === "content") return []
   if (input.kind !== "reference" && input.kind !== "view" && input.kind !== "value") {
@@ -62,7 +63,11 @@ const fieldOf = (
       options: [
         ...(input.optional === true ? [{ value: "", label: everyItem }] : []),
         ...views
-          .filter(({ store }) => store === input.store)
+          // That of a space is offered in this space alone.
+          .filter(
+            ({ id, store }) =>
+              store === input.store && (readSpaceView(id) === null || id === given[name]),
+          )
           .map((view) => ({ value: view.id, label: text(view.name) })),
       ],
     },
@@ -117,7 +122,7 @@ export const TemplateForm = ({
         title={text(template.name)}
         description={description ?? text(template.description)}
         fields={inputs.flatMap(([name, input]) =>
-          fieldOf(name, input, { text, everyItem: t("everyItem"), views }),
+          fieldOf(name, input, { text, everyItem: t("everyItem"), views, given }),
         )}
         values={{ ...initial, ...given }}
         submitLabel={submitLabel}

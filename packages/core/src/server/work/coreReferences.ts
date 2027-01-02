@@ -1,7 +1,7 @@
 import { literal } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
 import { foundIn, quoted, type ReferenceKind, serveReferences } from "@daive/sdk/server"
-import { viewHref } from "@daive/sdk/work"
+import { readSpaceView, viewHref } from "@daive/sdk/work"
 import { Effect } from "effect"
 import { hookHref, type Run, runHref, stateOf } from "../../shared/automations.ts"
 import { AutomationsMessages } from "../../shared/automationsMessages.ts"
@@ -209,7 +209,8 @@ const viewsIn = (stores: Stores): ReferenceKind["all"] =>
     const infos = new Map((yield* stores.all).map((info) => [info.id, info]))
     return (yield* stores.views).flatMap(({ id, store, name }) => {
       const info = infos.get(store)
-      return info === undefined
+      // That of a space is cited by its space.
+      return info === undefined || readSpaceView(id) !== null
         ? []
         : [
             {

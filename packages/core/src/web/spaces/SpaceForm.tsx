@@ -1,5 +1,6 @@
 import type { useDraft } from "@daive/sdk/web"
 import { GuidedForm, storesAtom, useLoadable, viewsAtom } from "@daive/sdk/web"
+import { readSpaceView } from "@daive/sdk/work"
 import {
   actionIconOf,
   ButtonColorPicker,
@@ -78,13 +79,15 @@ export const SpaceForm = ({
   )
   const viewOptions = useMemo(
     () =>
-      (views ?? []).map(({ store, id, name }) => {
-        const info = stores?.find((one) => one.id === store)
-        return {
-          ...{ value: joined(store, id), label: text(name), icon: actionIconOf(info?.icon) },
-          meta: info === undefined ? store : text(info.name),
-        }
-      }),
+      (views ?? [])
+        .filter(({ id }) => readSpaceView(id) === null)
+        .map(({ store, id, name }) => {
+          const info = stores?.find((one) => one.id === store)
+          return {
+            ...{ value: joined(store, id), label: text(name), icon: actionIconOf(info?.icon) },
+            meta: info === undefined ? store : text(info.name),
+          }
+        }),
     [views, stores, text],
   )
   const nameIn = (options: typeof viewOptions, value: string) =>

@@ -1,12 +1,20 @@
 import { Atom } from "effect/reactivity"
-import { type ItemRef, type RunnableRef, WORK, WORKERS, workRpcs } from "../../work/index.ts"
+import {
+  type ItemRef,
+  type RunnableRef,
+  SPACES,
+  WORK,
+  WORKERS,
+  workRpcs,
+} from "../../work/index.ts"
 import { pluginClient } from "../client.ts"
 
 /** What any page asks the core about the work it shows. */
 export const work = pluginClient({ id: WORK, rpcs: workRpcs })
 
 export const storesAtom = work.query("ListStores", undefined)
-export const viewsAtom = work.query("ListViews", undefined)
+/** Those of the spaces change with what is in them. */
+export const viewsAtom = work.query("ListViews", undefined, { reactivityKeys: [WORK, SPACES] })
 export const templatesAtom = work.query("ListTemplates", undefined)
 export const workspacesAtom = work.query("ListWorkspaces", undefined)
 export const runnablesAtom = work.query("ListRunnables", undefined)

@@ -21,19 +21,22 @@ const about = [
 
 describe("what a space gives a template", () => {
   it("is what it is about, then what I answered, and the rest is asked", () => {
-    assert.deepStrictEqual(filledBy({ about, answers: {} }, info, {}), {
+    assert.deepStrictEqual(filledBy({ id: "beta", about, answers: {} }, info, {}), {
       given: { milestone: "Beta" },
       missing: ["note"],
     })
     const answers = { "reference note": "7" }
-    assert.deepStrictEqual(filledBy({ about, answers }, info, {}), {
+    assert.deepStrictEqual(filledBy({ id: "beta", about, answers }, info, {}), {
       given: { milestone: "Beta", note: "7" },
       missing: [],
     })
   })
 
   it("leaves what I chose for this place alone", () => {
-    const { given } = filledBy({ about, answers: {} }, info, { milestone: "Later", note: "1" })
+    const { given } = filledBy({ id: "beta", about, answers: {} }, info, {
+      milestone: "Later",
+      note: "1",
+    })
     assert.deepStrictEqual(given, { milestone: "Later", note: "1" })
   })
 })

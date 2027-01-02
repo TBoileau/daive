@@ -13,6 +13,7 @@ import {
 import {
   HomeCell,
   ItemRef,
+  SPACES,
   StoreFilter,
   Subject,
   SubjectKindInfo,
@@ -190,6 +191,10 @@ export const SpaceState = Schema.Struct({
   spent: Schema.Struct({ used: Schema.Number, resetsAt: Schema.NullOr(Schema.Number) }),
   /** What its orchestrator was not told yet. */
   news: Schema.Array(News),
+  /** What it was told and may not have read yet: it is told again if Daive stops before. */
+  told: Schema.optionalKey(Schema.Array(News)),
+  /** What it waits for me to let it do, by a key: its tools. */
+  waits: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   questions: Schema.Array(OwnQuestion),
   templates: Schema.Array(DeskTemplate),
   tracking: Schema.NullOr(Tracking),
@@ -270,7 +275,7 @@ export const SpaceItem = Schema.Struct({
 })
 export type SpaceItem = typeof SpaceItem.Type
 
-export const SPACES = "spaces"
+export { SPACES }
 export const spaceHref = (id: string, page: string = HOME_PAGE) =>
   page === HOME_PAGE
     ? `/spaces/${encodeURIComponent(id)}`

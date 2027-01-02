@@ -117,14 +117,21 @@ export const fieldsOf = <Item>(
     }
   })
 
+/** The field of no store that every item has: what it is known by. What a space holds is told so. */
+export const ITEM_ID: StoreField = { name: "@id", label: { literal: "" }, type: "choice" }
+
 /** The items of which every condition is true. */
 export const itemsIn = <Item>(
-  store: Pick<Store<Item>, "fields">,
+  store: Pick<Store<Item>, "fields"> & Partial<Pick<Store<Item>, "item">>,
   items: ReadonlyArray<Item>,
   conditions: ReadonlyArray<Condition>,
   now: number,
 ): ReadonlyArray<Item> => {
-  const isOne = matcherOf(store.fields, conditions, now)
+  const fields = [
+    ...store.fields,
+    { ...ITEM_ID, read: (item: Item) => store.item?.(item).id ?? null },
+  ]
+  const isOne = matcherOf(fields, conditions, now)
   return items.filter((item) => isOne((field) => field.read(item)))
 }
 

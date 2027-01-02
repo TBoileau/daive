@@ -6,7 +6,14 @@ import {
   openJsonFiles,
   subjectContract,
 } from "@daive/sdk/server"
-import { filledBy, type Subject } from "@daive/sdk/work"
+import {
+  filledBy,
+  ITEM_ID,
+  readSpaceView,
+  type Subject,
+  spaceView,
+  type View,
+} from "@daive/sdk/work"
 import { Effect, Schema } from "effect"
 import {
   type ComposedSpace,
@@ -14,9 +21,11 @@ import {
   ORCHESTRATOR_PAGE,
   OWN_PAGES,
   Space,
+  type SpaceItem,
   type SpacePage,
   SpaceState,
 } from "../../shared/spaces.ts"
+import { SpacesMessages } from "../../shared/spacesMessages.ts"
 import { keyedLock } from "../keyedLock.ts"
 import { gridOf, type Placed } from "../work/grid.ts"
 import type { Stores } from "../work/makeStores.ts"
@@ -90,7 +99,7 @@ export const makeSpaces = Effect.fn("makeSpaces")(function* ({
   ) {
     const { answers } = yield* stateOf(id)
     const about = yield* members.heldBy(space.subjects)
-    return filledBy({ about, answers }, template, values)
+    return filledBy({ id, about, answers }, template, values)
   })
   /**
    * A template and what was chosen for it alone. What the space says is not kept with it: it
@@ -112,7 +121,10 @@ export const makeSpaces = Effect.fn("makeSpaces")(function* ({
           return { template, inputs: askedBy(template, values) }
         }
         const { inputs } = yield* templates.check(asked, { ...given, ...values })
-        const chosen = Object.entries(inputs).filter(([name]) => (values[name] ?? null) !== null)
+        const chosen = Object.entries(inputs)
+          .filter(([name]) => (values[name] ?? null) !== null)
+          // All the items of a store: without it, the space would say its own.
+          .map(([name, value]) => [name, values[name] === "" ? "" : value])
         return { template, inputs: Object.fromEntries(chosen) }
       })
 
@@ -155,7 +167,47 @@ export const makeSpaces = Effect.fn("makeSpaces")(function* ({
     }
   }
   const checkViews = (views: Space["views"]) =>
-    Effect.forEach(views, ({ store, view }) => stores.view(store, view), { discard: true })
+    Effect.forEach(
+      views,
+      ({ store, view }) =>
+        readSpaceView(view) === null
+          ? stores.view(store, view)
+          : Failure.of("A space cannot be made of what a space holds."),
+      { discard: true },
+    )
+  const viewIn = (
+    { id, name }: { readonly id: string; readonly name: string },
+    store: string,
+    items: ReadonlyMap<string, SpaceItem>,
+  ): View => {
+    const ids = [...items.values()].flatMap((one) => (one.store === store ? [one.id] : []))
+    return {
+      ...{ id: spaceView(id, store), store, name: SpacesMessages.text("inSpace", { name }) },
+      // A condition without a value asks nothing: then none must be in it, not all of them.
+      conditions: [
+        { field: ITEM_ID.name, operator: "is", values: ids.length > 0 ? ids : ["@none"] },
+      ],
+      ...{ builtIn: true, version: null },
+    }
+  }
+  /** What each space holds in each store, as a view: what shows a store in a space shows this. */
+  const views = {
+    all: Effect.gen(function* () {
+      const read = members.reader()
+      const { found } = yield* files.all
+      const infos = yield* stores.all
+      const all = yield* Effect.forEach(found, ({ id, value }) =>
+        Effect.map(members.of(value, read), (items) =>
+          infos.map((store) => viewIn({ id, name: value.name }, store.id, items)),
+        ),
+      )
+      return all.flat()
+    }),
+    find: Effect.fnUntraced(function* (id: string, store: string) {
+      const { value } = yield* find(id)
+      return viewIn({ id, name: value.name }, store, yield* members.of(value))
+    }),
+  }
 
   return {
     files: files.all,
@@ -163,6 +215,7 @@ export const makeSpaces = Effect.fn("makeSpaces")(function* ({
     stateOf,
     edit,
     members,
+    views,
     subjects: Effect.gen(function* () {
       const kinds = yield* contracts.sources(subjectContract)
       const all = yield* Effect.forEach(kinds, (kind) =>
@@ -182,7 +235,7 @@ export const makeSpaces = Effect.fn("makeSpaces")(function* ({
       given: ComposedSpace,
     ) {
       yield* checkViews(given.views)
-      if (given.count.type === "view") yield* stores.view(given.count.store, given.count.view)
+      if (given.count.type === "view") yield* checkViews([given.count])
       if (id === null) {
         const made = yield* files.save(null, null, given.name, {
           ...settled(given, []),

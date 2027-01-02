@@ -1,7 +1,7 @@
 import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { DaiveConfig } from "@daive/sdk/config"
-import { RPC_PATH, type SettingsSpec } from "@daive/sdk/plugin"
+import { type Failure, RPC_PATH, type SettingsSpec } from "@daive/sdk/plugin"
 import {
   ClaudeFolders,
   Contracts,
@@ -13,7 +13,7 @@ import {
   templateContract,
   type Vault,
 } from "@daive/sdk/server"
-import { RUNS, WORK } from "@daive/sdk/work"
+import { RUNS, type View, WORK } from "@daive/sdk/work"
 import { Effect, Layer, Stream } from "effect"
 import { FetchHttpClient, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization } from "effect/rpc"
@@ -153,7 +153,14 @@ const serve = Effect.fn("serve")(function* (options: DaiveOptions) {
     Settings.use((settings) => Effect.succeed(settings.of(plugin).get))
 
   const keptData = yield* dataPart.with(makeData())
-  const stores = yield* workPart.with(makeStores(contracts))
+  const stores = yield* workPart.with(
+    makeStores(contracts, {
+      // Made below: they hold what is in the stores.
+      all: Effect.suspend((): Effect.Effect<ReadonlyArray<View>> => allSpaces.views.all),
+      find: (space, store) =>
+        Effect.suspend((): Effect.Effect<View, Failure> => allSpaces.views.find(space, store)),
+    }),
+  )
   const workspaces = yield* workPart.with(
     makeWorkspaces({
       ...{ projectFolder, contracts },
