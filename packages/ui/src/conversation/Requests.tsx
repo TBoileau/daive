@@ -1,6 +1,7 @@
 import { Check, CircleHelp, ListChecks, ShieldQuestion } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { cx, focusRing } from "../internal/cx.ts"
+import { InsteadForm } from "../internal/InsteadForm.tsx"
 import { useT } from "../internal/i18n.tsx"
 import { present } from "../internal/present.ts"
 import { ComponentsMessages } from "../messages.ts"
@@ -91,7 +92,6 @@ const Permission = ({
 }: PermissionRequestProps) => {
   const t = useT(ComponentsMessages)
   const [denying, setDenying] = useState(false)
-  const [instead, setInstead] = useState("")
   return (
     <Frame
       {...frame}
@@ -99,29 +99,13 @@ const Permission = ({
       title={title}
       actions={
         denying ? (
-          <form
-            className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              onDeny(instead.trim())
-            }}
-          >
-            <Input
-              // It takes the place of the button just pressed.
-              autoFocus
-              value={instead}
-              onChange={(event) => setInstead(event.target.value)}
-              placeholder={t("denyInstead")}
-              aria-label={t("denyInstead")}
-              className="min-w-48 flex-1"
-            />
-            <Button type="submit" variant="danger" pending={pending}>
-              {t("deny")}
-            </Button>
-            <Button variant="ghost" onClick={() => setDenying(false)}>
-              {t("cancel")}
-            </Button>
-          </form>
+          <InsteadForm
+            submit={t("deny")}
+            variant="danger"
+            pending={pending}
+            onSubmit={onDeny}
+            onCancel={() => setDenying(false)}
+          />
         ) : (
           <>
             <Button variant="success-solid" icon={Check} pending={pending} onClick={onAllow}>

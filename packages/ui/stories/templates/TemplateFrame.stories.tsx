@@ -10,6 +10,8 @@ import {
 } from "../../src/index.ts"
 import { SampleFrame } from "./samples.tsx"
 
+const onPin = fn()
+
 const meta = preview.meta({
   title: "Templates/TemplateFrame",
   component: TemplateFrame<ReadonlyArray<string>>,
@@ -49,6 +51,15 @@ Default.test("leads to the page that shows the same", async ({ canvas }) => {
     "href",
     "#issues",
   )
+})
+
+/** It stays; those that come and go have the same button, not pressed. */
+export const Pinned = meta.story({ args: { pin: { pinned: true, onChange: onPin } } })
+Pinned.test("is let go", async ({ canvas, userEvent }) => {
+  const pin = canvas.getByRole("button", { name: "Keep it here" })
+  await expect(pin).toHaveAttribute("aria-pressed", "true")
+  await userEvent.click(pin)
+  await expect(onPin).toHaveBeenCalledWith(false)
 })
 
 export const Loading = meta.story({ args: { state: { _tag: "Loading" } } })

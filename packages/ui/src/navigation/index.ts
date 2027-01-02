@@ -1,3 +1,4 @@
+export { MenuEditor, type MenuEditorProps, type MenuEntryOption } from "./MenuEditor.tsx"
 export {
   PageMenu,
   type PageMenuGroup,

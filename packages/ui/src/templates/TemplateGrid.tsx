@@ -250,14 +250,14 @@ export const TemplateGrid = ({
                           icon={ArrowUp}
                           size="sm"
                           data-part={`up:${id}`}
-                          label={t("gridUp", { name })}
+                          label={t("moveUpNamed", { name })}
                           onClick={() => swap(id, -1)}
                         />
                         <IconButton
                           icon={ArrowDown}
                           size="sm"
                           data-part={`down:${id}`}
-                          label={t("gridDown", { name })}
+                          label={t("moveDownNamed", { name })}
                           onClick={() => swap(id, 1)}
                         />
                       </>

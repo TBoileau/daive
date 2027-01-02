@@ -19,6 +19,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { createPortal } from "react-dom"
 import { cx, focusRing } from "../internal/cx.ts"
 import { useT } from "../internal/i18n.tsx"
 import { SILENT, sortableStyle } from "../internal/sortable.ts"
@@ -45,17 +46,23 @@ export interface BoardProps<T> {
   readonly nameOf: (item: T) => string
   /** What a card shows; the board draws its frame and its grip. */
   readonly renderCard: (item: T) => ReactNode
-  /** A card was dropped elsewhere: give the new `columns`, or the same ones to refuse the move. */
-  readonly onMove: (id: string, to: BoardPlace) => void
+  /**
+   * A card was dropped elsewhere: give the new `columns`, or the same ones to refuse the move.
+   * Without it, the cards stay where they are.
+   */
+  readonly onMove?: ((id: string, to: BoardPlace) => void) | undefined
   readonly "aria-label": string
   readonly className?: string | undefined
 }
 
-const CARD = "group/card relative rounded-xl border border-default bg-raised p-3 pr-8 text-body"
+const CARD = "group/card relative rounded-xl border border-default bg-raised p-3 text-body"
+/** Room for the grip, on its corner. */
+const MOVABLE = "pr-8"
 
 const Card = ({
   id,
   name,
+  movable,
   lifted,
   reduced,
   helpId,
@@ -66,6 +73,7 @@ const Card = ({
 }: {
   readonly id: string
   readonly name: string
+  readonly movable: boolean
   /** Lifted by the keys: drawn raised, where the arrows put it. */
   readonly lifted: boolean
   readonly reduced: boolean
@@ -76,7 +84,7 @@ const Card = ({
   readonly children: ReactNode
 }) => {
   const t = useT(ComponentsMessages)
-  const sortable = useSortable({ id, ...(reduced ? { transition: null } : {}) })
+  const sortable = useSortable({ id, disabled: !movable, ...(reduced ? { transition: null } : {}) })
   return (
     <li
       ref={sortable.setNodeRef}
@@ -86,36 +94,39 @@ const Card = ({
       style={sortableStyle(sortable)}
       className={cx(
         CARD,
-        "cursor-grab touch-manipulation shadow-xs hover:border-strong",
+        "shadow-xs",
+        movable && cx(MOVABLE, "cursor-grab touch-manipulation hover:border-strong"),
         sortable.isDragging && "opacity-40",
         lifted && "border-accent! shadow-md ring-4 ring-focus/20",
       )}
     >
       {children}
-      <button
-        type="button"
-        data-grip={id}
-        aria-label={t("boardHandle", { name })}
-        aria-describedby={helpId}
-        aria-pressed={lifted}
-        onKeyDown={onKeyDown}
-        onKeyUp={(event) => {
-          // Firefox clicks on the way up of the space bar, which has already been heard.
-          if (event.key === " ") event.preventDefault()
-        }}
-        onClick={(event) => {
-          // No pointer behind it: a screen reader or a voice command.
-          if (event.detail === 0) onPress()
-        }}
-        onBlur={onBlur}
-        className={cx(
-          "absolute top-2 right-1.5 flex size-6 cursor-grab touch-none items-center justify-center rounded-md text-tertiary opacity-0 transition-opacity duration-fast",
-          "group-hover/card:opacity-100 focus-visible:opacity-100 pointer-coarse:size-8 pointer-coarse:opacity-100",
-          focusRing,
-        )}
-      >
-        <GripVertical aria-hidden className="size-4" />
-      </button>
+      {movable ? (
+        <button
+          type="button"
+          data-grip={id}
+          aria-label={t("boardHandle", { name })}
+          aria-describedby={helpId}
+          aria-pressed={lifted}
+          onKeyDown={onKeyDown}
+          onKeyUp={(event) => {
+            // Firefox clicks on the way up of the space bar, which has already been heard.
+            if (event.key === " ") event.preventDefault()
+          }}
+          onClick={(event) => {
+            // No pointer behind it: a screen reader or a voice command.
+            if (event.detail === 0) onPress()
+          }}
+          onBlur={onBlur}
+          className={cx(
+            "absolute top-2 right-1.5 flex size-6 cursor-grab touch-none items-center justify-center rounded-md text-tertiary opacity-0 transition-opacity duration-fast",
+            "group-hover/card:opacity-100 focus-visible:opacity-100 pointer-coarse:size-8 pointer-coarse:opacity-100",
+            focusRing,
+          )}
+        >
+          <GripVertical aria-hidden className="size-4" />
+        </button>
+      ) : null}
     </li>
   )
 }
@@ -230,7 +241,7 @@ export const Board = <T,>({
     setLift(null)
     if (to === null || from === null) return
     setSaid(t("boardDropped", { name: name(id), column: titleOf(to.column) }))
-    if (to.column !== from.column || to.index !== from.index) onMove(id, to)
+    if (to.column !== from.column || to.index !== from.index) onMove?.(id, to)
   }
   const cancel = (id: string) => {
     setLift(null)
@@ -351,6 +362,7 @@ export const Board = <T,>({
                     key={id}
                     id={id}
                     name={nameOf(item)}
+                    movable={onMove !== undefined}
                     lifted={lift?.via === "keys" && lift.id === id}
                     reduced={reduced}
                     helpId={helpId}
@@ -373,11 +385,17 @@ export const Board = <T,>({
           {said}
         </span>
       </div>
-      <DragOverlay dropAnimation={reduced ? null : { duration: 180, easing: "ease-out" }}>
-        {inAir === undefined ? null : (
-          <div className={cx(CARD, "rotate-2 cursor-grabbing shadow-lg")}>{renderCard(inAir)}</div>
-        )}
-      </DragOverlay>
+      {/* In the body: what has a filter would hold it, and draw it beside the pointer. */}
+      {createPortal(
+        <DragOverlay dropAnimation={reduced ? null : { duration: 180, easing: "ease-out" }}>
+          {inAir === undefined ? null : (
+            <div className={cx(CARD, MOVABLE, "rotate-2 cursor-grabbing shadow-lg")}>
+              {renderCard(inAir)}
+            </div>
+          )}
+        </DragOverlay>,
+        document.body,
+      )}
     </DndContext>
   )
 }
