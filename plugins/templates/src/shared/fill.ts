@@ -61,21 +61,31 @@ const written = (value: unknown): string =>
         ? JSON.stringify(value)
         : String(value)
 
-const fillParts = (parts: ReadonlyArray<Part>, scopes: ReadonlyArray<unknown>): string =>
+const fillParts = (
+  parts: ReadonlyArray<Part>,
+  scopes: ReadonlyArray<unknown>,
+  say: (text: string) => string,
+): string =>
   parts
     .map((part) => {
       if (part.type === "text") return part.text
       const value = readAt(scopes, part.path)
-      if (part.type === "value") return written(value)
+      if (part.type === "value") return say(written(value))
       if (Array.isArray(value)) {
-        return value.map((one) => fillParts(part.parts, [one, ...scopes])).join("")
+        return value.map((one) => fillParts(part.parts, [one, ...scopes], say)).join("")
       }
       const isThere = value !== undefined && value !== null && value !== false && value !== ""
-      return isThere ? fillParts(part.parts, [value, ...scopes]) : ""
+      return isThere ? fillParts(part.parts, [value, ...scopes], say) : ""
     })
     .join("")
 
-export const fill = (source: string, data: unknown) => fillParts(partsOf(source), [data])
+/**
+ * `plain`: what is put in is no Markdown, for others wrote it. The title of an issue would else
+ * bring a link of its own.
+ */
+export const fill = (source: string, data: unknown, { plain = false } = {}) =>
+  fillParts(partsOf(source), [data], plain ? asPlain : (text) => text)
+const asPlain = (text: string) => text.replace(/\s+/g, " ").replace(/[\\`*_[\]<>|~]/g, "\\$&")
 
 type Scope = ReadonlyArray<SchemaFields>
 

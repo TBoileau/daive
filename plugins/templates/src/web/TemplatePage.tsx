@@ -17,15 +17,14 @@ import {
 import {
   Badge,
   Button,
-  Card,
   DataList,
   Field,
   FormSection,
-  GroupLabel,
   IconPicker,
   Input,
   KindIcon,
   PageNotFound,
+  RadioGroup,
   SchemaFields,
   SplitPane,
   Switch,
@@ -33,14 +32,20 @@ import {
   toast,
 } from "@daive/ui"
 import { useT, useText } from "@daive/ui/i18n/react"
-import { Braces, Code, Eye, EyeOff, Settings2 } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { Schema } from "effect"
+import { Braces, Code, Eye, EyeOff, LayoutDashboard, Settings2 } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Catalog, EMPTY_CATALOG } from "../shared/catalog.ts"
 import { TemplatesMessages } from "../shared/messages.ts"
 import { pageHref } from "../shared/page.ts"
 import { KIND_ICONS, type ListedTemplate, type Template } from "../shared/template.ts"
+import { CatalogEditor } from "./CatalogEditor.tsx"
+import { CatalogSettings } from "./CatalogSettings.tsx"
 import { client, pagesAtom, templatesAtom } from "./client.ts"
 import { templateIcon } from "./look.ts"
+import { PreviewFrame } from "./PreviewFrame.tsx"
 import { SourceEditor } from "./SourceEditor.tsx"
+import { StorePreview } from "./StorePreview.tsx"
 import { TemplateView } from "./TemplateView.tsx"
 
 export const TemplatePage = ({ params }: PageProps) => {
@@ -76,6 +81,8 @@ const useSettled = <A,>(value: A, delay = 400) => {
 
 const templateOf = ({ id, file, version, ...template }: ListedTemplate): Template => template
 
+const isCatalog = Schema.is(Catalog)
+
 const TemplateEditor = ({ saved }: { readonly saved: ListedTemplate }) => {
   const t = useT(TemplatesMessages)
   const text = useText()
@@ -87,13 +94,20 @@ const TemplateEditor = ({ saved }: { readonly saved: ListedTemplate }) => {
   const [isPreviewed, setPreviewed] = useState(hasRoomBeside)
   const { value } = draft
   const change = (next: Partial<Template>) => draft.change({ ...value, ...next })
+  // What was said of the stores is still there when I come back to them.
+  const left = useRef(value.catalog)
+  if (value.catalog !== null) left.current = value.catalog
 
   const disabledReason =
     value.name.trim() === ""
       ? t("needsName")
-      : unread || !schemaIsWhole(value.fields)
-        ? t("needsFields")
-        : undefined
+      : value.catalog !== null
+        ? isCatalog(value.catalog)
+          ? undefined
+          : t("needsInputs")
+        : unread || !schemaIsWhole(value.fields)
+          ? t("needsFields")
+          : undefined
   const onSave = async () => {
     if (disabledReason !== undefined || save.pending || !draft.dirty) return
     // A field that is gone leaves nothing in the example.
@@ -107,7 +121,8 @@ const TemplateEditor = ({ saved }: { readonly saved: ListedTemplate }) => {
       toast({ tone: "warning", title: t("savedBroken", { reason: text(problem) }) })
     }
   }
-  const isCounted = value.fields.length > 0
+  const { catalog } = value
+  const count = catalog === null ? value.fields.length : catalog.reads.length
   return (
     <Workbench
       breadcrumb={[{ label: t("templates"), href: "/templates" }]}
@@ -127,7 +142,7 @@ const TemplateEditor = ({ saved }: { readonly saved: ListedTemplate }) => {
         { value: "code", label: t("code"), icon: Code },
         {
           ...{ value: "data", label: t("data"), icon: Braces },
-          ...(isCounted ? { count: value.fields.length } : {}),
+          ...(count > 0 ? { count } : {}),
         },
         { value: "about", label: t("settings"), icon: Settings2 },
       ]}
@@ -179,31 +194,46 @@ const TemplateEditor = ({ saved }: { readonly saved: ListedTemplate }) => {
                   />
                 </div>
                 <WorkbenchForm label={t("data")} shown={tab === "data"}>
-                  <FormSection
-                    id="data"
-                    variant="step"
-                    icon={Braces}
-                    title={t("dataTitle")}
-                    description={t("dataHint")}
-                  >
-                    <FieldsEditor
-                      key={draft.discards}
-                      aria-label={t("data")}
-                      empty={t("noField")}
-                      fields={value.fields}
-                      onChange={(fields) => change({ fields })}
-                      onUnread={setUnread}
+                  <FilledBy
+                    byStores={catalog !== null}
+                    onChange={(byStores) =>
+                      change({ catalog: byStores ? (left.current ?? EMPTY_CATALOG) : null })
+                    }
+                  />
+                  {catalog !== null ? (
+                    <CatalogEditor
+                      catalog={catalog}
+                      change={(next) => change({ catalog: { ...catalog, ...next } })}
                     />
-                  </FormSection>
-                  <FormSection
-                    id="example"
-                    variant="step"
-                    icon={Eye}
-                    title={t("exampleTitle")}
-                    description={t("exampleHint")}
-                  >
-                    <ExampleFields value={value} onChange={(example) => change({ example })} />
-                  </FormSection>
+                  ) : (
+                    <>
+                      <FormSection
+                        id="data"
+                        variant="step"
+                        icon={Braces}
+                        title={t("dataTitle")}
+                        description={t("dataHint")}
+                      >
+                        <FieldsEditor
+                          key={draft.discards}
+                          aria-label={t("data")}
+                          empty={t("noField")}
+                          fields={value.fields}
+                          onChange={(fields) => change({ fields })}
+                          onUnread={setUnread}
+                        />
+                      </FormSection>
+                      <FormSection
+                        id="example"
+                        variant="step"
+                        icon={Eye}
+                        title={t("exampleTitle")}
+                        description={t("exampleHint")}
+                      >
+                        <ExampleFields value={value} onChange={(example) => change({ example })} />
+                      </FormSection>
+                    </>
+                  )}
                 </WorkbenchForm>
                 <WorkbenchForm label={t("settings")} shown={tab === "about"}>
                   <FormSection
@@ -215,6 +245,21 @@ const TemplateEditor = ({ saved }: { readonly saved: ListedTemplate }) => {
                   >
                     <About value={value} saved={saved} change={change} />
                   </FormSection>
+                  {catalog === null ? null : (
+                    <FormSection
+                      id="catalog"
+                      variant="step"
+                      icon={LayoutDashboard}
+                      title={t("whereShown")}
+                      description={t("whereShownHint")}
+                    >
+                      <CatalogSettings
+                        id={saved.id}
+                        catalog={catalog}
+                        onChange={(next) => change({ catalog: next })}
+                      />
+                    </FormSection>
+                  )}
                 </WorkbenchForm>
               </div>
             ),
@@ -227,6 +272,30 @@ const TemplateEditor = ({ saved }: { readonly saved: ListedTemplate }) => {
         ]}
       />
     </Workbench>
+  )
+}
+
+/** Who gives it its data. */
+const FilledBy = ({
+  byStores,
+  onChange,
+}: {
+  readonly byStores: boolean
+  readonly onChange: (byStores: boolean) => void
+}) => {
+  const t = useT(TemplatesMessages)
+  return (
+    <RadioGroup
+      variant="cards"
+      columns={2}
+      aria-label={t("filledBy")}
+      value={byStores ? "stores" : "script"}
+      onChange={(next) => onChange(next === "stores")}
+      options={[
+        { value: "stores", label: t("byStores"), description: t("byStoresHint") },
+        { value: "script", label: t("byScript"), description: t("byScriptHint") },
+      ]}
+    />
   )
 }
 
@@ -253,10 +322,18 @@ const ExampleFields = ({
 
 /** What it looks like now, before it is saved. */
 const Preview = ({ value }: { readonly value: Template }) => {
+  const settled = useSettled(value)
+  return settled.catalog === null ? (
+    <ExamplePreview settled={settled} />
+  ) : (
+    <StorePreview value={settled} catalog={settled.catalog} />
+  )
+}
+
+const ExamplePreview = ({ settled }: { readonly settled: Template }) => {
   const t = useT(TemplatesMessages)
   const [isEmpty, setEmpty] = useState(false)
   const { value: named } = useLoadable(schemasAtom)
-  const settled = useSettled(value)
   const data = useMemo(
     () =>
       isEmpty
@@ -265,19 +342,15 @@ const Preview = ({ value }: { readonly value: Template }) => {
     [isEmpty, settled.fields, settled.example, named],
   )
   return (
-    <section aria-label={t("preview")} className="flex h-full min-h-0 min-w-0 flex-col">
-      <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-subtle px-3">
-        <GroupLabel>{t("preview")}</GroupLabel>
-        {value.kind === "view" ? (
+    <PreviewFrame
+      actions={
+        settled.kind === "view" ? (
           <Switch checked={isEmpty} label={t("previewWithout")} onChange={setEmpty} />
-        ) : null}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto bg-canvas p-5">
-        <Card>
-          <TemplateView template={settled} data={data} />
-        </Card>
-      </div>
-    </section>
+        ) : null
+      }
+    >
+      <TemplateView template={settled} data={data} />
+    </PreviewFrame>
   )
 }
 

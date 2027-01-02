@@ -1,4 +1,5 @@
 import type { SchemaFields } from "@daive/sdk/schema"
+import { STORE_STARTS } from "./storeStarters.ts"
 import { STARTERS, type Template } from "./template.ts"
 
 const text = (name: string, required = true) => ({
@@ -84,13 +85,16 @@ export default function Form({ data, running, run }: Props) {
 }
 `
 
-type Start = Pick<Template, "kind" | "fields" | "example" | "source" | "icon">
+type Start = Pick<Template, "kind" | "fields" | "example" | "catalog" | "source" | "icon">
 
 /** What a new template may start from: each works as it is. */
-export const STARTS: Readonly<Record<"view" | "list" | "form" | "text" | "report", Start>> = {
+export const STARTS: Readonly<
+  Record<"view" | "list" | "form" | "text" | "report" | keyof typeof STORE_STARTS, Start>
+> = {
+  ...STORE_STARTS,
   view: { kind: "view", icon: null, ...STARTERS.view },
   list: {
-    ...{ kind: "view", icon: "list-checks", source: LIST },
+    ...{ kind: "view", icon: "list-checks", source: LIST, catalog: null },
     fields: LIST_FIELDS,
     example: {
       title: "Checks",
@@ -102,13 +106,13 @@ export const STARTS: Readonly<Record<"view" | "list" | "form" | "text" | "report
     },
   },
   form: {
-    ...{ kind: "view", icon: "search", source: FORM },
+    ...{ kind: "view", icon: "search", source: FORM, catalog: null },
     fields: [text("answer")],
     example: { answer: "What the script answered." },
   },
   text: { kind: "text", icon: null, ...STARTERS.text },
   report: {
-    ...{ kind: "text", icon: "file-text" },
+    ...{ kind: "text", icon: "file-text", catalog: null },
     fields: [
       ...[text("title"), text("summary")],
       {

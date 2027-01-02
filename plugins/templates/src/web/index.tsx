@@ -6,7 +6,9 @@ import { LayoutTemplate, PanelsTopLeft } from "lucide-react"
 import { TemplatesMessages } from "../shared/messages.ts"
 import { PAGE_ICON, pageHref } from "../shared/page.ts"
 import { templates } from "../shared/plugin.ts"
+import { MINE } from "../shared/template.ts"
 import { pagesAtom, templatesAtom } from "./client.ts"
+import { Mine } from "./Mine.tsx"
 import { EditPage, NewPage } from "./PageEditor.tsx"
 import { PagePage } from "./PagePage.tsx"
 import { PagesPage } from "./PagesPage.tsx"
@@ -17,6 +19,7 @@ const words = TemplatesMessages.text
 
 export default defineWebPlugin(templates, {
   catalogs: [TemplatesMessages],
+  templates: { [MINE]: Mine },
   pages: [
     { path: "/", component: TemplatesPage, title: words("templates") },
     { path: "/pages", component: PagesPage, title: words("pages") },

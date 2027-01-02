@@ -11,14 +11,17 @@ import {
   Runner,
   runnableContract,
   serveReferences,
+  serveTemplates,
+  storeContract,
 } from "@daive/sdk/server"
 import { Clock, Effect, Exit, Result, Schema } from "effect"
+import { catalogProblem, fieldsIn } from "../shared/catalog.ts"
 import { unknownName } from "../shared/fill.ts"
 import { TemplatesMessages } from "../shared/messages.ts"
 import { misfits } from "../shared/misfits.ts"
 import { NOTHING, Page, Shown, TAKEN as TAKEN_PAGES } from "../shared/page.ts"
 import { templates } from "../shared/plugin.ts"
-import { type Template, templateHref } from "../shared/template.ts"
+import { infoOf, type Template, templateHref } from "../shared/template.ts"
 import { makeCompile } from "./compile.ts"
 import { openTemplates } from "./files.ts"
 import { readReactTypes } from "./reactTypes.ts"
@@ -48,13 +51,25 @@ export const answers = () =>
           })),
         ),
         read: Effect.fnUntraced(function* (id) {
-          const { file, kind, name, description, fields, source } = yield* foundIn(
+          const { file, kind, name, description, catalog, fields, source } = yield* foundIn(
             (yield* files.all).templates,
             id,
           )
-          const head = JSON.stringify({ id, file, kind, name, description, fields }, null, 2)
+          const head = JSON.stringify(
+            { id, file, kind, name, description, catalog, fields },
+            null,
+            2,
+          )
           return `${head}\n\n${source}`
         }),
+      })
+      yield* serveTemplates({
+        id: "templates",
+        all: Effect.map(files.all, ({ templates }) =>
+          templates.flatMap((one) =>
+            one.catalog === null ? [] : [infoOf(one.id, one, one.catalog)],
+          ),
+        ),
       })
       const compile = yield* makeCompile()
       const scope = yield* Effect.scope
@@ -62,7 +77,16 @@ export const answers = () =>
       const running = new Map<string, string | null>()
 
       /** Why a template cannot be shown; `null` when it can. */
-      const problemOf = Effect.fnUntraced(function* ({ kind, source, fields }: Template) {
+      const problemOf = Effect.fnUntraced(function* (template: Template) {
+        const { kind, source, catalog } = template
+        let { fields } = template
+        if (catalog !== null) {
+          const served = yield* contracts.sources(storeContract)
+          const stores = yield* Effect.forEach(served, ({ info }) => info)
+          const wrong = catalogProblem(catalog, stores)
+          if (wrong !== null) return wrong
+          fields = fieldsIn(catalog, stores)
+        }
         if (kind === "view") return (yield* compile(source)).problem
         // What a schema of the project names is not known here: the page reads it.
         if (refsOf(fields).length > 0) return null
@@ -77,7 +101,9 @@ export const answers = () =>
 
       /** What its script does not give that its template needs. */
       const missingIn = Effect.fnUntraced(function* ({ template, script }: Page) {
-        const { fields } = yield* files.find(template)
+        const { name, fields, catalog } = yield* files.find(template)
+        if (catalog !== null)
+          return yield* new Failure({ reason: words("filledByStores", { name }) })
         const kind = (yield* contracts.sources(runnableContract)).find(
           ({ id }) => id === script.kind,
         )
@@ -89,6 +115,15 @@ export const answers = () =>
         if (found.on.length > 0)
           return yield* new Failure({ reason: words("worksOnItem", { name: found.name }) })
         return misfits(found.outputs, fields)
+      })
+
+      /** Pages fill it with what their script gives: they would show nothing any more. */
+      const refuseShown = Effect.fnUntraced(function* (id: string) {
+        const users = (yield* pages.all).found.filter(({ value }) => value.template === id)
+        if (users.length > 0) {
+          const names = users.map(({ value }) => value.name).join(", ")
+          return yield* new Failure({ reason: words("usedByPages", { pages: names }) })
+        }
       })
 
       const settle = Effect.fnUntraced(function* (
@@ -109,24 +144,23 @@ export const answers = () =>
 
       return {
         ListTemplates: () => files.all,
-        SaveTemplate: Effect.fnUntraced(function* ({ id, was, template }) {
+        SaveTemplate: Effect.fnUntraced(function* ({ id, was, template: given }) {
+          // What the stores give is not described by hand.
+          const template = given.catalog === null ? given : { ...given, fields: [], example: {} }
           const example = readValue(template.fields, template.example)
           // What it says of a schema of the project is not known here: the page reads it.
           if (refsOf(template.fields).length === 0 && Result.isFailure(example)) {
             const { message } = example.failure
             return yield* new Failure({ reason: words("exampleWrong", { reason: message }) })
           }
+          if (id !== null && template.catalog !== null) yield* refuseShown(id)
           return {
             id: yield* files.save(id, was, template),
             problem: yield* problemOf(template),
           }
         }),
         RemoveTemplate: Effect.fnUntraced(function* ({ id }) {
-          const users = (yield* pages.all).found.filter(({ value }) => value.template === id)
-          if (users.length > 0) {
-            const names = users.map(({ value }) => value.name).join(", ")
-            return yield* new Failure({ reason: words("usedByPages", { pages: names }) })
-          }
+          yield* refuseShown(id)
           yield* files.remove(id)
         }),
         DrawView: ({ source }) => compile(source),

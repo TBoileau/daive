@@ -1,13 +1,14 @@
 import { literal } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
 import type { SchemaFields } from "@daive/sdk/schema"
-import { Runner, serveRunnables } from "@daive/sdk/server"
+import { Contracts, Runner, serveRunnables, templateContract } from "@daive/sdk/server"
 import { memoryFiles, pluginServices } from "@daive/sdk/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Deferred, Effect, Layer, type Schema } from "effect"
 import { RpcTest } from "effect/rpc"
 import type { Page } from "../shared/page.ts"
 import { templates } from "../shared/plugin.ts"
+import { STORE_STARTS } from "../shared/storeStarters.ts"
 import { STARTERS, type Template } from "../shared/template.ts"
 import { answers } from "./index.ts"
 
@@ -20,6 +21,7 @@ const text: Template = {
     kind: "text",
     fields: TOTAL,
     example: { total: 2 },
+    catalog: null,
   },
   source: "There are {{ total }} notes.\n",
 }
@@ -132,6 +134,54 @@ describe("a template", () => {
       assert.include(yield* problem({ ...view, source: "export default () => <p>" }), "(1:")
       const wrong = { ...text, example: { total: "two" } }
       yield* Effect.flip(ask.SaveTemplate({ id: null, was: null, template: wrong }))
+    }).pipe(Effect.scoped, Effect.provide(plugin())),
+  )
+})
+
+describe("a template of the catalog", () => {
+  const mine: Template = {
+    ...{ name: "Left", description: "", ...STORE_STARTS.digest },
+    catalog: { ...STORE_STARTS.digest.catalog, when: "To look.", insteadOf: "things.things.list" },
+  }
+  it.effect("is listed with those of the plugins, and keeps what it asks for in its file", () =>
+    Effect.gen(function* () {
+      const ask = yield* client
+      // What a hand left there is of no use once the stores fill it.
+      const given = { ...mine, example: { total: "two" } }
+      const { id, problem } = yield* ask.SaveTemplate({ id: null, was: null, template: given })
+      assert.strictEqual(id, "left")
+      // No plugin has the store it reads here: it is saved all the same.
+      assert.include(JSON.stringify(problem), "noStore")
+      assert.include(files.get("daive/templates/left.md"), "catalog:\n  when: To look.\n")
+      const [saved] = (yield* ask.ListTemplates()).templates
+      assert.deepInclude(saved, mine)
+      const [served] = yield* (yield* Contracts).sources(templateContract)
+      const [listed] = yield* served?.all ?? Effect.succeed([])
+      assert.deepInclude(listed, { id: "templates.left", when: "To look." })
+      assert.deepInclude(listed, {
+        draws: { plugin: "templates", name: "mine" },
+        insteadOf: "things.things.list",
+      })
+      assert.deepInclude(listed?.inputs.view, { kind: "view", optional: true })
+    }).pipe(Effect.scoped, Effect.provide(plugin())),
+  )
+
+  it.effect("is not for a page, which a script fills", () =>
+    Effect.gen(function* () {
+      const ask = yield* client
+      yield* task(TOTAL)
+      yield* ask.SaveTemplate({ id: null, was: null, template: { ...mine, name: "Count" } })
+      const refused = yield* Effect.flip(ask.SavePage({ id: null, was: null, page }))
+      assert.include(JSON.stringify(refused.reason), "filledByStores")
+      // Nor does one become such a template while a page shows it.
+      yield* ask.SaveTemplate({ id: null, was: null, template: { ...text, name: "Total" } })
+      yield* ask.SavePage({ id: null, was: null, page: { ...page, template: "total" } })
+      const was = (yield* ask.ListTemplates()).templates.find((one) => one.id === "total")
+      const taken = ask.SaveTemplate({
+        ...{ id: "total", was: was?.version ?? null },
+        template: { ...mine, name: "Total" },
+      })
+      assert.include(JSON.stringify((yield* Effect.flip(taken)).reason), "usedByPages")
     }).pipe(Effect.scoped, Effect.provide(plugin())),
   )
 })

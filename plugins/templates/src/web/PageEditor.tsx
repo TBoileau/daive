@@ -281,7 +281,8 @@ interface PartProps {
 const TemplateField = ({ value, change }: PartProps) => {
   const t = useT(TemplatesMessages)
   const { value: read } = useLoadable(templatesAtom)
-  const templates = read?.templates ?? []
+  // The others are filled by what Daive holds.
+  const templates = (read?.templates ?? []).filter(({ catalog }) => catalog === null)
   return (
     <Field label={t("template")} required>
       {({ id }) => (
