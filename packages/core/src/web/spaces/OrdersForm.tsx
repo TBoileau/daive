@@ -45,7 +45,8 @@ export const OrdersForm = ({ id, orders }: { readonly id: string; readonly order
     () =>
       actions && [
         ...actions
-          .filter(({ effect }) => effect === "write")
+          // What starts something is ticked above.
+          .filter(({ id, effect }) => effect === "write" && !id.startsWith("launch."))
           .map(({ id, title }): Choice => {
             const plugin = id.slice(0, id.indexOf("."))
             const name = names.get(plugin)

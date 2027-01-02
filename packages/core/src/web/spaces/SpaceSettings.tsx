@@ -105,7 +105,7 @@ export const SpaceSettings = ({
           }}
         />
       </div>
-      {tab === "pages" ? <PagesEditor space={space} /> : null}
+      {tab === "pages" ? <PagesEditor space={space} isDraft={draft.dirty} /> : null}
       {desk === undefined ? null : (
         <div hidden={tab !== "orders"}>
           <OrdersForm id={id} orders={desk.orders} />

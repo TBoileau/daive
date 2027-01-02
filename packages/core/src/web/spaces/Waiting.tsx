@@ -20,12 +20,16 @@ export const Waiting = ({ waiting }: { readonly waiting: ReadonlyArray<SpaceWait
   const text = useText()
   /** Put behind the others, in the order I did it. */
   const [later, setLater] = useState<ReadonlyArray<string>>([])
+  /** The one I am on: what comes meanwhile waits after it. */
+  const [on, setOn] = useState<string | null>(null)
   const sorted = waiting
     .filter(({ blocks }) => blocks)
     .toSorted((a, b) => later.indexOf(keyOf(a)) - later.indexOf(keyOf(b)))
-  const [shown, ...after] = sorted
+  const shown = sorted.find((one) => keyOf(one) === on) ?? sorted[0]
   if (shown === undefined) return null
   const key = keyOf(shown)
+  if (key !== on) setOn(key)
+  const after = sorted.length - 1
   const { from, title, href, at, why, outside, context, shows, reason, plugin } = shown
   return (
     <RequestInFull
@@ -51,8 +55,11 @@ export const Waiting = ({ waiting }: { readonly waiting: ReadonlyArray<SpaceWait
           </div>
         )
       }
-      after={after.length}
-      onLater={() => setLater((now) => [...now.filter((one) => one !== key), key])}
+      after={after}
+      onLater={() => {
+        setLater((now) => [...now.filter((one) => one !== key), key])
+        setOn(null)
+      }}
     >
       <Answer key={key} item={shown} label={t("open")} />
     </RequestInFull>

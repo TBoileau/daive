@@ -31,9 +31,9 @@ export const Notifier = () => {
     for (const { space, item, key } of all) {
       if (known.has(key)) continue
       const href = spaceHref(space.id, ORCHESTRATOR_PAGE)
-      if (location.pathname === href && !document.hidden) continue
+      if (location.pathname === href && document.hasFocus()) continue
       const title = t("waitsIn", { space: space.name, what: item.title })
-      if (!canNotify() || Notification.permission !== "granted" || !document.hidden) {
+      if (!canNotify() || Notification.permission !== "granted" || document.hasFocus()) {
         toast({ key, tone: "warning", title, href })
         continue
       }

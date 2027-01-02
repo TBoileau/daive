@@ -4,6 +4,7 @@ import {
   Banner,
   Button,
   EmptyState,
+  IconButton,
   List,
   ListSkeleton,
   Page,
@@ -12,9 +13,9 @@ import {
   Section,
 } from "@daive/ui"
 import { useT } from "@daive/ui/i18n/react"
-import { Bell, Orbit, Plus } from "lucide-react"
+import { Bell, Orbit, Plus, Settings } from "lucide-react"
 import { useState } from "react"
-import { type ListedSpace, NEW_SPACE, spaceHref } from "../../shared/spaces.ts"
+import { type ListedSpace, NEW_SPACE, SETTINGS_PAGE, spaceHref } from "../../shared/spaces.ts"
 import { SpacesMessages } from "../../shared/spacesMessages.ts"
 import { activeOf, client, spacesAtom } from "./client.ts"
 import { ActivityBadge, SpaceIcon } from "./look.tsx"
@@ -128,9 +129,17 @@ const SpaceList = ({
           ].filter(Boolean)}
           controls={
             space.archived ? (
-              <Button size="sm" onClick={() => void reopen({ payload: { id: space.id } })}>
-                {t("reopen")}
-              </Button>
+              <>
+                <Button size="sm" onClick={() => void reopen({ payload: { id: space.id } })}>
+                  {t("reopen")}
+                </Button>
+                <IconButton
+                  icon={Settings}
+                  size="sm"
+                  label={t("settingsOf", { name: space.name })}
+                  href={spaceHref(space.id, SETTINGS_PAGE)}
+                />
+              </>
             ) : undefined
           }
         />

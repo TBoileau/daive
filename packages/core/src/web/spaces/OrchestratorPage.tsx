@@ -67,8 +67,8 @@ export const OrchestratorPage = ({
                   {t("transcript")}
                 </Button>
               )}
-              {value === undefined || isOn || space.archived ? null : (
-                <StandbySwitch on={false} pending={standby.pending} onChange={onStandby} />
+              {value === undefined || space.archived ? null : (
+                <StandbySwitch on={isOn} pending={standby.pending} onChange={onStandby} />
               )}
             </>
           }
@@ -157,7 +157,7 @@ const Shown = ({ space, desk }: { readonly space: ListedSpace; readonly desk: De
     <WithNames cited={citedInAll(said)}>
       <div className="flex min-w-0 flex-col gap-8">
         <Waiting waiting={waiting} />
-        {desk.session === null ? (
+        {desk.session === null && running.length === 0 ? (
           <EmptyState
             icon={Bot}
             title={t("deskEmpty")}

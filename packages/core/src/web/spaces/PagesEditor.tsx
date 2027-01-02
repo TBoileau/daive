@@ -18,6 +18,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { type ListedSpace, type SpacePage, spaceHref } from "../../shared/spaces.ts"
 import { SpacesMessages } from "../../shared/spacesMessages.ts"
+import { Answers } from "./Answers.tsx"
 import { client } from "./client.ts"
 import { forSpace } from "./PageView.tsx"
 
@@ -25,8 +26,16 @@ const PLACED = "placed"
 const WHOLE = "whole"
 
 /** The pages of mine in a space. What is on each is changed on it. */
-export const PagesEditor = ({ space }: { readonly space: ListedSpace }) => {
+export const PagesEditor = ({
+  space,
+  isDraft,
+}: {
+  readonly space: ListedSpace
+  /** Something of the space is not saved: a page is in the same file, which cannot change twice. */
+  readonly isDraft: boolean
+}) => {
   const t = useT(SpacesMessages)
+  const disabledReason = isDraft ? t("saveFirst") : undefined
   const text = useText()
   const { value: all = [] } = useLoadable(templatesAtom)
   const remove = useRun(client.mutation("RemovePage"))
@@ -34,6 +43,9 @@ export const PagesEditor = ({ space }: { readonly space: ListedSpace }) => {
   const [removed, setRemoved] = useState<SpacePage | null>(null)
   return (
     <div className="flex flex-col items-start gap-3">
+      {disabledReason === undefined ? null : (
+        <p className="text-small text-secondary">{disabledReason}</p>
+      )}
       {space.pages.length === 0 ? (
         <p className="text-body text-tertiary">{t("noPage")}</p>
       ) : (
@@ -63,12 +75,14 @@ export const PagesEditor = ({ space }: { readonly space: ListedSpace }) => {
                       icon={Pencil}
                       size="sm"
                       label={t("changePage", { name: page.name })}
+                      disabledReason={disabledReason}
                       onClick={() => setEdited(page)}
                     />
                     <IconButton
                       icon={Trash2}
                       size="sm"
                       label={t("removePage", { name: page.name })}
+                      disabledReason={disabledReason}
                       onClick={() => setRemoved(page)}
                     />
                   </>
@@ -78,9 +92,10 @@ export const PagesEditor = ({ space }: { readonly space: ListedSpace }) => {
           }}
         />
       )}
-      <Button icon={Plus} onClick={() => setEdited("new")}>
+      <Button icon={Plus} disabledReason={disabledReason} onClick={() => setEdited("new")}>
         {t("newPage")}
       </Button>
+      <Answers space={space} />
       {edited === null ? null : (
         <PageDialog
           space={space.id}
@@ -130,7 +145,7 @@ const PageDialog = ({
   )
   const isWhole = name.trim() !== "" && (kind === PLACED || template !== null)
   const submit = async () => {
-    if (!isWhole) return
+    if (!isWhole || save.pending) return
     const inputs = template === page?.whole?.template ? (page?.whole?.inputs ?? {}) : {}
     const whole = kind === WHOLE && template !== null ? { template, inputs } : null
     const payload = { id: space, page: page?.id ?? null, name: name.trim(), icon, whole }
