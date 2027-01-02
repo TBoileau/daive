@@ -24,6 +24,11 @@ const asked = {
   help: Schema.optionalKey(Text),
   /** It shows something without it. */
   optional: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The same for all that one space shows, such as my account of a service: it is asked once there,
+   * when the space does not say it already.
+   */
+  once: Schema.optionalKey(Schema.Boolean),
 }
 
 /** One of the things people cite: an issue, a run, a session. It is given by its id. */
@@ -219,16 +224,22 @@ export const canReplace = (
       if (given === undefined) return input.optional === true
       return (
         isOfDaive(given) &&
-        sourceOf(given) === sourceOf(input) &&
+        inputKey(given) === inputKey(input) &&
         (input.optional === true || given.optional !== true)
       )
     }
     return given === undefined ? input.kind !== "content" : given.kind === input.kind
   })
-const sourceOf = (input: OfDaive) =>
-  input.kind === "reference"
-    ? `reference ${input.of}`
-    : `${input.kind} ${input.store} ${input.kind === "value" ? input.field : ""}`
+
+/** What an input is of, the same for all that ask the same; `null` for a choice of its own. */
+export const inputKey = (input: TemplateInput): string | null =>
+  !isOfDaive(input)
+    ? null
+    : input.kind === "reference"
+      ? `reference ${input.of}`
+      : input.kind === "view"
+        ? `view ${input.store}`
+        : `value ${input.store} ${input.field}`
 
 /** It is something of Daive, given by its id, and not a choice like those of the settings. */
 const isOfDaive = (input: TemplateInput): input is OfDaive =>

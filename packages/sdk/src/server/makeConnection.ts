@@ -1,5 +1,6 @@
 import { Clock, Effect, Schema, type Scope, Semaphore, Stream } from "effect"
 import { Account, Failure } from "../plugin/index.ts"
+import type { Contracts } from "./Contracts.ts"
 import { Changes, Credentials } from "./services.ts"
 
 /** What a service gave to act for someone. */
@@ -43,7 +44,7 @@ export const makeConnection = Effect.fn("makeConnection")(function* (options: {
   readonly whileConnected: (
     connection: Connection,
     account: Account,
-  ) => Effect.Effect<void, never, Scope.Scope>
+  ) => Effect.Effect<void, never, Contracts | Scope.Scope>
 }) {
   const credentials = yield* Credentials
   const changes = yield* Changes

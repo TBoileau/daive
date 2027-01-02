@@ -1,6 +1,7 @@
 /** The server side of a plugin (`@daive/sdk/server`). It runs in Node, never in the page. */
 
 export { slugOf } from "../work/words.ts"
+export { allPages, keptAWhile, type PageOf } from "./asking.ts"
 export { type Action, Actions, Events, type Happened } from "./automation.ts"
 export { type Contract, Contracts, defineContract } from "./Contracts.ts"
 export {
@@ -30,8 +31,10 @@ export { type FileFormat, openFiles, openJsonFiles } from "./projectFiles.ts"
 export { quoted } from "./quoted.ts"
 export {
   foundIn,
+  type Person,
   type ReferenceKind,
   referenceContract,
+  servePeople,
   serveReferences,
 } from "./references.ts"
 export { type RunnableFilesOptions, serveRunnableFiles } from "./runnableFiles.ts"
@@ -42,6 +45,7 @@ export {
   type Document,
   Documents,
   type FileFolder,
+  type HearAnswer,
   PluginContext,
   type ProjectFile,
   ProjectFiles,
@@ -51,6 +55,7 @@ export {
   Vault,
   Waiting,
 } from "./services.ts"
+export { type SubjectKind, serveSubjects, subjectContract } from "./subjects.ts"
 export { type ServedTemplates, serveTemplates, templateContract } from "./templates.ts"
 export {
   type ClaudeJob,

@@ -13,6 +13,8 @@ import type {
   Verdict,
 } from "../shared/pullRequest.ts"
 
+export { authorHref } from "../shared/store.ts"
+
 /** Where pull requests are. Ids are those it gave: whole, with its own id in front. */
 export interface PullRequestSource extends Mirrored<PullRequest> {
   /** Where one may be opened. */

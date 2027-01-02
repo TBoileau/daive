@@ -6,6 +6,7 @@ import {
   reads,
   SettingsSpec,
   SettingValue,
+  WaitingAnswer,
   WaitingItem,
   writes,
 } from "@daive/sdk/plugin"
@@ -101,6 +102,12 @@ export const SaveClaudeSettings = Rpc.make("SaveClaudeSettings", {
 export const ListWaiting = Rpc.make("ListWaiting", {
   success: Schema.Array(Schema.Struct({ plugin: Schema.String, items: Schema.Array(WaitingItem) })),
 }).pipe(reads("What waits for the person, by plugin."))
+
+/** Answers what waits for me where it is shown. Claude never does it in my name. */
+export const AnswerWaiting = Rpc.make("AnswerWaiting", {
+  payload: { plugin: Schema.String, id: Schema.String, answer: WaitingAnswer },
+  error: Failure,
+}).pipe(personal())
 
 /** How much of my Claude plan is used, read at most once a minute. */
 export const ReadQuotas = Rpc.make("ReadQuotas", { success: Quotas, error: Failure }).pipe(
@@ -221,6 +228,7 @@ export const core = definePlugin("core", {
     SaveSettings,
     SaveSecret,
     ListWaiting,
+    AnswerWaiting,
     ReadQuotas,
     WatchChanges,
   ),

@@ -7,6 +7,7 @@ import {
   makeMirror,
   Settings,
   serveStore,
+  serveSubjects,
   statusOf,
 } from "@daive/sdk/server"
 import { Effect } from "effect"
@@ -31,7 +32,7 @@ import {
   stackOf,
   standingIn,
 } from "../shared/rules.ts"
-import { pullsStore } from "../shared/store.ts"
+import { itemOf, pullsStore } from "../shared/store.ts"
 import { makeTell, offerActions, whole } from "./automation.ts"
 import { type PullRequestSource, PullRequestSources } from "./contract.ts"
 
@@ -58,6 +59,8 @@ const waitingIn = (feeds: Feeds) => {
       reason: REASONS[ask],
       href: pullHref(pull.id),
       at: pull.updatedAt,
+      item: itemOf(pull),
+      shows: { template: "pull-requests.detail", inputs: { pull: pull.id } },
     }))
 }
 
@@ -188,6 +191,10 @@ export const answers = () =>
           remote: pull.repository ?? null,
           branch: hasBranch(pull) ? pull.branch : null,
         }),
+      })
+      yield* serveSubjects(pullsStore, {
+        ...{ id: "pull-requests.repository", name: PullRequestsMessages.text("createIn") },
+        ...{ icon: "folder-git-2", items: Effect.map(all, standingIn), by: [["place"]] },
       })
       yield* offerActions({
         all,

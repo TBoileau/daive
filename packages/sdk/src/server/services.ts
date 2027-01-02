@@ -1,5 +1,12 @@
 import { Context, type Effect, type Schema, type Scope, type Stream } from "effect"
-import type { Failure, SettingsSpec, ValuesOf, WaitingItem } from "../plugin/index.ts"
+import type {
+  AnsweredBy,
+  Failure,
+  SettingsSpec,
+  ValuesOf,
+  WaitingAnswer,
+  WaitingItem,
+} from "../plugin/index.ts"
 import type { RunnableRef, Workspace } from "../work/index.ts"
 
 /** Where a plugin runs. */
@@ -131,12 +138,23 @@ export class Settings extends Context.Service<
   }
 >()("@daive/sdk/Settings") {}
 
-/** What waits for me, on the home page. */
+/** Hears what is said to an item that asks, and who said it. */
+export type HearAnswer = (
+  id: string,
+  answer: WaitingAnswer,
+  by: AnsweredBy,
+) => Effect.Effect<void, Failure>
+
+/** What waits for me, on the home page and in the spaces it is of. */
 export class Waiting extends Context.Service<
   Waiting,
   {
     /** Everything of this plugin that waits, the most pressing first: it replaces what it said. */
-    readonly show: (items: ReadonlyArray<WaitingItem>) => Effect.Effect<void>
+    readonly show: (
+      items: ReadonlyArray<WaitingItem>,
+      /** For those that have `asks`. */
+      hear?: HearAnswer,
+    ) => Effect.Effect<void>
   }
 >()("@daive/sdk/Waiting") {}
 

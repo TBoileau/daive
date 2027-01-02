@@ -10,10 +10,11 @@ import {
   writes,
 } from "../plugin/index.ts"
 import { SchemaFields } from "../schema/index.ts"
+import { ItemRef } from "./itemRef.ts"
 import { RunPlace } from "./place.ts"
 import { Reference, ReferenceKindInfo } from "./reference.ts"
 import { Runnable, RunnableKindInfo, RunnableRef, WorkState } from "./runnable.ts"
-import { ItemRef, StoreInfo, StoreItem, View } from "./store.ts"
+import { StoreInfo, StoreItem, View } from "./store.ts"
 import { RuleKindInfo, Workspace, WorkspaceRule } from "./workspace.ts"
 
 /** My home page, wherever Daive opens. */

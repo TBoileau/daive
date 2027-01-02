@@ -1,6 +1,6 @@
 import { literal } from "@daive/sdk/i18n"
 import { Failure } from "@daive/sdk/plugin"
-import { Contracts } from "@daive/sdk/server"
+import { Contracts, storeContract, subjectContract } from "@daive/sdk/server"
 import { pluginServices } from "@daive/sdk/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
@@ -122,6 +122,49 @@ describe("the issues", () => {
       assert.strictEqual(read.issue.extras[0]?.value, "12")
       const refused = yield* Effect.flip(ask.MoveIssue({ id: "acme:1", to: "todo" }))
       assert.deepStrictEqual(refused.reason, literal("No answer."))
+    }).pipe(Effect.scoped, Effect.provide(plugin())),
+  )
+
+  it.effect("say what a space can be about, and what they are tied to", () =>
+    Effect.gen(function* () {
+      const ask = yield* client
+      const { source } = makeService()
+      const like = (yield* source.list)[0] as Issue
+      const url = "https://acme.test/API-1"
+      const all: ReadonlyArray<Issue> = [
+        {
+          ...like,
+          url,
+          project: "Shop",
+          milestone: "Beta",
+          pullRequests: ["https://acme.test/pull/3"],
+        },
+        { ...like, id: "acme:2", project: "Reports", milestone: "Beta", closed: ["milestone"] },
+        { ...like, id: "acme:3", milestone: "Beta" },
+      ]
+      yield* Contracts.use((contracts) =>
+        contracts.provide(IssueSources, { ...source, list: Effect.succeed(all) }),
+      )
+      yield* ask.RefreshIssues()
+      const kinds = yield* Contracts.use((contracts) => contracts.sources(subjectContract))
+      const found = Effect.fnUntraced(function* (kind: string) {
+        const some = yield* kinds.find(({ id }) => id === kind)?.all ?? Effect.succeed([])
+        return some.map(({ name, detail, over }) => [name, detail, over])
+      })
+      // The same name in two projects is two milestones, and one of them is over.
+      assert.sameDeepMembers(yield* found("issues.milestone"), [
+        ["Beta", "Shop", false],
+        ["Beta", "Reports", true],
+        ["Beta", "api", false],
+      ])
+      assert.sameDeepMembers(yield* found("issues.project"), [
+        ["Shop", null, false],
+        ["Reports", null, false],
+      ])
+      const [store] = yield* Contracts.use((contracts) => contracts.sources(storeContract))
+      if (store === undefined) return assert.fail("It serves no store.")
+      const first = yield* store.find("acme:1")
+      assert.deepInclude(first, { url, links: ["https://acme.test/pull/3"] })
     }).pipe(Effect.scoped, Effect.provide(plugin())),
   )
 

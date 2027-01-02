@@ -24,10 +24,11 @@ import {
 } from "../shared/issue.ts"
 import { IssuesMessages } from "../shared/messages.ts"
 import { issues } from "../shared/plugin.ts"
-import { issuesStore } from "../shared/store.ts"
+import { issuesStore, itemOf } from "../shared/store.ts"
 import { makeTell, offerActions, whole } from "./automation.ts"
 import { type IssueSource, IssueSources } from "./contract.ts"
 import { makeNotes } from "./notes.ts"
+import { serveIssueSubjects } from "./subjects.ts"
 
 const reasonOf = ({ priority, state }: Issue) =>
   IssuesMessages.text(
@@ -46,6 +47,8 @@ const waitingIn = (feeds: ReadonlyArray<Feed<Issue, IssueSource>>) =>
       reason: reasonOf(issue),
       href: issueHref(issue.id),
       at: issue.updatedAt,
+      item: itemOf(issue),
+      shows: { template: "issues.detail", inputs: { issue: issue.id } },
     }))
 
 /** What answers the pages of the issues, and keeps what the sources hold. */
@@ -106,6 +109,7 @@ export const answers = (options: (typeof issues.options)["Type"]) =>
           ),
         checkout: ({ repository = null }) => ({ remote: repository, branch: null }),
       })
+      yield* serveIssueSubjects(all)
       yield* offerActions({
         all,
         find: (id) => Effect.map(mirror.find(id), ({ item }) => item),

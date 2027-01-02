@@ -1,4 +1,4 @@
-import { type Condition, defineStore, ME } from "@daive/sdk/work"
+import { type Condition, defineStore, ME, viewHref } from "@daive/sdk/work"
 import { PullRequestsMessages } from "./messages.ts"
 import { pullHref, titleOf } from "./pullRequest.ts"
 import { ASKS, STAGES, type Standing } from "./rules.ts"
@@ -15,6 +15,10 @@ const ASK_WORDS = { review: "askReview", fix: "askFix", merge: "askMerge" } as c
 
 /** A pull request, as a store knows it. */
 export const itemOf = ({ id }: Pick<Standing, "id">) => ({ store: pullsStore.id, id })
+
+/** Its repository, as people say it: `acme/api`. */
+export const placeOf = ({ source, place }: Pick<Standing, "source" | "place">) =>
+  place.slice(source.length + 1)
 
 /** The pull requests, whatever they come from. */
 export const pullsStore = defineStore<Standing>({
@@ -58,7 +62,7 @@ export const pullsStore = defineStore<Standing>({
       name: "place",
       label: words("createIn"),
       type: "choice",
-      read: ({ source, place }) => place.slice(source.length + 1),
+      read: placeOf,
     },
     { name: "branch", label: words("branch"), type: "text", read: ({ branch }) => branch },
     { name: "base", label: words("base"), type: "choice", read: ({ base }) => base },
@@ -68,7 +72,11 @@ export const pullsStore = defineStore<Standing>({
     { name: "updated", label: words("updated"), type: "date", read: ({ updatedAt }) => updatedAt },
   ],
   belongs: ["place"],
-  item: (pull) => ({ id: pull.id, key: pull.key, title: titleOf(pull), href: pullHref(pull.id) }),
+  item: (pull) => ({
+    ...{ id: pull.id, key: pull.key, title: titleOf(pull), href: pullHref(pull.id) },
+    url: pull.url,
+    over: pull.stage === "merged" || pull.stage === "closed",
+  }),
   views: [
     { id: "pull-requests.open", name: words("showOpen"), conditions: [OPEN] },
     {
@@ -94,3 +102,7 @@ export const pullsStore = defineStore<Standing>({
     { id: "pull-requests.all", name: words("showAll"), conditions: [] },
   ],
 })
+
+/** The open ones of someone, as the store calls them. */
+export const authorHref = (name: string) =>
+  viewHref(pullsStore, "pull-requests.open", [{ field: "author", operator: "is", values: [name] }])

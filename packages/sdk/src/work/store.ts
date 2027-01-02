@@ -19,13 +19,15 @@ export const StoreItem = Schema.Struct({
   /** What people call it: `ENG-12 The cart loses its discount`. */
   title: Schema.String,
   href: Schema.String,
+  /** Its address in the service it comes from: what is linked to it is found by it. */
+  url: Schema.optionalKey(Schema.String),
+  /** The addresses of what its service ties it to: the pull requests of an issue. */
+  links: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Nothing is left to do on it: done, merged. Left out by a store that does not know. */
+  over: Schema.optionalKey(Schema.Boolean),
   values: StoreValues,
 })
 export type StoreItem = typeof StoreItem.Type
-
-/** An item, wherever it is named. */
-export const ItemRef = Schema.Struct({ store: Schema.String, id: Schema.String })
-export type ItemRef = typeof ItemRef.Type
 
 /** A store with a filter: "pull requests where I am a reviewer". */
 export const View = Schema.Struct({

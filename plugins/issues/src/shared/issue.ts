@@ -51,6 +51,10 @@ export const Issue = Schema.Struct({
   project: Schema.optionalKey(Schema.String),
   /** The step of its project it is for, in a source that has some. */
   milestone: Schema.optionalKey(Schema.String),
+  /** Those of the two its source says are over. */
+  closed: Schema.optionalKey(Schema.Array(Schema.Literals(["project", "milestone"]))),
+  /** The addresses of the pull requests written for it, in a source that lists them with it. */
+  pullRequests: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Where the code it is about is cloned from, in a source that knows: `https://host/acme/api`. */
   repository: Schema.optionalKey(Schema.String),
   /** Its page in its source, when there is one. */

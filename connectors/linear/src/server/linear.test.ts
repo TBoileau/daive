@@ -1,6 +1,6 @@
 import { type IssueSource, IssueSources } from "@daive/plugin-issues/contract"
 import { literal } from "@daive/sdk/i18n"
-import { Contracts } from "@daive/sdk/server"
+import { Contracts, referenceContract } from "@daive/sdk/server"
 import { fixedSettings, pluginServices } from "@daive/sdk/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer, Redacted, Stream } from "effect"
@@ -22,7 +22,14 @@ const startedWith = Effect.fnUntraced(function* (chosen: Readonly<Record<string,
   const source = Contracts.use((contracts) =>
     contracts.changes(IssueSources).pipe(Stream.flatMap(Stream.fromIterable), Stream.runHead),
   ).pipe(Effect.provide(services))
-  return { fake, ask, source }
+  const people = Contracts.use((contracts) =>
+    contracts.changes(referenceContract).pipe(Stream.flatMap(Stream.fromIterable), Stream.runHead),
+  ).pipe(
+    Effect.provide(services),
+    Effect.flatMap(Effect.fromOption),
+    Effect.flatMap(({ all }) => all),
+  )
+  return { fake, ask, source, people }
 })
 const started = startedWith({})
 
@@ -85,11 +92,21 @@ describe("the connection to Linear", () => {
 
 describe("the issues of Linear", () => {
   const connected = Effect.gen(function* () {
-    const { ask, fake, source } = yield* started
+    const { ask, fake, source, people } = yield* started
     yield* ask.ConnectWithToken({ token: FAKE_API_KEY })
     const found: IssueSource = yield* Effect.flatMap(source, Effect.fromOption)
-    return { ask, fake, source: found }
+    return { ask, fake, people, source: found }
   })
+
+  it.live("are of people who can be named", () =>
+    Effect.gen(function* () {
+      const { people } = yield* connected
+      assert.include(
+        (yield* people).map(({ id }) => id),
+        "ada",
+      )
+    }).pipe(Effect.scoped),
+  )
 
   it.live("come whole, page after page", () =>
     Effect.gen(function* () {
@@ -106,6 +123,8 @@ describe("the issues of Linear", () => {
         labels: ["Bug", "Checkout"],
       })
       assert.strictEqual(first?.state.type, "started")
+      // The thread attached beside it is no pull request.
+      assert.deepStrictEqual(first?.pullRequests, ["https://github.com/acme/shop/pull/41"])
       assert.deepStrictEqual(
         first?.extras.map(({ value }) => value),
         ["14", "Smoother checkout", "Beta", "3"],

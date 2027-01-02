@@ -5,6 +5,7 @@ const user = (login: string) => ({ id: `U-${login}`, login, avatarUrl: "" })
 export const ME = user("ada")
 const GRACE = user("grace")
 const ALAN = user("alan")
+export const PEOPLE = [ME, GRACE, ALAN]
 
 export const OWNER = "acme"
 export const REPOSITORIES = [
@@ -90,7 +91,11 @@ export interface FakeIssue {
   readonly repository: FakePull["repository"]
   assignees: { readonly nodes: ReadonlyArray<typeof ME> }
   readonly labels: { readonly nodes: ReadonlyArray<{ readonly name: string }> }
-  readonly milestone: { readonly title: string; readonly url: string } | null
+  readonly milestone: {
+    readonly title: string
+    readonly url: string
+    readonly state: string
+  } | null
   readonly comments: { readonly nodes: Array<Said> }
   /** Numbers of the issues it waits for, and of the pull requests that close it. */
   readonly waitsFor: ReadonlyArray<number>
@@ -403,7 +408,11 @@ export const seedIssues = (url: string): Array<FakeIssue> => {
     issue(36, "The build warns about an old browser list", 4, {
       assignees: { nodes: [ME] },
       labels: { nodes: [{ name: "build" }] },
-      milestone: { title: "Spring cleaning", url: `${url}/${OWNER}/shop/milestone/3` },
+      milestone: {
+        title: "Spring cleaning",
+        url: `${url}/${OWNER}/shop/milestone/3`,
+        state: "OPEN",
+      },
       body: "`browserslist` was last updated a year ago.",
       waitsFor: [37, 35],
       closedBy: [43],

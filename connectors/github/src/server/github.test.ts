@@ -1,6 +1,6 @@
 import { IssueSources } from "@daive/plugin-issues/contract"
 import { PullRequestSources } from "@daive/plugin-pull-requests/contract"
-import { type Contract, Contracts } from "@daive/sdk/server"
+import { type Contract, Contracts, referenceContract } from "@daive/sdk/server"
 import { fixedSettings, pluginServices } from "@daive/sdk/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer, Option, Redacted, Schedule, Stream } from "effect"
@@ -41,6 +41,7 @@ const connected = Effect.gen(function* () {
     fake,
     pulls: yield* sourceOf(PullRequestSources),
     issues: yield* sourceOf(IssueSources),
+    people: yield* sourceOf(referenceContract),
   }
 })
 
@@ -209,8 +210,23 @@ describe("the issues of GitHub", () => {
         return [blockedBy, blocks, pullRequests].map((some) => some?.map(({ key }) => key).sort())
       })
       assert.strictEqual(all.find(({ key }) => key === "shop#36")?.milestone, "Spring cleaning")
+      // Those of its list, for what follows it without opening it.
+      assert.deepStrictEqual(
+        all.find(({ key }) => key === "shop#36")?.pullRequests?.map((url) => new URL(url).pathname),
+        ["/acme/shop/pull/43"],
+      )
       assert.deepStrictEqual(yield* linksOf("shop#36"), [["shop#35", "shop#37"], [], ["shop#43"]])
       assert.deepStrictEqual(yield* linksOf("shop#37"), [[], ["shop#36"], []])
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("are of people who can be named, each once", () =>
+    Effect.gen(function* () {
+      const { people } = yield* connected
+      assert.deepStrictEqual(
+        (yield* people.all).map(({ id }) => id),
+        ["ada", "grace", "alan"],
+      )
     }).pipe(Effect.scoped),
   )
 

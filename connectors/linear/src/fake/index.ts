@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto"
 import { type FakeAnswer, type FakeRequest, fakeService } from "@daive/sdk/testing"
 import { Effect } from "effect"
-import { type FakeIssue, ME, seed, TEAMS } from "./world.ts"
+import { type FakeIssue, ME, seed, TEAMS, USERS } from "./world.ts"
 
 export const FAKE_CLIENT_ID = "simulated-daive-app"
 export const FAKE_CLIENT_SECRET = "simulated-secret"
@@ -114,7 +114,7 @@ export const makeFakeLinear = Effect.fn("makeFakeLinear")(function* (port = 0) {
       project: null,
       projectMilestone: null,
       blocks: [],
-      attachments: [],
+      attachments: { nodes: [] },
       comments: [],
     }
     issues.unshift(change(issue, input))
@@ -129,6 +129,17 @@ export const makeFakeLinear = Effect.fn("makeFakeLinear")(function* (port = 0) {
     switch (operationName) {
       case "Viewer":
         return { body: { data: { viewer: ME, organization: { name: "Acme" } } } }
+      case "Users": {
+        const nodes = USERS.map((user) => ({
+          ...user,
+          name: user.displayName,
+          active: true,
+          app: false,
+        }))
+        return {
+          body: { data: { users: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } },
+        }
+      }
       case "Teams":
         return { body: { data: { viewer: { teams: { nodes: TEAMS } } } } }
       case "Issues": {
@@ -165,7 +176,7 @@ export const makeFakeLinear = Effect.fn("makeFakeLinear")(function* (port = 0) {
                   issues.filter(({ blocks }) => blocks.includes(one.id)),
                   "issue",
                 ),
-                attachments: { nodes: one.attachments },
+                attachments: one.attachments,
               },
             },
           },

@@ -9,6 +9,7 @@ export {
   StoreValues,
   saidOf,
 } from "./condition.ts"
+export { ItemRef } from "./itemRef.ts"
 export { WorkTemplatesMessages } from "./messages.ts"
 export { type ItemCheckout, placeIn, RunPlace } from "./place.ts"
 export {
@@ -37,7 +38,6 @@ export { EMPTY_HEAD, RunnableFile, RunnableHead, TOOL_NAME } from "./runnableHea
 export {
   defineStore,
   fieldsOf,
-  ItemRef,
   infoOf,
   itemOf,
   itemsIn,
@@ -51,6 +51,15 @@ export {
   viewsOf,
 } from "./store.ts"
 export { storeFieldsOf, storeValueOf } from "./storeFields.ts"
+export {
+  conditionsOf,
+  fillOf,
+  StoreFilter,
+  Subject,
+  SubjectKindInfo,
+  SubjectRef,
+  subjectIdOf,
+} from "./subject.ts"
 export { templatesOfKind, templatesOfStore } from "./templates.ts"
 export { hasWords } from "./words.ts"
 export {
