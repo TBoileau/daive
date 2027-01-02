@@ -51,6 +51,7 @@ Default.test("finds one by what it shows, looks at it and adds it", async ({ use
 Default.test("says when there is none", async ({ userEvent }) => {
   const dialog = within(await screen.findByRole("dialog"))
   await userEvent.type(dialog.getByRole("searchbox"), "nothing like it")
-  await expect(await dialog.findByText("Nothing matches.")).toBeVisible()
+  // The dialog fades in.
+  await waitFor(() => expect(dialog.getByText("Nothing matches.")).toBeVisible())
   await expect(dialog.queryByRole("button", { name: "Add" })).toBeNull()
 })
